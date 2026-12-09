@@ -1,0 +1,188 @@
+extends RefCounted
+## Static quest / reward / item-name data. No class_name: use
+## const QD := preload("res://scripts/features/quests/quest_data.gd").
+##
+## Quest dict: {id, title, desc, event, filter:{key:value}, sum:"payload_key"(opt), count, coins,
+##   item:{id,n}(opt), min_level:int(opt), state:[data_key, min](opt)}
+## filter values starting with "~" mean "payload value contains".
+## state = already satisfied if GameState data[data_key] >= min (for old saves).
+
+const MAIN: Array = [
+	{"id": "m_walk", "title": "İlk Adımlar", "desc": "WASD veya joystick ile 30 metre yürü.",
+		"event": "walk", "sum": "meters", "count": 30, "coins": 10},
+	{"id": "m_jump", "title": "Zıpla Zıpla!", "desc": "5 kere zıpla.",
+		"event": "jump", "count": 5, "coins": 10},
+	{"id": "m_buy_seed", "title": "Tohum Zamanı", "desc": "Tohum tezgahından havuç tohumu al.",
+		"event": "buy", "filter": {"item": "~carrot"}, "count": 1, "coins": 15},
+	{"id": "m_plant", "title": "Minik Çiftçi", "desc": "Tarlaya 3 tohum ek.",
+		"event": "plant", "count": 3, "coins": 15},
+	{"id": "m_water", "title": "Susuz Kalmasın", "desc": "Ekinlere 3 kere su ver.",
+		"event": "water", "count": 3, "coins": 15},
+	{"id": "m_harvest", "title": "İlk Hasat", "desc": "3 ürün hasat et.",
+		"event": "harvest", "sum": "count", "count": 3, "coins": 20},
+	{"id": "m_sell", "title": "Pazar Günü", "desc": "Ürünlerini Pazar'da sat.",
+		"event": "sell", "sum": "count", "count": 3, "coins": 25},
+	{"id": "m_earn100", "title": "Cebim Doluyor", "desc": "Toplam 100 altın kazan.",
+		"event": "coins_earned", "sum": "amount", "count": 100, "coins": 30},
+	{"id": "m_house1", "title": "Ev Yapımı Başlıyor", "desc": "Evin temelini ve duvarlarını yaptır.",
+		"event": "house_upgrade", "min_level": 1, "count": 1, "coins": 50, "state": ["house_level", 1]},
+	{"id": "m_dog_buy", "title": "En Yakın Dost", "desc": "Evcil Hayvan Dükkanı'ndan bir köpek yavrusu al.",
+		"event": "dog_buy", "count": 1, "coins": 40},
+	{"id": "m_dog_feed", "title": "Karnı Doysun", "desc": "Köpeğini besle.",
+		"event": "dog_feed", "count": 1, "coins": 20},
+	{"id": "m_dog_pet", "title": "Sevgi Zamanı", "desc": "Köpeğini 5 kere sev.",
+		"event": "dog_pet", "count": 5, "coins": 25},
+	{"id": "m_doghouse", "title": "Köpek Evi", "desc": "Köpeğin için bir kulübe al.",
+		"event": "doghouse_upgrade", "min_level": 1, "count": 1, "coins": 40, "state": ["doghouse_level", 1]},
+	{"id": "m_house2", "title": "Çatı Zamanı", "desc": "Evine çatı yaptır (seviye 2).",
+		"event": "house_upgrade", "min_level": 2, "count": 1, "coins": 80, "state": ["house_level", 2]},
+	{"id": "m_car_buy", "title": "Vroom Vroom!", "desc": "Oto Galeri'den arabanı al.",
+		"event": "car_buy", "count": 1, "coins": 60},
+	{"id": "m_drive", "title": "Uzun Yol", "desc": "Arabayla 300 metre git.",
+		"event": "drive", "sum": "meters", "count": 300, "coins": 80},
+	{"id": "m_car_up", "title": "Daha Hızlı", "desc": "Arabanı geliştir.",
+		"event": "car_upgrade", "min_level": 2, "count": 1, "coins": 100, "state": ["car_level", 2]},
+	{"id": "m_house3", "title": "Kapı ve Pencereler", "desc": "Evini seviye 3'e yükselt.",
+		"event": "house_upgrade", "min_level": 3, "count": 1, "coins": 150, "state": ["house_level", 3]},
+	{"id": "m_house4", "title": "Bahçeli Ev", "desc": "Evini seviye 4'e yükselt.",
+		"event": "house_upgrade", "min_level": 4, "count": 1, "coins": 200, "state": ["house_level", 4]},
+	{"id": "m_house5", "title": "Hayallerin Evi", "desc": "Evini seviye 5'e yükselt.",
+		"event": "house_upgrade", "min_level": 5, "count": 1, "coins": 300, "state": ["house_level", 5]},
+	{"id": "m_travel", "title": "Yeni Maceralar", "desc": "İskeleden tekneye bin ve yeni haritaya git!",
+		"event": "travel", "filter": {"map": "autumn"}, "count": 1, "coins": 500, "item": {"id": "toy_ball", "n": 1}},
+]
+
+const DAILY_POOL: Array = [
+	{"id": "d_harvest10", "title": "Bol Hasat", "desc": "10 ürün hasat et.",
+		"event": "harvest", "sum": "count", "count": 10, "coins": 40},
+	{"id": "d_sell150", "title": "İyi Satıcı", "desc": "Ürün satarak 150 altın kazan.",
+		"event": "sell", "sum": "coins", "count": 150, "coins": 50},
+	{"id": "d_pet3", "title": "Sevimli Dost", "desc": "Köpeğini 3 kere sev.",
+		"event": "dog_pet", "count": 3, "coins": 30},
+	{"id": "d_drive500", "title": "Hız Tutkunu", "desc": "Arabayla 500 metre git.",
+		"event": "drive", "sum": "meters", "count": 500, "coins": 50},
+	{"id": "d_strawberry5", "title": "Çilek Bahçesi", "desc": "5 çilek tohumu ek.",
+		"event": "plant", "filter": {"crop": "strawberry"}, "count": 5, "coins": 60},
+	{"id": "d_push3", "title": "Oyun Parkı", "desc": "Oyun parkında 3 nesneyi it.",
+		"event": "push_prop", "count": 3, "coins": 30},
+	{"id": "d_water8", "title": "Sulama Görevi", "desc": "8 kere su ver.",
+		"event": "water", "count": 8, "coins": 35},
+	{"id": "d_plant5", "title": "Tohum Serpen", "desc": "5 tohum ek.",
+		"event": "plant", "count": 5, "coins": 35},
+	{"id": "d_jump20", "title": "Zıplayan Kurbağa", "desc": "20 kere zıpla.",
+		"event": "jump", "count": 20, "coins": 25},
+	{"id": "d_walk200", "title": "Gezgin", "desc": "200 metre yürü.",
+		"event": "walk", "sum": "meters", "count": 200, "coins": 30},
+	{"id": "d_feed2", "title": "Aç Kalmasın", "desc": "Köpeğini 2 kere besle.",
+		"event": "dog_feed", "count": 2, "coins": 30},
+	{"id": "d_earn200", "title": "Altın Avcısı", "desc": "200 altın kazan.",
+		"event": "coins_earned", "sum": "amount", "count": 200, "coins": 50},
+]
+
+## 7-day login calendar (coins). Day 7 also gives a toy ball.
+const LOGIN_REWARDS: Array = [20, 30, 40, 60, 80, 100, 200]
+const LOGIN_DAY7_ITEM := "toy_ball"
+## Loyalty star milestones: stars -> bonus coins.
+const STAR_MILESTONES: Array = [[7, 100], [14, 250], [30, 600]]
+
+const CROPS := {
+	"carrot": ["Havuç", Color(1.0, 0.55, 0.1)],
+	"tomato": ["Domates", Color(0.9, 0.22, 0.2)],
+	"corn": ["Mısır", Color(0.98, 0.85, 0.2)],
+	"strawberry": ["Çilek", Color(0.95, 0.25, 0.4)],
+	"pumpkin": ["Balkabağı", Color(0.95, 0.5, 0.1)],
+	"watermelon": ["Karpuz", Color(0.25, 0.7, 0.35)],
+}
+const MISC := {
+	"toy_ball": ["Oyuncak Top", Color(0.95, 0.3, 0.5)],
+	"dog_food": ["Köpek Maması", Color(0.65, 0.45, 0.25)],
+	"dog_ball": ["Köpek Topu", Color(0.3, 0.6, 0.95)],
+	"ball": ["Top", Color(0.3, 0.6, 0.95)],
+}
+
+
+static func get_main(index: int) -> Dictionary:
+	if index < 0 or index >= MAIN.size():
+		return {}
+	return MAIN[index]
+
+
+static func get_daily(id: String) -> Dictionary:
+	for d in DAILY_POOL:
+		if d["id"] == id:
+			return d
+	return {}
+
+
+## Deterministic: same day key always gives the same 3 quest ids.
+static func pick_daily(day_key: String, n: int = 3) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = day_key.hash()
+	var idx: Array = []
+	for i in DAILY_POOL.size():
+		idx.append(i)
+	for i in range(idx.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var t = idx[i]
+		idx[i] = idx[j]
+		idx[j] = t
+	var out: Array = []
+	for i in mini(n, idx.size()):
+		out.append(DAILY_POOL[idx[i]]["id"])
+	return out
+
+
+## Does `ev`/payload `p` count toward quest `q`?
+static func matches(q: Dictionary, ev: String, p: Dictionary) -> bool:
+	if q.get("event", "") != ev:
+		return false
+	if ev == "coins_earned" and str(p.get("reason", "")) in ["quest", "daily"]:
+		return false
+	var f: Dictionary = q.get("filter", {})
+	for k in f:
+		var want := str(f[k])
+		var have := str(p.get(k, ""))
+		if want.begins_with("~"):
+			if have.find(want.substr(1)) < 0:
+				return false
+		elif have != want:
+			return false
+	if q.has("min_level") and int(p.get("level", 0)) < int(q["min_level"]):
+		return false
+	return true
+
+
+static func amount(q: Dictionary, p: Dictionary) -> int:
+	if q.has("sum"):
+		var v := float(p.get(str(q["sum"]), 0))
+		if v <= 0.0:
+			return 0
+		return maxi(1, roundi(v))
+	return 1
+
+
+# ---------------------------------------------------------------- item names
+static func item_name(id: String) -> String:
+	if MISC.has(id):
+		return MISC[id][0]
+	if id.begins_with("seed_"):
+		var c := id.substr(5)
+		return (CROPS[c][0] if CROPS.has(c) else c.capitalize()) + " Tohumu"
+	if id.begins_with("crop_"):
+		var c2 := id.substr(5)
+		return CROPS[c2][0] if CROPS.has(c2) else c2.capitalize()
+	return id.replace("_", " ").capitalize()
+
+
+static func item_color(id: String) -> Color:
+	if MISC.has(id):
+		return MISC[id][1]
+	var c := id
+	if id.begins_with("seed_"):
+		c = id.substr(5)
+	elif id.begins_with("crop_"):
+		c = id.substr(5)
+	if CROPS.has(c):
+		var col: Color = CROPS[c][1]
+		return col.darkened(0.25) if id.begins_with("seed_") else col
+	return Color.from_hsv(float(id.hash() % 360) / 360.0, 0.55, 0.9)

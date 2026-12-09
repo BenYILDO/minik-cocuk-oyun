@@ -1,0 +1,562 @@
+extends Node
+## Main story quest chain + 3 daily quests + daily login reward / loyalty stars.
+## State: GameState data "quests" (main chain, daily quests) and "daily" (login streak, stars).
+## Group "quest_manager"; HUD calls open_quests_panel(), open_daily_panel(), get_tracker().
+
+const QD := preload("res://scripts/features/quests/quest_data.gd")
+const Icons := preload("res://scripts/core/icons.gd")
+const GuideDraw := preload("res://scripts/features/guide/guide_draw.gd")
+
+signal quests_changed
+
+var _q: Dictionary = {}
+var _d: Dictionary = {}
+var _panel_mode: String = ""
+var _new_day_login: bool = false
+
+
+func _ready() -> void:
+	add_to_group("quest_manager")
+	_load_state()
+	GameState.game_event.connect(_on_event)
+	UI.panel_closed.connect(func() -> void: _panel_mode = "")
+	_check_main_state_complete()
+	_save()
+	if _new_day_login and not _daily_claimed_today():
+		get_tree().create_timer(1.5).timeout.connect(_auto_open_daily)
+
+
+# ================================================================ state
+func _today() -> String:
+	return GameState.today_key()
+
+
+func _load_state() -> void:
+	var q: Variant = GameState.get_data("quests", {})
+	_q = q if typeof(q) == TYPE_DICTIONARY else {}
+	_q["main_index"] = int(_q.get("main_index", 0))
+	_q["main_progress"] = int(_q.get("main_progress", 0))
+	if typeof(_q.get("completed")) != TYPE_ARRAY:
+		_q["completed"] = []
+	var today := _today()
+	if str(_q.get("day", "")) != today or typeof(_q.get("daily_ids")) != TYPE_ARRAY:
+		_q["day"] = today
+		_q["daily_ids"] = QD.pick_daily(today)
+		_q["daily_progress"] = {}
+		_q["daily_claimed"] = {}
+	if typeof(_q.get("daily_progress")) != TYPE_DICTIONARY:
+		_q["daily_progress"] = {}
+	if typeof(_q.get("daily_claimed")) != TYPE_DICTIONARY:
+		_q["daily_claimed"] = {}
+
+	var d: Variant = GameState.get_data("daily", {})
+	_d = d if typeof(d) == TYPE_DICTIONARY else {}
+	_d["streak"] = int(_d.get("streak", 0))
+	_d["stars"] = int(_d.get("stars", 0))
+	_d["last_login"] = str(_d.get("last_login", ""))
+	_d["claimed_date"] = str(_d.get("claimed_date", ""))
+	if typeof(_d.get("milestones")) != TYPE_ARRAY:
+		_d["milestones"] = []
+	if _d["last_login"] != today:
+		if _d["last_login"] == _yesterday_key(today):
+			_d["streak"] += 1
+		else:
+			_d["streak"] = 1
+		_d["stars"] += 1
+		_d["last_login"] = today
+		_new_day_login = true
+	elif _d["streak"] < 1:
+		_d["streak"] = 1
+
+
+func _save() -> void:
+	GameState.set_data("quests", _q)
+	GameState.set_data("daily", _d)
+	quests_changed.emit()
+
+
+func _yesterday_key(today: String) -> String:
+	var parts := today.split("-")
+	if parts.size() != 3:
+		return ""
+	var noon := Time.get_unix_time_from_datetime_dict({
+		"year": int(parts[0]), "month": int(parts[1]), "day": int(parts[2]), "hour": 12, "minute": 0, "second": 0})
+	var y := Time.get_datetime_dict_from_unix_time(int(noon) - 86400)
+	return "%04d-%02d-%02d" % [y.year, y.month, y.day]
+
+
+# ================================================================ events
+func _on_event(ev: String, p: Dictionary) -> void:
+	if ev == "quest_complete" or ev == "daily_reward":
+		return
+	# Rolled over midnight while playing.
+	if str(_q.get("day", "")) != _today():
+		_q["day"] = _today()
+		_q["daily_ids"] = QD.pick_daily(_today())
+		_q["daily_progress"] = {}
+		_q["daily_claimed"] = {}
+		_save()
+	var changed := false
+	var mq := QD.get_main(int(_q["main_index"]))
+	if not mq.is_empty() and QD.matches(mq, ev, p):
+		var a := QD.amount(mq, p)
+		if a > 0:
+			_q["main_progress"] = int(_q["main_progress"]) + a
+			changed = true
+			if int(_q["main_progress"]) >= int(mq["count"]):
+				_complete_main(true)
+	var prog: Dictionary = _q["daily_progress"]
+	var claimed: Dictionary = _q["daily_claimed"]
+	for id in _q["daily_ids"]:
+		var dq := QD.get_daily(str(id))
+		if dq.is_empty() or not QD.matches(dq, ev, p):
+			continue
+		var have := int(prog.get(id, 0))
+		if have >= int(dq["count"]):
+			continue
+		var a2 := QD.amount(dq, p)
+		if a2 <= 0:
+			continue
+		have = mini(have + a2, int(dq["count"]))
+		prog[id] = have
+		changed = true
+		if have >= int(dq["count"]) and not bool(claimed.get(id, false)):
+			UI.toast("Günlük görev tamam: %s  (Görevler'den ödülünü al)" % dq["title"], Color(0.6, 1.0, 0.7))
+	if changed:
+		_save()
+		_refresh_panel()
+
+
+func _complete_main(celebrate: bool) -> void:
+	var idx := int(_q["main_index"])
+	var mq := QD.get_main(idx)
+	if mq.is_empty():
+		return
+	_q["main_index"] = idx + 1
+	_q["main_progress"] = 0
+	var done: Array = _q["completed"]
+	done.append(mq["id"])
+	_save()
+	var coins := int(mq.get("coins", 0))
+	if coins > 0:
+		GameState.add_coins(coins, "quest")
+	var rewards := "+%d altın" % coins
+	if mq.has("item"):
+		var it: Dictionary = mq["item"]
+		GameState.add_item(str(it["id"]), int(it.get("n", 1)))
+		rewards += ", " + QD.item_name(str(it["id"]))
+	GameState.emit_event("quest_complete", {"id": mq["id"]})
+	UI.toast("Görev tamam: %s  %s" % [mq["title"], rewards], Color(1.0, 0.9, 0.3))
+	if celebrate:
+		UI.celebrate("Görev Tamamlandı!", "%s  (%s)" % [mq["title"], rewards])
+	var nxt := QD.get_main(idx + 1)
+	if not nxt.is_empty():
+		var t := get_tree().create_timer(2.8)
+		t.timeout.connect(func() -> void:
+			var cur := QD.get_main(int(_q["main_index"]))
+			if not cur.is_empty():
+				UI.toast("Yeni görev: " + str(cur["title"]), Color(0.6, 0.9, 1.0)))
+		_check_main_state_complete()
+	else:
+		UI.toast("Tüm ana görevleri bitirdin! Harikasın!", Color(1.0, 0.9, 0.3))
+	_refresh_panel()
+
+
+## Old saves: quests whose goal is already reached (house level etc.) complete silently.
+func _check_main_state_complete() -> void:
+	var guard := 0
+	while guard < 30:
+		guard += 1
+		var mq := QD.get_main(int(_q["main_index"]))
+		if mq.is_empty() or not mq.has("state"):
+			return
+		var st: Array = mq["state"]
+		if GameState.get_level(str(st[0])) >= int(st[1]):
+			_complete_main(false)
+		else:
+			return
+
+
+# ================================================================ tracker (HUD)
+func get_tracker() -> Dictionary:
+	var mq := QD.get_main(int(_q.get("main_index", 0)))
+	if mq.is_empty():
+		return {"title": "Tüm görevler tamam!", "desc": "", "progress": 1, "target": 1, "done": true, "icon": "trophy"}
+	return {"id": mq["id"], "title": mq["title"], "desc": mq["desc"], "progress": int(_q.get("main_progress", 0)),
+		"target": int(mq["count"]), "done": false, "icon": Icons.resolve_quest(mq), "event": str(mq.get("event", ""))}
+
+
+# ================================================================ guide target
+## Quest the guide should lead to: the pinned daily quest (if still open) else the main quest.
+## Returns a QD quest dict ({} when everything is done).
+func get_guide_quest() -> Dictionary:
+	var gid := str(_q.get("guide_id", ""))
+	if gid != "":
+		var dq := QD.get_daily(gid)
+		if not dq.is_empty() and _q["daily_ids"].has(gid) and int(_q["daily_progress"].get(gid, 0)) < int(dq["count"]):
+			return dq
+	return QD.get_main(int(_q.get("main_index", 0)))
+
+
+func get_guide_quest_id() -> String:
+	var q := get_guide_quest()
+	return str(q.get("id", ""))
+
+
+## Pin a daily quest (id) for the guide; "" or a main quest id goes back to the main quest.
+func set_guide_quest(id: String) -> void:
+	_q["guide_id"] = "" if id.begins_with("m_") else id
+	_save()
+	_refresh_panel()
+
+
+# ================================================================ daily quests
+func _claim_daily_quest(id: String) -> void:
+	var dq := QD.get_daily(id)
+	var claimed: Dictionary = _q["daily_claimed"]
+	if dq.is_empty() or bool(claimed.get(id, false)):
+		return
+	if int(_q["daily_progress"].get(id, 0)) < int(dq["count"]):
+		return
+	claimed[id] = true
+	_save()
+	GameState.add_coins(int(dq["coins"]), "quest")
+	GameState.emit_event("quest_complete", {"id": id})
+	UI.toast("+%d altın  (%s)" % [int(dq["coins"]), dq["title"]], Color(1.0, 0.9, 0.3))
+	_refresh_panel()
+
+
+# ================================================================ claimable flags (HUD red dots)
+func has_claimable_daily_login() -> bool:
+	return not _daily_claimed_today()
+
+
+func has_claimable_daily_quest() -> bool:
+	var prog: Dictionary = _q["daily_progress"]
+	var claimed: Dictionary = _q["daily_claimed"]
+	for id in _q["daily_ids"]:
+		var dq := QD.get_daily(str(id))
+		if dq.is_empty():
+			continue
+		if int(prog.get(id, 0)) >= int(dq["count"]) and not bool(claimed.get(id, false)):
+			return true
+	return false
+
+
+# ================================================================ daily login
+func _daily_claimed_today() -> bool:
+	return str(_d["claimed_date"]) == _today()
+
+
+func _current_login_day() -> int:
+	return ((int(_d["streak"]) - 1) % 7) + 1
+
+
+func _claim_daily_login() -> void:
+	if _daily_claimed_today():
+		return
+	var day := _current_login_day()
+	var coins: int = int(QD.LOGIN_REWARDS[day - 1])
+	_d["claimed_date"] = _today()
+	_save()
+	GameState.add_coins(coins, "daily")
+	var msg := "+%d altın" % coins
+	if day == 7:
+		GameState.add_item(QD.LOGIN_DAY7_ITEM, 1)
+		msg += " + Oyuncak Top"
+	GameState.emit_event("daily_reward", {"day": day, "coins": coins})
+	UI.toast("Günlük ödül: " + msg, Color(1.0, 0.9, 0.3))
+	if day == 7:
+		UI.celebrate("7. Gün Ödülü!", msg)
+	# Loyalty star milestones.
+	var got: Array = _d["milestones"]
+	for m in QD.STAR_MILESTONES:
+		var need := int(m[0])
+		if int(_d["stars"]) >= need and not got.has(need):
+			got.append(need)
+			GameState.add_coins(int(m[1]), "daily")
+			UI.toast("Sadakat yıldızı ödülü (%d gün): +%d altın" % [need, int(m[1])], Color(1.0, 0.85, 0.4))
+			if day != 7:
+				UI.celebrate("%d Gün Sadakat!" % need, "+%d altın" % int(m[1]))
+	_save()
+	_refresh_panel()
+
+
+func _auto_open_daily() -> void:
+	if not UI.is_panel_open() and not _daily_claimed_today():
+		open_daily_panel()
+
+
+# ================================================================ panels
+func _refresh_panel() -> void:
+	if _panel_mode == "" or not UI.is_custom_open():
+		return
+	if _panel_mode == "quests":
+		UI.update_custom(_build_quest_panel())
+	elif _panel_mode == "daily":
+		UI.update_custom(_build_daily_panel())
+
+
+func open_quests_panel() -> void:
+	UI.open_custom("Görevler", _build_quest_panel(), "quest")
+	_panel_mode = "quests"
+
+
+func open_daily_panel() -> void:
+	UI.open_custom("Günlük Ödül", _build_daily_panel(), "calendar")
+	_panel_mode = "daily"
+
+
+func _section_title(text: String, icon_name: String = "") -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	if icon_name != "":
+		h.add_child(UI.make_icon(icon_name, 40))
+	var l := UI.make_label(text, 30, Color(0.72, 0.36, 0.05), true)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	h.add_child(l)
+	return h
+
+
+## Reward chip: coin icon + amount (+ optional item icon).
+func _reward_row(coins: int, item_icon: String = "") -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	h.add_child(UI.make_price(coins, 28, UI.COL_INK, 36))
+	if item_icon != "":
+		h.add_child(UI.make_icon(item_icon, 36))
+	return h
+
+
+func _quest_card(q: Dictionary, progress: int, accent: Color, button: Button = null, done: bool = false) -> Control:
+	var target := int(q["count"])
+	var card := UI.make_card(Color(0.93, 0.99, 0.93) if done else Color(1, 1, 1), accent.darkened(0.05))
+	card.custom_minimum_size.y = 150
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	card.add_child(row)
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(96, 96)
+	holder.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	holder.add_child(UI.make_tile(Icons.resolve_quest(q), 96, accent))
+	if done:
+		var ck := UI.make_icon("check", 44)
+		ck.position = Vector2(58, -8)
+		holder.add_child(ck)
+	row.add_child(holder)
+	var info := VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	info.add_theme_constant_override("separation", 4)
+	row.add_child(info)
+	info.add_child(UI.make_clamped_label(str(q["title"]), 26, UI.COL_INK, 1, true))
+	info.add_child(UI.make_clamped_label(str(q["desc"]), 17, UI.COL_MUTED, 2))
+	var pr := HBoxContainer.new()
+	pr.add_theme_constant_override("separation", 10)
+	var bar := UI.make_progress_bar(progress, target, UI.COL_GREEN if done else accent, 24)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pr.add_child(bar)
+	pr.add_child(UI.make_chip("", "%d/%d" % [mini(progress, target), target], accent.darkened(0.1), 22, 4))
+	info.add_child(pr)
+	var item_icon := ""
+	if q.has("item"):
+		item_icon = Icons.resolve(str(q["item"]["id"]))
+	info.add_child(_reward_row(int(q["coins"]), item_icon))
+	if button != null:
+		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(button)
+	elif not done:
+		row.add_child(_guide_pin(q))
+	return card
+
+
+## "Yol göster" pin: makes the guide lead to this quest.
+func _guide_pin(q: Dictionary) -> Control:
+	var qid := str(q.get("id", ""))
+	var active := get_guide_quest_id() == qid
+	var col := UI.COL_ORANGE if active else UI.COL_BLUE
+	var b := UI.make_button("", col, Vector2(88, 88), 20)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var d := GuideDraw.new()
+	d.set_kind("arrow", Color.WHITE)
+	d.outline = col.darkened(0.45)
+	d.set_anchors_preset(Control.PRESET_FULL_RECT)
+	d.offset_left = 22
+	d.offset_right = -22
+	d.offset_top = 14
+	d.offset_bottom = -22
+	b.add_child(d)
+	b.tooltip_text = "Yol göster"
+	b.pressed.connect(func() -> void:
+		set_guide_quest(qid)
+		var g := get_tree().get_first_node_in_group("guide")
+		if g != null and g.has_method("set_on") and not bool(g.call("is_on")):
+			g.call("set_on", true))
+	return b
+
+
+func _build_quest_panel() -> Control:
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	vb.add_child(_section_title("Ana Görev", "trophy"))
+	var mq := QD.get_main(int(_q["main_index"]))
+	if mq.is_empty():
+		var h := HBoxContainer.new()
+		h.add_child(UI.make_icon("trophy", 64))
+		h.add_child(UI.make_label("Tüm görevler tamam! Süpersin!", 26, UI.COL_GREEN, true))
+		vb.add_child(h)
+	else:
+		vb.add_child(_quest_card(mq, int(_q["main_progress"]), UI.COL_ORANGE))
+	var done_row := HBoxContainer.new()
+	done_row.add_theme_constant_override("separation", 8)
+	done_row.add_child(UI.make_icon("check", 32))
+	done_row.add_child(UI.make_label("%d / %d" % [int(_q["main_index"]), QD.MAIN.size()], 22, UI.COL_MUTED, true))
+	vb.add_child(done_row)
+
+	vb.add_child(_section_title("Günlük Görevler", "calendar"))
+	var prog: Dictionary = _q["daily_progress"]
+	var claimed: Dictionary = _q["daily_claimed"]
+	for id in _q["daily_ids"]:
+		var dq := QD.get_daily(str(id))
+		if dq.is_empty():
+			continue
+		var have := int(prog.get(id, 0))
+		var cnt := int(dq["count"])
+		var btn: Button = null
+		var accent := UI.COL_BLUE
+		var done := false
+		if bool(claimed.get(id, false)):
+			btn = UI.make_button("", UI.COL_GREEN, Vector2(110, 80), 26, "check")
+			btn.disabled = true
+			btn.add_theme_stylebox_override("disabled", UI._btn_style(Color(0.6, 0.82, 0.62), Color(0.4, 0.62, 0.44)))
+			accent = UI.COL_GREEN
+			done = true
+		elif have >= cnt:
+			btn = UI.make_button("Al", UI.COL_GREEN, Vector2(130, 80), 28, "gift")
+			var sid := str(id)
+			btn.pressed.connect(func() -> void: _claim_daily_quest(sid))
+			UI.pulse(btn, 0.05, 0.8)
+			accent = UI.COL_GOLD
+		vb.add_child(_quest_card(dq, have, accent, btn, done))
+	var note := HBoxContainer.new()
+	note.add_theme_constant_override("separation", 8)
+	note.add_child(UI.make_icon("calendar", 28))
+	note.add_child(UI.make_label("Her gün yenilenir.", 20, UI.COL_MUTED))
+	vb.add_child(note)
+	return vb
+
+
+func _day_tile(day: int, cur: int, claimed_today: bool) -> Control:
+	var is_cur := day == cur
+	var is_past := day < cur or (is_cur and claimed_today)
+	var glow := is_cur and not claimed_today
+	var border := UI.COL_GOLD if glow else (UI.COL_GREEN if is_past else Color(0.85, 0.8, 0.7))
+	var bg := Color(1, 0.96, 0.75) if glow else (Color(0.88, 0.97, 0.88) if is_past else Color(1, 1, 1))
+	var c := UI.make_card(bg, border)
+	if glow:
+		c.add_theme_stylebox_override("panel", UI.make_style(bg, 22, border, 6, 14, 12, 14))
+	c.custom_minimum_size = Vector2(140, 188)
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 4)
+	c.add_child(v)
+	var dn := UI.make_label("%d" % day, 24, UI.COL_MUTED, true)
+	dn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(dn)
+	var ic_c := CenterContainer.new()
+	var ic: Control
+	if day == 7:
+		ic = UI.make_icon("gift", 76, "toy_ball")
+	else:
+		ic = UI.make_icon("coin", 70)
+	if is_past:
+		ic.modulate = Color(1, 1, 1, 0.4)
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(80, 80)
+	holder.add_child(ic)
+	if is_past:
+		var ck := UI.make_icon("check", 70)
+		ck.position = Vector2(5, 5)
+		holder.add_child(ck)
+	ic_c.add_child(holder)
+	v.add_child(ic_c)
+	var cr := CenterContainer.new()
+	cr.add_child(UI.make_label("+%d" % int(QD.LOGIN_REWARDS[day - 1]), 28, UI.COL_INK, true))
+	v.add_child(cr)
+	if glow:
+		UI.pulse(c, 0.05, 0.9)
+	return c
+
+
+func _build_daily_panel() -> Control:
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 14)
+	var streak := int(_d["streak"])
+	var cur := _current_login_day()
+	var claimed := _daily_claimed_today()
+	var sr0 := HBoxContainer.new()
+	sr0.add_theme_constant_override("separation", 8)
+	sr0.add_child(UI.make_icon("calendar", 44))
+	var sl := UI.make_label("%d" % streak, 34, Color(0.72, 0.36, 0.05), true)
+	sl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	sr0.add_child(sl)
+	sr0.add_child(UI.make_label("gün", 24, UI.COL_MUTED))
+	vb.add_child(sr0)
+
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 12)
+	flow.add_theme_constant_override("v_separation", 12)
+	flow.alignment = FlowContainer.ALIGNMENT_CENTER
+	vb.add_child(flow)
+	for day in range(1, 8):
+		flow.add_child(_day_tile(day, cur, claimed))
+
+	var claim: Button
+	if claimed:
+		claim = UI.make_button("Alındı! Yarın gel", UI.COL_GREEN, Vector2(320, 84), 28, "check")
+		claim.disabled = true
+		claim.add_theme_stylebox_override("disabled", UI._btn_style(Color(0.6, 0.82, 0.62), Color(0.4, 0.62, 0.44)))
+	else:
+		claim = UI.make_button("Al  +%d" % int(QD.LOGIN_REWARDS[cur - 1]), UI.COL_GREEN, Vector2(320, 88), 34, "gift")
+		claim.pressed.connect(_claim_daily_login)
+		UI.pulse(claim, 0.04, 0.8)
+	claim.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	vb.add_child(claim)
+
+	# Loyalty stars
+	vb.add_child(_section_title("Yıldızlar", "star"))
+	var sr := HBoxContainer.new()
+	sr.add_theme_constant_override("separation", 10)
+	sr.add_child(UI.make_icon("star", 48))
+	var stl := UI.make_label("%d" % int(_d["stars"]), 34, UI.COL_INK, true)
+	stl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	sr.add_child(stl)
+	var maxm := int(QD.STAR_MILESTONES[QD.STAR_MILESTONES.size() - 1][0])
+	var bar := UI.make_progress_bar(int(_d["stars"]), maxm, UI.COL_GOLD, 28)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sr.add_child(bar)
+	vb.add_child(sr)
+	var mf := HFlowContainer.new()
+	mf.add_theme_constant_override("h_separation", 12)
+	mf.add_theme_constant_override("v_separation", 8)
+	vb.add_child(mf)
+	var got: Array = _d["milestones"]
+	for m in QD.STAR_MILESTONES:
+		var need := int(m[0])
+		var reached := int(_d["stars"]) >= need
+		var col := UI.COL_GREEN if got.has(need) else (UI.COL_GOLD if reached else Color(0.7, 0.68, 0.75))
+		var chip := PanelContainer.new()
+		chip.add_theme_stylebox_override("panel", UI.make_style(col.lightened(0.5), 24, col, 3, 12, 6))
+		var hh := HBoxContainer.new()
+		hh.add_theme_constant_override("separation", 6)
+		hh.add_child(UI.make_icon("star", 34))
+		hh.add_child(UI.make_label("%d" % need, 26, UI.COL_INK, true))
+		hh.add_child(UI.make_label(">", 24, UI.COL_MUTED))
+		hh.add_child(UI.make_icon("coin", 34))
+		hh.add_child(UI.make_label("%d" % int(m[1]), 26, UI.COL_INK, true))
+		if got.has(need):
+			hh.add_child(UI.make_icon("check", 34))
+		chip.add_child(hh)
+		mf.add_child(chip)
+	return vb

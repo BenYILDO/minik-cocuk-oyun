@@ -1,0 +1,15 @@
+# Godot engine binaries (download from godotengine.org)
+tools/
+# Godot cache / imported data (regenerated on open)
+.godot/
+game/.godot/
+*.tmp
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+# Export output
+*.apk
+*.aab
+*.ipa
+build/

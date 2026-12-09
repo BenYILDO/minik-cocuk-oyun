@@ -1,0 +1,385 @@
+extends CharacterBody3D
+## Arcade car controller. Body only yaws (can never flip); the model child tilts to the ground.
+## Front is -Z. Layer 5 (vehicle), mask 1|3.
+## Ground contact is done with 4 wheel raycasts (world layer 1): the body origin is glued to the
+## mean wheel-ground height while grounded, becomes airborne only when the ground really drops away
+## (ramps / big jumps), each wheel visual follows its own hit and the sprung body squashes on landing.
+
+const CarModel := preload("res://scripts/features/car/car_model.gd")
+const TOP_SPEEDS := [9.0, 11.0, 13.0, 15.0, 18.0]
+const GRAVITY := 16.0
+const RAY_UP := 1.0          # rays start this far above the body origin
+const RAY_DOWN := 2.5        # ... and reach this far below it
+const SNAP := 0.28           # ground may fall away this much per frame before we call it airborne
+const MAX_STEP_UP := 0.55    # ground jumping up more than this in one frame = wall, block it
+const SUS_K := 230.0
+const SUS_C := 19.0
+
+var level: int = 1
+var speed: float = 0.0
+var steer: float = 0.0
+var driving: bool = false
+var boosting: bool = false
+var meters_total: float = 0.0
+var model: Node3D
+var interactable: Interactable
+
+var _dust: CPUParticles3D
+var _horn: AudioStreamPlayer
+var _ground_n: Vector3 = Vector3.UP
+var _lean: float = 0.0
+var _pitch: float = 0.0
+var _prev_speed: float = 0.0
+var _meter_acc: float = 0.0
+var _settled: bool = false
+var _grounded: bool = false
+var _hull: CollisionShape3D
+var _fit_n: Vector3 = Vector3.UP
+var _vy: float = 0.0
+var _gvy: float = 0.0          # smoothed vertical speed of the ground under the car (for lip launches)
+var _ema_dy: float = 0.0
+var _sus_y: float = 0.0        # sprung body offset (visual)
+var _sus_v: float = 0.0
+var _air_pitch: float = 0.0
+var _hits: PackedVector3Array = PackedVector3Array([Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO])
+var _hit_ok: Array[bool] = [false, false, false, false]
+var _anchors: Array[Vector2] = [Vector2(-0.95, -1.15), Vector2(-0.95, 1.15), Vector2(0.95, -1.15), Vector2(0.95, 1.15)]
+var _ground_t: float = 0.0
+var _ground_valid: bool = false
+var _rays: Array[PhysicsRayQueryParameters3D] = []
+var _horn_cd: float = 0.0
+var _spawn_pos: Vector3 = Vector3.ZERO
+static var _horn_stream: AudioStreamWAV
+
+
+func _ready() -> void:
+	collision_layer = 16
+	collision_mask = 5
+	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+	max_slides = 6
+	# Hull collider sits above the wheels (the wheels themselves are raycasts), so slopes and
+	# curbs never lift the car by a box corner.
+	_hull = CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(1.7, 0.7, 2.9)
+	_hull.shape = box
+	_hull.position = Vector3(0, 0.9, 0)
+	add_child(_hull)
+	model = CarModel.new()
+	add_child(model)
+	model.build(level)
+	for i in 4:
+		var q := PhysicsRayQueryParameters3D.new()
+		q.collision_mask = 1
+		q.exclude = [get_rid()]
+		_rays.append(q)
+	_dust = _make_dust()
+	add_child(_dust)
+	_horn = AudioStreamPlayer.new()
+	_horn.stream = _get_horn()
+	_horn.volume_db = -6.0
+	add_child(_horn)
+	interactable = Interactable.new()
+	interactable.prompt = "Arabaya bin"
+	interactable.radius = 2.6
+	interactable.position = Vector3(0, 0.8, 0)
+	add_child(interactable)
+
+
+func set_level(lvl: int) -> void:
+	level = clampi(lvl, 1, 5)
+	if model != null:
+		model.build(level)
+
+
+func top_speed() -> float:
+	return TOP_SPEEDS[level - 1] as float
+
+
+func place(pos: Vector3, yaw: float) -> void:
+	global_position = pos
+	rotation = Vector3(0, yaw, 0)
+	speed = 0.0
+	velocity = Vector3.ZERO
+	_settled = false
+	_grounded = false
+	_vy = 0.0
+	_gvy = 0.0
+	_sus_y = 0.0
+	_sus_v = 0.0
+	_spawn_pos = pos
+
+
+func set_driving(on: bool) -> void:
+	driving = on
+	_settled = false
+	if interactable != null:
+		interactable.enabled = not on
+
+
+func is_grounded() -> bool:
+	return _grounded
+
+
+func honk() -> void:
+	if _horn_cd > 0.0:
+		return
+	_horn_cd = 0.4
+	_horn.play()
+
+
+func _physics_process(dt: float) -> void:
+	_horn_cd = maxf(0.0, _horn_cd - dt)
+	if not driving and _settled:
+		return
+	var throttle := 0.0
+	var steer_in := 0.0
+	var want_boost := false
+	if driving:
+		var inp := GameState.get_move_input()
+		if not UI.is_panel_open():
+			throttle = -inp.y
+			steer_in = inp.x
+			want_boost = level >= 5 and Input.is_action_pressed("run") and throttle > 0.1
+			if Input.is_action_just_pressed("jump"):
+				honk()
+	boosting = want_boost
+	var top := top_speed()
+	var vmax := top * (1.45 if boosting else 1.0)
+	var accel := 6.0 + level * 0.8
+	if boosting:
+		accel *= 2.2
+	var brake := 16.0
+	if throttle > 0.05:
+		if speed < -0.5:
+			speed = minf(speed + brake * dt, 0.0)
+		else:
+			speed = move_toward(speed, vmax * minf(throttle, 1.0), accel * dt)
+	elif throttle < -0.05:
+		if speed > 0.5:
+			speed = move_toward(speed, 0.0, brake * dt)
+		else:
+			speed = move_toward(speed, -top * 0.4 * minf(-throttle, 1.0), accel * 0.7 * dt)
+	else:
+		speed = move_toward(speed, 0.0, (5.0 if driving else 14.0) * dt)
+
+	steer = move_toward(steer, steer_in, 5.0 * dt)
+	var sf := clampf(absf(speed) / 3.0, 0.0, 1.0)
+	var rate := lerpf(2.3, 1.1, clampf(absf(speed) / (top * 1.4), 0.0, 1.0)) * sf
+	rotation.y -= steer * rate * signf(speed) * dt
+
+	var fwd := -global_transform.basis.z
+	velocity.x = fwd.x * speed
+	velocity.z = fwd.z * speed
+	if _grounded:
+		velocity.y = 0.0
+	else:
+		_vy -= GRAVITY * dt
+		velocity.y = _vy
+	var prev := global_position
+	move_and_slide()
+	if not _grounded:
+		_vy = velocity.y
+
+	var hit_wall := false
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		var col := c.get_collider()
+		if col is RigidBody3D:
+			var rb := col as RigidBody3D
+			var dir := fwd * signf(speed)
+			var n := c.get_normal()
+			var flat := Vector3(-n.x, 0.0, -n.z)
+			if flat.length() > 0.1:
+				dir = flat.normalized()
+			var s := minf(absf(speed), 14.0)
+			rb.apply_impulse(dir * s * rb.mass * 0.9 + Vector3.UP * rb.mass * s * 0.04, c.get_position() - rb.global_position)
+		elif absf(c.get_normal().y) < 0.5:
+			hit_wall = true
+	if hit_wall:
+		var along := get_real_velocity().dot(fwd)
+		if absf(along) < absf(speed):
+			speed = lerpf(speed, along, 0.6)
+
+	_follow_ground(prev, dt)
+
+	if driving:
+		var d := Vector2(global_position.x - prev.x, global_position.z - prev.z).length()
+		meters_total += d
+		_meter_acc += d
+		while _meter_acc >= 10.0:
+			_meter_acc -= 10.0
+			GameState.emit_event("drive", {"meters": 10})
+	elif absf(speed) < 0.05 and _grounded:
+		speed = 0.0
+		_settled = true
+
+	_update_visual(dt, top)
+	if global_position.y < -30.0:
+		place(_spawn_pos, rotation.y)
+
+
+## Casts the 4 wheel rays from the current pose. Sets _hits/_hit_ok/_ground_t/_ground_valid and _ground_n target.
+func _probe() -> Vector3:
+	var space := get_world_3d().direct_space_state
+	var b := global_transform.basis
+	var org := global_position
+	var sum := 0.0
+	var n_ok := 0
+	var pc := clampf(cos(model.rotation.x), 0.6, 1.0)   # tilted wheelbase is shorter in plan view
+	for i in 4:
+		var a := _anchors[i]
+		var base := org + b * Vector3(a.x, 0.0, a.y * pc)
+		var q := _rays[i]
+		q.from = base + Vector3.UP * RAY_UP
+		q.to = base + Vector3.DOWN * RAY_DOWN
+		var r := space.intersect_ray(q)
+		if r.is_empty():
+			_hit_ok[i] = false
+			_hits[i] = base + Vector3.DOWN * RAY_DOWN
+		else:
+			_hit_ok[i] = true
+			_hits[i] = r["position"] as Vector3
+			sum += _hits[i].y
+			n_ok += 1
+	_ground_valid = n_ok >= 3
+	if n_ok == 0:
+		return Vector3.UP
+	_ground_t = sum / float(n_ok)
+	if n_ok == 4:
+		var f := (_hits[0] + _hits[2]) * 0.5 - (_hits[1] + _hits[3]) * 0.5
+		var s := (_hits[2] + _hits[3]) * 0.5 - (_hits[0] + _hits[1]) * 0.5
+		var n := s.cross(f)
+		if n.length() > 0.001:
+			n = n.normalized()
+			if n.y < 0.0:
+				n = -n
+			return n
+	return Vector3.UP
+
+
+## Glue to the ground (or fly / land) after the horizontal move.
+func _follow_ground(prev: Vector3, dt: float) -> void:
+	var n := _probe()
+	_fit_n = n
+	var y0 := prev.y
+	var y := global_position.y
+	if _grounded:
+		if _ground_valid and y0 - _ground_t <= SNAP and _ground_t - y0 <= MAX_STEP_UP:
+			y = _ground_t
+			_gvy = lerpf(_gvy, (y - y0) / maxf(dt, 0.0001), 0.35)
+			_ground_n = _ground_n.slerp(n, 1.0 - exp(-14.0 * dt)).normalized()
+		elif _ground_valid and _ground_t - y0 > MAX_STEP_UP:
+			# Wall-like step: undo the move.
+			global_position = prev
+			speed *= 0.3
+			y = y0
+		else:
+			_grounded = false
+			_vy = clampf(_gvy, -4.0, 12.0)
+	else:
+		y += 0.0
+		if _ground_valid and y <= _ground_t + 0.02 and _vy <= 1.0:
+			var impact := -_vy
+			y = _ground_t
+			_grounded = true
+			_gvy = 0.0
+			_sus_v -= clampf(impact * 0.45, 0.0, 3.2)
+			_vy = 0.0
+		elif _ground_valid and y < _ground_t - 0.3:
+			y = _ground_t
+			_grounded = true
+	if absf(y - global_position.y) > 0.00001:
+		global_position.y = y
+	var dy := y - y0
+	if _grounded:
+		# Absorb sudden (high-frequency) height changes in the sprung body instead of popping.
+		_ema_dy = lerpf(_ema_dy, dy, 0.25)
+		_sus_y = clampf(_sus_y - (dy - _ema_dy), -0.16, 0.12)
+	else:
+		_ema_dy = 0.0
+
+
+func _update_visual(dt: float, top: float) -> void:
+	# sprung body
+	_sus_v += (-SUS_K * _sus_y - SUS_C * _sus_v) * dt
+	_sus_y = clampf(_sus_y + _sus_v * dt, -0.16, 0.12)
+	var target_n := _ground_n
+	if not _grounded:
+		_air_pitch = lerpf(_air_pitch, clampf(atan2(_vy, maxf(absf(speed), 3.0)) * 0.5, -0.45, 0.45), 1.0 - exp(-4.0 * dt))
+		target_n = Vector3(0.0, cos(_air_pitch), -sin(_air_pitch)).rotated(Vector3.UP, rotation.y)
+	else:
+		_air_pitch = lerpf(_air_pitch, 0.0, 1.0 - exp(-10.0 * dt))
+	var ln := global_transform.basis.inverse() * target_n
+	var k := 1.0 - exp(-8.0 * dt)
+	_lean = lerpf(_lean, steer * clampf(speed / top, -1.0, 1.0) * 0.1, k)
+	var accel := (speed - _prev_speed) / maxf(dt, 0.0001)
+	_prev_speed = speed
+	_pitch = lerpf(_pitch, clampf(accel * 0.004, -0.06, 0.06), k)
+	_hull.rotation.x = clampf(model.rotation.x * 0.9, -0.7, 0.7)
+	model.position.y = _sus_y
+	model.rotation = Vector3(atan2(ln.z, ln.y) + _pitch, 0.0, -atan2(ln.x, ln.y) + _lean)
+	model.fit_wheels(_hits, _hit_ok, _fit_n, dt)
+	model.animate(dt, speed, steer)
+	model.set_flames(boosting)
+	var dusty := driving and _grounded and absf(speed) > 3.0
+	if _dust.emitting != dusty:
+		_dust.emitting = dusty
+
+
+func _make_dust() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.position = Vector3(0, 0.15, 1.5)
+	p.emitting = false
+	p.amount = 20
+	p.lifetime = 0.7
+	p.local_coords = false
+	p.direction = Vector3(0, 1, 0.5)
+	p.spread = 35.0
+	p.gravity = Vector3(0, 0.5, 0)
+	p.initial_velocity_min = 0.5
+	p.initial_velocity_max = 1.5
+	p.scale_amount_min = 0.8
+	p.scale_amount_max = 1.8
+	var sm := SphereMesh.new()
+	sm.radius = 0.12
+	sm.height = 0.24
+	sm.radial_segments = 6
+	sm.rings = 3
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.vertex_color_use_as_albedo = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.material = m
+	p.mesh = sm
+	var g := Gradient.new()
+	g.colors = PackedColorArray([Color(0.85, 0.78, 0.62, 0.6), Color(0.85, 0.78, 0.62, 0.0)])
+	p.color_ramp = g
+	return p
+
+
+static func _get_horn() -> AudioStreamWAV:
+	if _horn_stream != null:
+		return _horn_stream
+	var rate := 22050
+	var notes := [[523.0, 0.12], [0.0, 0.05], [659.0, 0.2]]
+	var data := PackedByteArray()
+	for n in notes:
+		var freq: float = n[0]
+		var count := int(rate * (n[1] as float))
+		for i in count:
+			var t := float(i) / rate
+			var env := minf(1.0, minf(float(i) / 200.0, float(count - i) / 400.0))
+			var v := 0.0
+			if freq > 0.0:
+				v = (sin(TAU * freq * t) + 0.35 * sin(TAU * freq * 2.0 * t)) * 0.45 * env
+			var s := int(clampf(v, -1.0, 1.0) * 32000.0)
+			data.append(s & 0xFF)
+			data.append((s >> 8) & 0xFF)
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = rate
+	w.stereo = false
+	w.data = data
+	_horn_stream = w
+	return w
