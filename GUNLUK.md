@@ -128,9 +128,53 @@ Görevleri:
 - Çalışma düzeni belgesi yazıldı: `game/docs/CALISMA_DUZENI.md`. README güncellendi.
 - Tüm iş commit edilip GitHub'a gönderildi.
 
+### ~12:40 — Yeni APK + sürükleyerek kaydırma
+- Ayarlar ekranı telefonda açıldı ama aşağı kaydırılamıyordu; bilgisayarda da marketlerde aynı sorun.
+- Bütün panellere parmak/fare ile sürükleyerek kaydırma eklendi; sürüklerken "Al" düğmesine basılmıyor,
+  ses çubukları dikey sürüklemede değişmiyor. Ayarlar ekranı iki sütun oldu, ekrana sığıyor.
+
+### ~13:20 — iPhone'da oyun çalıştı
+- Apple Developer hesabı (99 $/yıl) şimdilik alınmadı.
+- GitHub'ın bulut Mac'inde imzasız iPhone uygulaması (IPA) derleyen otomatik iş eklendi
+  (`.github/workflows/ios.yml`), ilk denemede çalıştı.
+- iTunes + Sideloadly ile ücretsiz Apple hesabı kullanılarak iPhone 15 Pro Max'e kuruldu ve açıldı.
+- 7 günde bir Sideloadly ile yeniden kurulmalı; uygulama silinmemeli.
+
+### ~13:45 — iPhone'da oynandı, yeni iş paketi (kullanıcı kararları)
+- **iPhone:** Sideloadly ile yeni (ayrı) bir ücretsiz Apple hesabıyla kuruldu; telefondaki ana hesap değişmedi.
+  "Güvenilmeyen geliştirici" → Ayarlar > Genel > VPN ve Cihaz Yönetimi > Güven; Geliştirici Modu açıldı. Oyun çalışıyor.
+- **Beğenilen:** Uyku → sabah uyanma geçiş animasyonu. Yeni yükleme ekranı ve tüm geçişler bu tarzda olacak.
+- **İstenenler (kodlanıyor, 6 paralel Sonnet ajanı):**
+  1. Telefonda meydan taşları, bilgisayarda gece lamba parlaması, ev pencereleri gece yansın.
+  2. Animasyonlu yükleme ekranı + altında dönen oyun ipuçları (birkaç saniyede veya dokununca geçer), yükleme süresini kısaltma, ada/ev geçişlerinde aynı tarzda animasyon.
+  3. Titreşim (ayarlardan kapatılabilir), mesajlar daha uzun kalsın / dokununca kapansın, iPhone çentiği için güvenli alan.
+  4. İkinci adada (Sonbahar Adası) çiftlik hayvanları ve ahır: tavuk, inek, koyun.
+  5. İlk açılış rehberi (kısa, ikonlu, atlanabilir).
+  6. Oyun kapalıyken bildirim: Android ve iPhone.
+- **Reddedilen:** "Hepsini ek / sula / hasat et" toplu tarla düğmeleri. Sebep: para zaten çok hızlı kazanılıyor, ikinci adaya çok çabuk geçiliyor.
+- **Konuşulacak (henüz kod yok):**
+  - Tycoon oyunları gibi "sonsuz oyun" döngüsü.
+  - Para kazanma: oyun içi reklamlar, reklamları kaldırma satın alımı, altın satın alma, ikinci para birimi olarak elmas (görevlerde az verilir; jip, villa arsası gibi özel ürünler elmasla alınır, sadece oyunda biriken elmas yetmez → ödüllü reklam veya mağazadan elmas), günlük ödülde "reklam izle 2 katı al".
+  - İlk adada kazanılan parayı %25 azaltma (10 yerine 7,5).
+  - Notlar: game/docs/PARA_KAZANMA.md
+- **Yeni kural:** Günlük saat saat tutulacak; her değişiklik ve kullanıcının beğenip beğenmediği yazılacak. Yazıyı orkestratör belirler, günlük ajanı (Haiku) dosyaya işler.
+
+### ~14:15 — Görsel düzeltmeler birleştirildi
+- **Meydan taşları (zayıf telefon):** Taşlar zemine çok yakın olduğu için telefonun ekran kartında çimenle çakışıp kayboluyordu (tahmin; telefonda doğrulanacak). Taşlar tek parça yapıldı, 7 cm yükseltildi, düşük kalitede uzaktan gizlenmesi kapatıldı.
+- **Ev pencereleri:** Oyuncunun kendi evinin camları gece sıcak sarı yanıyor (ek ışık yok, telefonu yormaz).
+- **Gece lambaları:** Kodda zaten parlama ve yerde ışık halkası vardı; değişiklik gerekmedi.
+- Ajanlardan üçü yanlışlıkla eski ana daldan başlamıştı; fark edildi ve bugünkü dala taşındılar.
+
+### ~14:40 — Yükleme ekranı ve geçişler birleştirildi
+- **Yükleme ekranı:** Gökyüzü, bulutlar, gülen güneş, tepeler; toprağa düşen tohum filizlenip her turda başka bir ürüne dönüşüyor. Altında ilerleme çubuğu ve "Biliyor muydun?" kartında 28 oyun ipucu (4 sn'de bir veya dokununca değişiyor). Dünya artık parça parça kuruluyor, böylece animasyon yükleme sırasında takılmadan dönüyor.
+- **Ada geçişi:** Uyku ekranı tarzında kapanan gökyüzü perdesi, tekne ikonu ve "Sonbahar Adası'na gidiliyor…" yazısı; varışta tekneli yükleme ekranı. Eski siyah kararma kaldırıldı.
+- Ev içi ve araba ayrı ekran olmadığı için geçiş eklenmedi.
+- Bilgisayarda yükleme süresi ~1,8 sn iş + en az 1,6 sn ekran; telefonda ölçülecek.
+
 ---
 
 ## Nerede kaldık / sıradaki işler
+- **iPhone küçükleri:** Uygulama adı "Minik Dunya" (ü eksik), sadece tek yatay yön dönüyor.
 - **Ayarlar ekranı yarım:** Kod yazılmış ve HUD'a bağlı, testler geçiyor; ama ekranda nasıl
   göründüğü kontrol edilmedi ve `test_settings.gd` yazılmadı. Kalite seçiminin anında uygulanması
   doğrulanmadı.
