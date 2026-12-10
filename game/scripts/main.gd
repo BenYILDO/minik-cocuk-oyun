@@ -26,6 +26,7 @@ const FEATURES := {
 const SYSTEMS := [
 	"res://scenes/ui/hud.tscn",
 	"res://scenes/features/quests.tscn",
+	"res://scenes/features/tutorial.tscn",
 ]
 const DayNight := preload("res://scripts/world/day_night.gd")
 const PLAYER_SCENE := preload("res://scenes/player.tscn")

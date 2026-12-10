@@ -335,6 +335,11 @@ func _claim_daily_login() -> void:
 
 
 func _auto_open_daily() -> void:
+	# first-launch tutorial running: check again later (daily reward waits until it ends)
+	var tut := get_tree().get_first_node_in_group("tutorial")
+	if tut != null and tut.has_method("is_active") and bool(tut.call("is_active")):
+		get_tree().create_timer(2.0).timeout.connect(_auto_open_daily)
+		return
 	if not UI.is_panel_open() and not _daily_claimed_today():
 		open_daily_panel()
 
