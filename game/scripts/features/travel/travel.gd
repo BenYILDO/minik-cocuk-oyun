@@ -6,6 +6,9 @@ const Props := preload("res://scripts/world/props.gd")
 const InteractableScript := preload("res://scripts/core/interactable.gd")
 const MainScript := preload("res://scripts/main.gd")
 const Layout := preload("res://scripts/core/layout.gd")
+const Transition := preload("res://scripts/ui/transition.gd")
+
+const MAP_NAMES := {"island": "Ana Ada", "autumn": "Sonbahar Adası"}
 
 const ISLAND_BOAT := Layout.PIER_BOAT
 const ISLAND_PIER_DIR := Layout.PIER_DIR
@@ -40,10 +43,9 @@ func _ready() -> void:
 	it.position = Vector3(0, 1.0, 0)
 	it.connect("interacted", _on_interacted)
 	_boat.add_child(it)
-	# fade in after arriving from another map
+	# the arrival iris is opened by main.gd (loading screen) once the new map is loading
 	if Engine.has_meta("travel_fade"):
 		Engine.remove_meta("travel_fade")
-		_fade(1.0, 0.0, 0.9)
 
 
 func _process(delta: float) -> void:
@@ -92,27 +94,13 @@ func sail_to(dest: String) -> void:
 	var player := GameState.get_player()
 	if player != null and player.has_method("set_controls_enabled"):
 		player.call("set_controls_enabled", false)
-	var tw := _fade(0.0, 1.0, 0.8)
-	await tw.finished
+	var dest_name: String = MAP_NAMES.get(dest, dest)
+	var tr: Node = Transition.cover(get_tree(), "%s'%s gidiliyor…" % [dest_name, "ya" if dest == "island" else "na"], "boat")
+	await tr.covered
 	GameState.emit_event("travel", {"map": dest})
 	Engine.set_meta("travel_fade", true)
+	Engine.set_meta("travel_title", dest_name)
 	MainScript.change_map(get_tree(), dest)
-
-
-func _fade(from_a: float, to_a: float, dur: float) -> Tween:
-	var layer := CanvasLayer.new()
-	layer.layer = 100
-	add_child(layer)
-	var rect := ColorRect.new()
-	rect.color = Color(0, 0, 0, from_a)
-	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(rect)
-	var tw := create_tween()
-	tw.tween_property(rect, "color:a", to_a, dur)
-	if to_a <= 0.0:
-		tw.tween_callback(layer.queue_free)
-	return tw
 
 
 func _make_boat() -> Node3D:
