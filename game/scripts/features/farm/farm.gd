@@ -6,6 +6,7 @@ const CropData := preload("res://scripts/features/farm/crop_data.gd")
 const Plot := preload("res://scripts/features/farm/plot.gd")
 const Stalls := preload("res://scripts/features/farm/stalls.gd")
 const Layout := preload("res://scripts/core/layout.gd")
+const AnimalData := preload("res://scripts/features/animals/animal_data.gd")
 const HouseParts := preload("res://scripts/features/house/house_parts.gd")
 const SignBuilder := preload("res://scripts/core/sign_builder.gd")
 const Props := preload("res://scripts/world/props.gd")
@@ -464,6 +465,18 @@ func sell_items() -> Array:
 		items.append({"id": "sellall_" + str(id), "name": "Hepsini sat: %s" % info["name"],
 			"desc": "Toplam %d altın" % (sell * n), "price": sell * n, "color": info["color"],
 			"button": "Hepsini sat", "badge": str(n)})
+	for pid in AnimalData.PRODUCT_ORDER:
+		var pn := GameState.get_count(AnimalData.product_item(str(pid)))
+		if pn <= 0:
+			continue
+		var pinfo: Dictionary = AnimalData.PRODUCTS[pid]
+		var psell := AnimalData.product_sell(str(pid))
+		items.append({"id": "sell1_" + str(pid), "name": "%s (%d adet)" % [pinfo["name"], pn],
+			"desc": "Tanesi %d altın" % psell, "price": psell, "color": pinfo["color"],
+			"button": "Sat (1)", "badge": str(pn)})
+		items.append({"id": "sellall_" + str(pid), "name": "Hepsini sat: %s" % pinfo["name"],
+			"desc": "Toplam %d altın" % (psell * pn), "price": psell * pn, "color": pinfo["color"],
+			"button": "Hepsini sat", "badge": str(pn)})
 	if items.is_empty():
 		items.append({"id": "none", "name": "Satacak ürünün yok", "desc": "Önce bir şeyler hasat et!",
 			"price": 0, "color": Color(0.7, 0.7, 0.7), "disabled": true, "button": "Sat (1)"})
@@ -484,6 +497,17 @@ func _on_sell_select(id: String) -> void:
 
 ## Returns coins earned.
 func sell_crop(crop: String, all: bool = false) -> int:
+	if AnimalData.PRODUCTS.has(crop):   # egg / wool / milk from the barn
+		var item := AnimalData.product_item(crop)
+		var pn := GameState.get_count(item) if all else mini(1, GameState.get_count(item))
+		if pn <= 0:
+			return 0
+		var pc := pn * AnimalData.product_sell(crop)
+		GameState.remove_item(item, pn)
+		GameState.add_coins(pc, "sell")
+		GameState.emit_event("sell", {"crop": crop, "count": pn, "coins": pc})
+		UI.toast("+%d altın" % pc, Color(1.0, 0.85, 0.2))
+		return pc
 	if not CropData.CROPS.has(crop):
 		return 0
 	var have := GameState.get_count("crop_" + crop)

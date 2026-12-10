@@ -3,6 +3,7 @@ extends Node3D
 ## Farm area around (0,12) is flat and clear; dock at the south edge; spawn at (0, h+1, 30).
 
 const Props := preload("res://scripts/world/props.gd")
+const AnimalData := preload("res://scripts/features/animals/animal_data.gd")
 
 const N := 66
 const CELL := 2.0
@@ -46,6 +47,7 @@ func _ready() -> void:
 	keepouts.append(Vector3(0, 30, 6.0))
 	keepouts.append(Vector3(0, 46, 6.0))
 	keepouts.append(Vector3(0, 58, 8.0))
+	keepouts.append(Vector3(AnimalData.AREA_CENTER.x, AnimalData.AREA_CENTER.y, 17.0))   # barn + pasture (east of the farm)
 	_build_heights()
 	_build_terrain()
 	_build_water()
@@ -111,6 +113,7 @@ func _compute_height(x: float, z: float) -> float:
 	h = lerpf(h, BANK_H, 1.0 - smoothstep(16.0, 28.0, pos.distance_to(FARM)))
 	h = lerpf(h, BANK_H, 1.0 - smoothstep(6.0, 14.0, pos.distance_to(Vector2(0, 54))))
 	h = lerpf(h, BANK_H, 1.0 - smoothstep(4.0, 9.0, pos.distance_to(Vector2(0, 30))))
+	h = lerpf(h, BANK_H, 1.0 - smoothstep(AnimalData.AREA_FLAT_R, AnimalData.AREA_FLAT_R + 8.0, pos.distance_to(AnimalData.AREA_CENTER)))
 	h += 4.5 * (1.0 - smoothstep(3.0, 15.0, pos.distance_to(HILL)))
 	var t := smoothstep(0.0, 1.0, clampf((1.0 - r) / 0.2, 0.0, 1.0))
 	return lerpf(-2.0, h, t)
@@ -132,6 +135,11 @@ func _vertex_color(x: float, z: float, h: float) -> Color:
 	c = c.lerp(COL_SAND, 1.0 - smoothstep(0.2, 0.9, h))
 	var d := Geometry2D.get_closest_point_to_segment(Vector2(x, z), Vector2(0, 20), Vector2(0, 56)).distance_to(Vector2(x, z))
 	c = c.lerp(COL_DIRT, (1.0 - smoothstep(1.4, 2.8, d)) * 0.9)
+	# dirt path from the farm to the pasture gate + barn front yard
+	var p := Vector2(x, z)
+	var d2 := Geometry2D.get_closest_point_to_segment(p, Vector2(12, 12), Vector2(AnimalData.PASTURE_MIN.x - 1.0, AnimalData.GATE_W_Z)).distance_to(p)
+	var d3 := Geometry2D.get_closest_point_to_segment(p, Vector2(AnimalData.GATE_N_X, AnimalData.BARN_POS.y + 4.0), Vector2(AnimalData.GATE_N_X, AnimalData.PASTURE_MIN.y + 1.0)).distance_to(p)
+	c = c.lerp(COL_DIRT, (1.0 - smoothstep(1.4, 2.6, minf(d2, d3))) * 0.9)
 	return c
 
 
@@ -392,7 +400,7 @@ func _build_pumpkins() -> void:
 
 
 func _build_hay_and_rocks() -> void:
-	var hay: Array[Vector2] = [Vector2(24, 4), Vector2(26, 7), Vector2(-24, 6), Vector2(-26, 10), Vector2(-22, 2), Vector2(34, -4), Vector2(0, -34)]
+	var hay: Array[Vector2] = [Vector2(24, 4), Vector2(26, 7), Vector2(-24, 6), Vector2(-26, 10), Vector2(-22, 2), Vector2(27, -9), Vector2(0, -34)]
 	for hp in hay:
 		_place(Props.make_hay(), hp.x, hp.y, rng.randf() * PI)
 	var rsph := SphereMesh.new()
@@ -411,6 +419,8 @@ func _build_hay_and_rocks() -> void:
 		if h < 0.9 or _rnorm(x, z) > 0.85:
 			continue
 		if Vector2(x, z).distance_to(FARM) < 20.0 or Vector2(x, z).distance_to(Vector2(0, 40)) < 8.0:
+			continue
+		if Vector2(x, z).distance_to(AnimalData.AREA_CENTER) < 19.0:
 			continue
 		var s := rng.randf_range(0.4, 1.1)
 		rxf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * 1.2, s * 0.7, s)), Vector3(x, h + 0.15, z)))

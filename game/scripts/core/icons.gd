@@ -281,6 +281,14 @@ static func resolve_quest(q: Dictionary) -> String:
 			return "dog" if ev == "dog_buy" else "heart"
 		"dog_feed":
 			return "dog_food"
+		"barn_build", "barn_upgrade":
+			return "house"
+		"animal_collect":
+			return "basket"
+		"animal_feed", "animal_buy":
+			return "sprout"
+		"animal_pet":
+			return "heart"
 		"dog_water":
 			return "water"
 		"doghouse_upgrade":

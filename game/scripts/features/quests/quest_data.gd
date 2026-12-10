@@ -54,6 +54,12 @@ const MAIN: Array = [
 		"event": "house_upgrade", "min_level": 5, "count": 1, "coins": 300, "state": ["house_level", 5]},
 	{"id": "m_travel", "title": "Yeni Maceralar", "desc": "İskeleden tekneye bin ve yeni haritaya git!",
 		"event": "travel", "filter": {"map": "autumn"}, "count": 1, "coins": 500, "item": {"id": "toy_ball", "n": 1}},
+	{"id": "m_barn", "title": "Çiftlik Ahırı", "desc": "Sonbahar Adası'nda Ahır Arsası'nı satın al ve ahırı yaptır.",
+		"event": "barn_build", "count": 1, "coins": 100, "item": {"id": "animal_feed", "n": 5}, "state": ["barn_level", 1]},
+	{"id": "m_egg", "title": "İlk Yumurta", "desc": "Ahırdan bir tavuk al, yem ver ve ilk yumurtayı topla.",
+		"event": "animal_collect", "filter": {"product": "egg"}, "count": 1, "coins": 80},
+	{"id": "m_feed_animals", "title": "Karınlar Doysun", "desc": "Çiftlik hayvanlarını 5 kere besle.",
+		"event": "animal_feed", "count": 5, "coins": 100},
 ]
 
 const DAILY_POOL: Array = [
@@ -104,6 +110,10 @@ const MISC := {
 	"dog_food": ["Köpek Maması", Color(0.65, 0.45, 0.25)],
 	"dog_ball": ["Köpek Topu", Color(0.3, 0.6, 0.95)],
 	"ball": ["Top", Color(0.3, 0.6, 0.95)],
+	"animal_feed": ["Hayvan Yemi", Color(0.82, 0.62, 0.3)],
+	"prod_egg": ["Yumurta", Color(1.0, 0.93, 0.78)],
+	"prod_milk": ["Süt", Color(0.85, 0.93, 1.0)],
+	"prod_wool": ["Yün", Color(0.96, 0.9, 0.95)],
 }
 
 
