@@ -71,6 +71,9 @@ jobs:
           echo "app: $app"
           mkdir -p Payload
           cp -R "$app" Payload/
+          # Godot writes the ASCII project name; set the home-screen name with the Turkish "ü".
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Minik Dünya" Payload/*.app/Info.plist
+          /usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" Payload/*.app/Info.plist
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" Payload/*.app/Info.plist
           zip -qry MinikDunya-unsigned.ipa Payload
           ls -la MinikDunya-unsigned.ipa
