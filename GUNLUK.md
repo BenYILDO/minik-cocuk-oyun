@@ -171,26 +171,68 @@ Görevleri:
 - Ev içi ve araba ayrı ekran olmadığı için geçiş eklenmedi.
 - Bilgisayarda yükleme süresi ~1,8 sn iş + en az 1,6 sn ekran; telefonda ölçülecek.
 
+### ~15:00 — İkinci ada hayvanları birleştirildi
+- **Ahır arsası** (350 altın) Sonbahar Adası'nda çiftliğin doğusunda; alınınca ahır, çitli otlak ve yemlik kuruluyor, 3 yem hediye.
+- **Hayvanlar:** Tavuk (60 altın, 60 sn'de yumurta, 18'e satılır), Koyun (180, 110 sn'de yün, 50), İnek (280, 140 sn'de süt, 90). Yem 4 altın. Aç hayvanın üstünde yem çuvalı, ürün hazırsa ürün balonu çıkıyor; dokununca besleniyor / toplanıyor / sevilip kalp çıkıyor.
+- **Sonsuz oyun kancası:** Ahır 5 seviye (500–2500 altın; daha hızlı üretim, daha çok yer), sevilen hayvan seviye atlayıp hızlanıyor.
+- Oyun kapalıyken de üretim sürüyor. Yeni görevler: "Çiftlik Ahırı", "İlk Yumurta", "Karınlar Doysun". Ürünler iki adadaki Pazar'da satılıyor.
+- Mevcut fiyatların hiçbiri değişmedi.
+
+### ~15:10 — Titreşim, okunabilir mesajlar, çentik payı birleştirildi
+- **Titreşim:** Ekim/sulama hafif, hasat/satın alma orta, para kazanınca iki tık, görev/seviye çift titreşim, hata güçlü. Arka arkaya titremesin diye sınır var. Ayarlar'da "Titreşim" bölümünden kapatılabiliyor.
+- **Mesajlar:** Kısa mesajlar 3,5–5,5 sn, bildirim kartları 7 sn kalıyor; dokununca kapanıyor; aynı türden yenisi gelince eskisinin yerine geçiyor. Mesaja dokunmak joystick'i oynatmıyor.
+- **Çentik / güvenli alan:** HUD, joystick, düğmeler, mesajlar ve paneller iPhone çentiğinin ve kenarların altında kalmıyor; telefon ters çevrilince yeniden hesaplanıyor.
+
+### ~15:15 — İlk açılış rehberi birleştirildi
+- 5 adım: Yürü → köylüyle konuş → tohum ek → sula → kutlama (konfeti). Her adımda tek kısa cümle, büyük ikon, yön oku, telefonda hareketli el, bilgisayarda tuş ipucu. "Geç" ile atlanabiliyor, yarıda kalırsa kaldığı yerden devam ediyor, bir kez bitince tekrar çıkmıyor.
+- Rehber sürerken günlük ödül ve bildirim kartları bekliyor. Ayarlar'a "Rehberi tekrar göster" düğmesi eklendi.
+
+### ~15:25 — Oyun kapalıyken bildirim (Android + iPhone) birleştirildi
+- Kendi yazdığımız küçük eklentiler (dışarıdan hazır kod indirilmedi): Android'de Java eklentisi (alarm + bildirim, telefon yeniden başlasa da korunuyor), iPhone'da Apple'ın yerel bildirim sistemi (ücretli hesap gerektirmiyor).
+- İzin, oyunun başında değil, ilk görev ilerleyince ya da ~8 dakika oynayınca bir kez soruluyor; Ayarlar'daki "Cihaz bildirimleri" düğmesi de izni istiyor.
+- Android artık Gradle ile derleniyor (APK ~84 MB, eskiden 31 MB; derleme 2–3 dk sürüyor). Gerekli Android derleme şablonu GitHub'a konmuyor (200 MB+), bilgisayarda game/android klasöründe.
+- iPhone eklentisi bulut Mac'te derleniyor; derleme eklentinin uygulamaya bağlandığını kontrol ediyor.
+- **Henüz cihazda denenmedi:** Android telefon bağlı değildi; iPhone'da kullanıcı deneyecek.
+
+### ~15:35 — Hepsi birleştirildi, test edildi, derlendi
+- Altı dalın tamamı tek dalda (gelistirme-10-aralik) birleşti; tek çakışma (ikinci ada kurulum sırası) elle çözüldü.
+- 26 testin hepsi geçiyor. Not: Rehber testi sabit kare hızıyla (--fixed-fps 60), uçtan uca ve titreşim testleri gerçek zamanla çalışmak zorunda.
+- iPhone dosyası: build/ios-v4/MinikDunya-unsigned.ipa (ad "Minik Dünya", iki yönlü yatay, bildirim eklentisi içinde).
+- Android dosyası: build/MinikDunya-debug.apk (bildirim eklentisi ve izni içinde). Telefon bağlı olmadığı için kurulmadı.
+- **Ders:** Ayrı çalışma kopyasıyla başlatılan ajanların bir kısmı eski ana daldan başladı; bundan sonra ajanlara temel dal açıkça söylenecek ve ilk iş kontrol ettirilecek.
+
 ---
 
 ## Nerede kaldık / sıradaki işler
-- **iPhone küçükleri:** Uygulama adı "Minik Dunya" (ü eksik), sadece tek yatay yön dönüyor.
-- **Ayarlar ekranı yarım:** Kod yazılmış ve HUD'a bağlı, testler geçiyor; ama ekranda nasıl
-  göründüğü kontrol edilmedi ve `test_settings.gd` yazılmadı. Kalite seçiminin anında uygulanması
-  doğrulanmadı.
-- **Görsel düzeltmeler yarım:** Telefonda meydan taşları çimen gibi görünüyor; bilgisayarda gece
-  lamba parlaması zayıf.
-- **Yeni APK yapılmadı:** Telefondaki sürüm hâlâ 02:29 APK'sı (sağlam, kasmıyor). Uygulamayı
-  **kaldırma**; yeni sürümler üstüne kurulacak.
-- **Bekleyen fikirler:**
-  - Mobil/çocuk önerileri (`game/docs/ONERILER_MOBIL.md`).
-  - Çiftlik hayvanları + ahır (ikinci adada).
-  - Telefonda oyun kapalıyken bildirim (Android eklentisi + Gradle derleme).
-  - iPhone/TestFlight (Apple Developer hesabı gerekli).
-  - Sesler (gerçek kayıtlarla, ileride).
-  - Kendi evinin pencereleri gece yanmıyor.
-- **Önemli dosyalar:**
-  - APK: `build/MinikDunya-debug.apk` (kurulum rehberi: `build/KURULUM.txt`)
-  - Kayıt: `%APPDATA%\Godot\app_userdata\Minik Dunya\save.json`
-  - İmza anahtarı: `%APPDATA%\Godot\keystores\debug.keystore`
-  - Android SDK: `C:\Users\yildi\Android\Sdk`
+> Güncelleme: 10 Aralık 2026, ~15:50. Tüm iş `gelistirme-10-aralik` dalında, GitHub'a gönderildi.
+
+### Cihazda denenmesi gerekenler
+- **Android telefon:** Yeni APK (`build/MinikDunya-debug.apk`, 84 MB) **kurulmadı**, telefon bağlı
+  değildi. Telefonu takıp `adb -s R9AMA155XMJ install -r build\MinikDunya-debug.apk` ile **üstüne**
+  kur (kaldırma, kayıt silinir). Kontrol: yükleme ekranı, meydan taşları, FPS (~30), oyun kapalıyken
+  bildirim. Bildirim testi için bkz. `game/docs/NOTIFICATIONS.md`.
+- **iPhone:** `build/ios-v4/MinikDunya-unsigned.ipa` Sideloadly ile ayrı Apple hesabıyla üstüne
+  kurulur. Bildirim eklentisi hiç cihazda denenmedi.
+- Telefonda Efektler sesi testte %35'e inmişti, Ayarlar'dan %100'e çekilmeli.
+
+### Karar bekleyen konular (kullanıcıyla konuşulacak)
+- Para kazanma ve sonsuz oyun: `game/docs/PARA_KAZANMA.md` sonundaki 4 soru (Çocuklar kategorisi mi,
+  elmas ürünleri, ekonomiyi %20–25 azaltma, sonsuz döngüde ilk adımlar).
+
+### Bekleyen fikirler
+- Mobil/çocuk önerilerinden yapılmayanlar (`game/docs/ONERILER_MOBIL.md`): etkileşim mesafesi,
+  basılı tutunca koşma, eve dön düğmesi, iki parmakla yakınlaştırma, suya düşünce kıyıya dönme,
+  ebeveyn kilidi.
+- Hayvanlar oyun kapalıyken bildirim listesine eklenmedi (şimdilik sadece oyun içi kart).
+- Titreşim görev/seviye/hata için mesaj metnine bakıyor; ileride doğrudan olaylara bağlanmalı.
+- Sesler (gerçek kayıtlarla, ileride). iPhone/TestFlight (99 $/yıl, mağaza aşamasında).
+- `main` dalına birleştirme: kullanıcı onayıyla (GitHub'da açık PR var).
+
+### Önemli dosyalar ve yerler
+- APK: `build/MinikDunya-debug.apk` · iPhone: `build/ios-v4/MinikDunya-unsigned.ipa`
+- Kayıt (PC): `%APPDATA%\Godot\app_userdata\Minik Dunya\save.json`
+- İmza anahtarı (değişmemeli): `%APPDATA%\Godot\keystores\debug.keystore`
+- Android SDK: `C:\Users\yildi\Android\Sdk` · JDK 17: `C:\Program Files\Microsoft\jdk-17.0.21.21-hotspot`
+- Android derleme şablonu: `game/android/` (git'e girmez)
+- iPhone derlemesi: GitHub Actions → `.github/workflows/ios.yml`
+- Çalışma düzeni: `game/docs/CALISMA_DUZENI.md`

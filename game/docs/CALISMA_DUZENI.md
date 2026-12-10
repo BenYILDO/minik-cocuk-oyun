@@ -47,6 +47,40 @@ modellere (Sonnet, Haiku) gider.
 - **Dış kaynaklar:** Sadece resmi kaynaklardan indirme yapılır. Engellenen bir indirme
   dolanılmaya çalışılmaz (ör. Kenney ses paketi engellenince sesler kodla üretildi).
 - **Gemini'ye gönderilen dosyalar** Google'a gider; sadece oyun görüntüsü/sesi gönderilir.
+- **Test zamanlaması:** `test_tutorial.gd` sabit kare hızıyla (`--fixed-fps 60`) çalıştırılmalı, yoksa
+  takılır. `test_e2e.gd` ve `test_haptics_toasts.gd` ise **gerçek zamanla** (fixed-fps olmadan)
+  çalışmalı. Paralel çalışan ajanlar aynı test kaydını paylaşmasın diye her biri farklı profil kullanır
+  (`-- --profile=<ad>`).
+
+## Paralel ajanlar: ayrı çalışma kopyaları (worktree)
+
+Birden fazla kodlama ajanı aynı anda çalışacaksa her biri **kendi git çalışma kopyasında** (worktree,
+`.claude/worktrees/` altında, git'e girmez) ve kendi dalında çalışır. Bitince orkestratör dalları tek
+tek çalışma dalına birleştirir, çakışmaları çözer, bütün testleri koşar.
+
+- **Dosya sahipliği:** Her ajanın brifinde hangi dosyalara dokunabileceği yazılır; böylece
+  birleştirmede çakışma az olur (10 Aralık'ta 6 ajandan sadece 1 çakışma çıktı).
+- **Temel dal kontrolü (ders):** Çalışma kopyaları varsayılan olarak GitHub'daki ana daldan (`main`)
+  açılıyor. 10 Aralık'ta 6 ajandan 3'ü bu yüzden eski kodun üzerinde çalışmaya başladı; fark edilip
+  `gelistirme-10-aralik` dalına taşındılar. **Bundan sonra her brifte temel dal açıkça yazılır ve
+  ajanın ilk işi `git log -1` ile doğru temelde olduğunu kontrol etmektir.**
+- **Telefon:** Aynı anda sadece tek ajan Android telefonu kullanır (kurulumlar birbirini ezmesin).
+
+## Günlük ajanı (Haiku)
+
+`GUNLUK.md` saat saat tutulur: yapılan her değişiklik, kullanıcının neyi beğenip neyi reddettiği.
+Metni orkestratör yazar (Haiku'nun özet çıkarması istenmez, yanlış yazabilir); Haiku ajanı sadece
+verilen bloğu dosyada doğru yere, olduğu gibi ekler ve satır numaralarıyla teyit eder.
+
+## iPhone ve Android derleme
+
+- **Android:** Godot → Gradle derlemesi (bildirim eklentisi için). Android derleme şablonu
+  (`game/android/`, 200 MB+) git'e girmez; Godot'da *Proje → Android Derleme Şablonunu Kur* ile ya da
+  dışa aktarma şablonlarındaki `android_source.zip` ile kurulur. Bkz. `docs/NOTIFICATIONS.md`.
+- **iPhone:** Mac olmadığı için GitHub Actions'taki bulut Mac derler (`.github/workflows/ios.yml`,
+  her push'ta). İmzasız IPA çıkar; kullanıcı Windows'ta **Sideloadly** ile, bu iş için açtığı
+  **ayrı ücretsiz Apple hesabıyla** iPhone'a kurar (7 günde bir yeniden kurulur, uygulama silinmez).
+  Ücretli Apple Developer hesabı (TestFlight) mağaza aşamasına bırakıldı.
 
 ## Örnek: telefonda kasma sorunu (10 Aralık 2026)
 

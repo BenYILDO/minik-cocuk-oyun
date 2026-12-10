@@ -1,3 +1,5 @@
+# Claude Code local state (agent worktrees, settings)
+.claude/
 # Godot engine binaries (download from godotengine.org)
 tools/
 # Godot cache / imported data (regenerated on open)
