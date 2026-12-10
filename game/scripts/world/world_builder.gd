@@ -533,30 +533,54 @@ func _build_village() -> void:
 	add_child(spawn_marker)
 
 
-## 30 x 30 m paved square: 2 m tiles (checker) + a curb frame, laid 4 cm above the flattened ground.
+## 30 x 30 m paved square: 2 m checker tiles baked into ONE plain vertex-coloured mesh (top faces only, no
+## multimesh/instance colours, so it renders the same on every GPU) laid 7 cm above the flattened ground. The
+## generous gap matters on LOW (phone): with a 24-bit depth buffer and near=0.05 a 4 cm lift z-fought with the
+## terrain and the paving showed up as plain grass.
 func _build_square_paving() -> void:
 	var half := Layout.SQUARE_HALF
 	var n := int(half)
-	var tile := BoxMesh.new()
-	tile.size = Vector3(1.97, 0.05, 1.97)
-	var xf: Array[Transform3D] = []
-	var cols: Array[Color] = []
+	var y := BANK_H + 0.07
 	var a := Color(0.78, 0.73, 0.65)
 	var b := Color(0.7, 0.65, 0.57)
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var vcols := PackedColorArray()
 	for j in n:
 		for i in n:
-			var cx := Layout.SQUARE_C.x - half + (i + 0.5) * 2.0
-			var cz := Layout.SQUARE_C.y - half + (j + 0.5) * 2.0
-			xf.append(Transform3D(Basis.IDENTITY, Vector3(cx, BANK_H + 0.02, cz)))
-			cols.append(a if (i + j) % 2 == 0 else b)
-	add_child(Props.make_multimesh_chunked(tile, Props.mat(Color.WHITE, "", 1.0, true), xf, cols))
+			var x0 := Layout.SQUARE_C.x - half + i * 2.0
+			var z0 := Layout.SQUARE_C.y - half + j * 2.0
+			var c := a if (i + j) % 2 == 0 else b
+			# front face seen from above = clockwise (see _build_terrain)
+			var p00 := Vector3(x0, y, z0)
+			var p10 := Vector3(x0 + 2.0, y, z0)
+			var p01 := Vector3(x0, y, z0 + 2.0)
+			var p11 := Vector3(x0 + 2.0, y, z0 + 2.0)
+			for v in [p00, p10, p01, p10, p11, p01]:
+				verts.append(v)
+				norms.append(Vector3.UP)
+				vcols.append(c)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_COLOR] = vcols
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mi := MeshInstance3D.new()
+	mi.name = "SquarePaving"
+	mi.mesh = mesh
+	mi.material_override = Props.mat(Color.WHITE, "", 1.0, true)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.set_meta("qvis_skip", true)      # never distance-culled: the square is the hub of the game
+	add_child(mi)
 	var curb := Props.mat(Color(0.88, 0.84, 0.76))
 	var holder := Node3D.new()
 	holder.name = "SquareCurb"
 	add_child(holder)
 	for s in [-1.0, 1.0]:
-		Props.add_box(holder, Vector3(2.0 * half + 0.6, 0.1, 0.3), curb, Vector3(Layout.SQUARE_C.x, BANK_H + 0.03, Layout.SQUARE_C.y + s * (half + 0.15)))
-		Props.add_box(holder, Vector3(0.3, 0.1, 2.0 * half), curb, Vector3(Layout.SQUARE_C.x + s * (half + 0.15), BANK_H + 0.03, Layout.SQUARE_C.y))
+		Props.add_box(holder, Vector3(2.0 * half + 0.6, 0.14, 0.3), curb, Vector3(Layout.SQUARE_C.x, BANK_H + 0.04, Layout.SQUARE_C.y + s * (half + 0.15)))
+		Props.add_box(holder, Vector3(0.3, 0.14, 2.0 * half), curb, Vector3(Layout.SQUARE_C.x + s * (half + 0.15), BANK_H + 0.04, Layout.SQUARE_C.y))
 
 
 ## Asphalt pad + painted slot lines in front of the car dealer (lines lie flat on the pad).

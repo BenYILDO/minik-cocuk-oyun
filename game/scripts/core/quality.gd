@@ -239,6 +239,8 @@ func _on_node_added(n: Node) -> void:
 		if not cam.has_meta("far0"):
 			cam.set_meta("far0", cam.far)
 		cam.far = minf(cam.far, camera_far)
+		if mat_lite > 0:
+			_raise_near.call_deferred(cam)
 	elif n is DirectionalLight3D:
 		var dl := n as DirectionalLight3D
 		dl.directional_shadow_max_distance = minf(dl.directional_shadow_max_distance, shadow_distance)
@@ -248,6 +250,12 @@ func _on_node_added(n: Node) -> void:
 		_lite_materials.call_deferred(n as GeometryInstance3D)
 	elif not sun_shadows and n is CharacterBody3D and n.is_in_group("player"):
 		_add_blob_shadow(n as Node3D, 0.55)
+
+
+## 24-bit (or worse) depth on phones: near=0.05 makes thin paving/decals z-fight with the terrain.
+func _raise_near(cam: Camera3D) -> void:
+	if is_instance_valid(cam) and cam.near < 0.1:
+		cam.near = 0.1
 
 
 ## Cheap fake shadow (soft dark disc on the ground) used when real sun shadows are off.
@@ -318,7 +326,7 @@ func apply_vis_ranges(root: Node) -> int:
 				mi.visibility_range_end = 0.0
 				mi.remove_meta("qvis")
 			continue
-		if vis_range <= 0.0 or mi.mesh == null or mi.visibility_range_end > 0.0 or mi.top_level:
+		if vis_range <= 0.0 or mi.mesh == null or mi.visibility_range_end > 0.0 or mi.top_level or mi.has_meta("qvis_skip"):
 			continue
 		var sz := mi.mesh.get_aabb().size
 		if maxf(sz.x, maxf(sz.y, sz.z)) > 40.0:
