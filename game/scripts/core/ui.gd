@@ -22,7 +22,17 @@ const COL_ORANGE := Color(1.0, 0.6, 0.15)
 const COL_GOLD := Color(1.0, 0.8, 0.15)
 const COL_PURPLE := Color(0.62, 0.42, 0.95)
 const COL_NIGHT := Color(0.15, 0.12, 0.28)
-const MAX_TOASTS := 5
+const MAX_TOASTS := 3
+const TOAST_TOP := 240.0     # below the HUD row + quest tracker, above the player controls
+const TOAST_MIN_SEC := 3.5
+const TOAST_MAX_SEC := 5.5
+
+signal safe_area_changed
+
+## Safe-area insets in canvas (viewport) pixels: x=left, y=top, z=right, w=bottom.
+var safe_insets: Vector4 = Vector4.ZERO
+var _safe_poll: float = 0.0
+var _toast_by_key: Dictionary = {}
 
 var _root: Control
 var _toasts: VBoxContainer
@@ -62,9 +72,12 @@ func _ready() -> void:
 	_toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toasts.anchor_left = 0.0
 	_toasts.anchor_right = 1.0
-	_toasts.offset_top = 14.0
+	_toasts.offset_top = TOAST_TOP
 	_toasts.add_theme_constant_override("separation", 8)
 	_root.add_child(_toasts)
+
+	get_tree().root.size_changed.connect(refresh_safe_area)
+	refresh_safe_area()
 
 	_fx_layer = Control.new()
 	_fx_layer.name = "FxLayer"
@@ -350,13 +363,22 @@ func toast(text: String, color: Color = Color.WHITE) -> void:
 	toast_icon(Icons.resolve_toast(text), text, color)
 
 
-## Toast with an explicit icon name ("" = none).
+## Toast with an explicit icon name ("" = none). A new toast with the same icon replaces the
+## older one (no stacking); it lasts 3.5-5.5 s depending on text length and a tap dismisses it.
 func toast_icon(icon_name: String, text: String, color: Color = Color.WHITE) -> void:
 	if _toasts == null:
 		print("[toast] ", text)
 		return
+	var hp := get_node_or_null("/root/Haptics")
+	if hp != null:
+		hp.for_toast(text)
+	var key := icon_name if icon_name != "" else "plain"
+	if _toast_by_key.has(key):
+		var oldp = _toast_by_key[key]
+		if is_instance_valid(oldp):
+			_kill_toast(oldp)
 	var pill := PanelContainer.new()
-	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.mouse_filter = Control.MOUSE_FILTER_STOP
 	pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	pill.add_theme_stylebox_override("panel", make_style(Color(0.13, 0.1, 0.25, 0.92), 34, color.darkened(0.1), 3, 18, 6, 8))
 	var h := HBoxContainer.new()
@@ -367,24 +389,125 @@ func toast_icon(icon_name: String, text: String, color: Color = Color.WHITE) -> 
 		h.add_child(make_icon(icon_name, 46))
 	var l := make_label(text, 26, color)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var max_w := maxf(_root.size.x - 240.0 - safe_insets.x - safe_insets.z, 300.0)
+	l.custom_minimum_size.x = minf(float(text.length()) * 14.0, max_w)
 	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
 	l.add_theme_constant_override("outline_size", 4)
 	h.add_child(l)
 	pill.modulate.a = 0.0
 	pill.scale = Vector2(0.7, 0.7)
+	pill.set_meta("key", key)
+	_toast_by_key[key] = pill
+	pill.gui_input.connect(func(ev: InputEvent) -> void:
+		if _is_tap(ev):
+			pill.accept_event()
+			_kill_toast(pill))
 	_toasts.add_child(pill)
 	while _toasts.get_child_count() > MAX_TOASTS:
-		var old := _toasts.get_child(0)
-		_toasts.remove_child(old)
-		old.queue_free()
+		_kill_toast(_toasts.get_child(0) as Control)
 	pill.resized.connect(func() -> void: pill.pivot_offset = pill.size * 0.5)
+	var hold := clampf(TOAST_MIN_SEC + maxf(0.0, text.length() - 24.0) * 0.04, TOAST_MIN_SEC, TOAST_MAX_SEC)
+	pill.set_meta("hold", hold)
 	var tw := pill.create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(pill, "modulate:a", 1.0, 0.18)
 	tw.tween_property(pill, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.chain().tween_interval(1.6)
+	tw.chain().tween_interval(hold)
 	tw.chain().tween_property(pill, "modulate:a", 0.0, 0.3)
-	tw.chain().tween_callback(pill.queue_free)
+	tw.chain().tween_callback(func() -> void: _kill_toast(pill))
+
+
+func _is_tap(ev: InputEvent) -> bool:
+	if ev is InputEventMouseButton:
+		return (ev as InputEventMouseButton).pressed and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT
+	return ev is InputEventScreenTouch and (ev as InputEventScreenTouch).pressed
+
+
+func _kill_toast(pill: Control) -> void:
+	if pill == null or not is_instance_valid(pill) or pill.is_queued_for_deletion():
+		return
+	var key = pill.get_meta("key", "")
+	if _toast_by_key.get(key) == pill:
+		_toast_by_key.erase(key)
+	if pill.get_parent() != null:
+		pill.get_parent().remove_child(pill)
+	pill.queue_free()
+
+
+## Number of toasts currently on screen.
+func toast_count() -> int:
+	return _toasts.get_child_count() if _toasts != null else 0
+
+
+## True when a screen position is on a toast / message card (touch controls must ignore it).
+func blocks_touch(pos: Vector2) -> bool:
+	var nt := get_node_or_null("/root/Notifier")
+	if nt != null and nt.has_method("blocks_touch") and nt.blocks_touch(pos):
+		return true
+	if _toasts == null:
+		return false
+	for c in _toasts.get_children():
+		if c is Control and (c as Control).get_global_rect().has_point(pos):
+			return true
+	return false
+
+
+# ================================================================ safe area
+## Reads MINIK_SAFE_INSET="left,top,right,bottom" (canvas px) or the OS display cutout/safe area.
+func _compute_safe_insets() -> Vector4:
+	var env := OS.get_environment("MINIK_SAFE_INSET")
+	var vp := get_tree().root.get_visible_rect().size
+	if env != "":
+		var p := env.split(",")
+		if p.size() == 4:
+			return Vector4(float(p[0]), float(p[1]), float(p[2]), float(p[3]))
+	if not OS.has_feature("mobile"):
+		return Vector4.ZERO
+	var scr := Vector2(DisplayServer.screen_get_size())
+	var win := Vector2(DisplayServer.window_get_size())
+	var r := Rect2(DisplayServer.get_display_safe_area())
+	if scr.x <= 0.0 or win.x <= 0.0 or r.size.x <= 0.0:
+		return Vector4.ZERO
+	var k := vp.x / win.x
+	var v := Vector4(r.position.x, r.position.y, scr.x - r.end.x, scr.y - r.end.y) * k
+	var mx := vp.x * 0.2
+	var my := vp.y * 0.2
+	return Vector4(clampf(v.x, 0, mx), clampf(v.y, 0, my), clampf(v.z, 0, mx), clampf(v.w, 0, my))
+
+
+func refresh_safe_area() -> void:
+	set_safe_insets(_compute_safe_insets())
+
+
+## Applies insets (also used by tests to fake a notch).
+func set_safe_insets(v: Vector4) -> void:
+	if _toasts != null:
+		_toasts.offset_top = TOAST_TOP + v.y
+		_toasts.offset_left = v.x
+		_toasts.offset_right = -v.z
+	if v != safe_insets:
+		safe_insets = v
+		_apply_modal_safe()
+		safe_area_changed.emit()
+
+
+func _apply_modal_safe() -> void:
+	if _panel == null or _modal == null or _panel.get_parent() != _modal:
+		return
+	var vp := _root.size if _root.size.x > 10.0 else Vector2(1280, 720)
+	_panel.offset_left = maxf(0.0, safe_insets.x - vp.x * 0.05)
+	_panel.offset_right = -maxf(0.0, safe_insets.z - vp.x * 0.05)
+	_panel.offset_top = maxf(0.0, safe_insets.y - vp.y * 0.04)
+	_panel.offset_bottom = -maxf(0.0, safe_insets.w - vp.y * 0.04)
+
+
+func _process(delta: float) -> void:
+	# Landscape-left <-> landscape-right keeps the window size: poll the OS safe area.
+	_safe_poll += delta
+	if _safe_poll >= 0.5:
+		_safe_poll = 0.0
+		refresh_safe_area()
 
 
 # ================================================================ modal frame
@@ -439,6 +562,7 @@ func _begin_modal(title: String, dialog: bool, icon_name: String = "", show_coin
 		_panel.offset_bottom = 0.0
 		_modal.add_child(_panel)
 
+	_apply_modal_safe()
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 10)
 	_panel.add_child(body)
@@ -775,6 +899,9 @@ func _press_origin() -> Vector2:
 func _on_coins_changed(coins: int) -> void:
 	var delta := coins - _last_coins
 	_last_coins = coins
+	var hp := get_node_or_null("/root/Haptics")
+	if hp != null and delta != 0:
+		hp.play("coin" if delta > 0 else "medium")
 	if _hdr_coin_label != null and is_instance_valid(_hdr_coin_label):
 		_hdr_coin_label.text = str(coins)
 		if _hdr_coin_chip != null:
@@ -957,6 +1084,7 @@ func celebrate(title: String, subtitle: String = "", icon_name: String = "") -> 
 		print("[celebrate] ", title, " ", subtitle)
 		return
 	Sfx.play("celebrate")
+	Haptics.play("success")
 	if _fx != null and is_instance_valid(_fx):
 		_fx.queue_free()
 	var fx := Control.new()

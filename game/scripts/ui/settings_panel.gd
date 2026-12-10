@@ -33,7 +33,7 @@ func _init() -> void:
 	_grid.add_theme_constant_override("v_separation", 10)
 	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_child(_grid)
-	for sec in [_build_quality(), _build_sound(), _build_notifications()]:
+	for sec in [_build_quality(), _build_sound(), _build_notifications(), _build_feedback()]:
 		(sec as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		(sec as Control).size_flags_vertical = Control.SIZE_FILL
 		_grid.add_child(sec)
@@ -223,6 +223,14 @@ func _style_slider(sl: HSlider) -> void:
 	sl.add_theme_icon_override("grabber", k)
 	sl.add_theme_icon_override("grabber_highlight", k)
 	sl.add_theme_icon_override("grabber_disabled", k)
+
+
+# ================================================================ feedback (haptics)
+func _build_feedback() -> Control:
+	var s := _section("Titreşim")
+	var v: VBoxContainer = s[1]
+	v.add_child(_toggle_row("haptics", "Dokunma titreşimi", Haptics.enabled, func(on: bool) -> void: Haptics.set_enabled(on)))
+	return s[0]
 
 
 # ================================================================ notifications

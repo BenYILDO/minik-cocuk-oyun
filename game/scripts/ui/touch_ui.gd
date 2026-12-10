@@ -42,7 +42,7 @@ class TouchButton extends Control:
 		if event is InputEventScreenTouch:
 			var st := event as InputEventScreenTouch
 			if st.pressed:
-				if _touch_index == -1:
+				if _touch_index == -1 and not UI.blocks_touch(st.position):
 					var local := st.position - global_position
 					if local.distance_to(_circle_center()) <= _circle_radius():
 						_touch_index = st.index
@@ -194,8 +194,26 @@ func _ready() -> void:
 	root.add_child(hint_label)
 
 	# Hide on-screen controls while a modal panel is open.
+	UI.safe_area_changed.connect(apply_safe_area)
+	apply_safe_area()
 	UI.panel_opened.connect(func() -> void: controls_root.visible = false; _release_all())
 	UI.panel_closed.connect(func() -> void: controls_root.visible = is_touch)
+
+
+## Moves joystick zone, action buttons and the keyboard hint out of notch / home-indicator areas.
+func apply_safe_area() -> void:
+	var s: Vector4 = UI.safe_insets
+	joystick.offset_left = s.x
+	joystick.offset_bottom = -s.w
+	for b in [jump_button, run_button, interact_button]:
+		var base: Array = b.get_meta("base")
+		b.offset_left = base[0] - s.z
+		b.offset_right = base[1] - s.z
+		b.offset_top = base[2] - s.w
+		b.offset_bottom = base[3] - s.w
+	hint_label.offset_left = 16.0 + s.x
+	hint_label.offset_bottom = -10.0 - s.w
+	hint_label.offset_top = -40.0 - s.w
 
 
 func _make_button(text: String, col: Color, toggle: bool,
@@ -209,6 +227,7 @@ func _make_button(text: String, col: Color, toggle: bool,
 	b.offset_right = right
 	b.offset_top = top
 	b.offset_bottom = bottom
+	b.set_meta("base", [left, right, top, bottom])
 	return b
 
 

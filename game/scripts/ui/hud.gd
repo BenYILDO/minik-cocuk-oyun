@@ -8,6 +8,8 @@ const GuideDraw := preload("res://scripts/features/guide/guide_draw.gd")
 const SettingsPanel := preload("res://scripts/ui/settings_panel.gd")
 
 var _root: Control
+var _top_left: VBoxContainer
+var _top_right: HBoxContainer
 var _coin_label: Label
 var _coin_icon: Control
 var _coin_pill: PanelContainer
@@ -60,6 +62,8 @@ func _ready() -> void:
 	_build_top_left()
 	_build_top_right()
 	_build_prompt()
+	UI.safe_area_changed.connect(_apply_safe_area)
+	_apply_safe_area()
 
 	_shown_coins = GameState.coins
 	_coin_label.text = str(GameState.coins)
@@ -84,10 +88,24 @@ func _no_mouse(c: Control) -> void:
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
+## Keeps HUD out of notch / rounded corners / home indicator (UI.safe_insets: l, t, r, b).
+func _apply_safe_area() -> void:
+	var s: Vector4 = UI.safe_insets
+	if _top_left != null:
+		_top_left.offset_left = 16.0 + s.x
+		_top_left.offset_top = 12.0 + s.y
+	if _top_right != null:
+		_top_right.offset_right = -(16.0 + s.z)
+		_top_right.offset_top = 10.0 + s.y
+	if _prompt_pill != null:
+		_prompt_pill.offset_bottom = -(90.0 + s.w)
+
+
 func _build_top_left() -> void:
 	var vb := VBoxContainer.new()
 	_no_mouse(vb)
 	vb.offset_left = 16.0
+	_top_left = vb
 	vb.offset_top = 12.0
 	vb.add_theme_constant_override("separation", 10)
 	_root.add_child(vb)
@@ -234,6 +252,7 @@ func _build_top_right() -> void:
 	hb.anchor_right = 1.0
 	hb.offset_right = -16.0
 	hb.offset_top = 10.0
+	_top_right = hb
 	hb.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	hb.add_theme_constant_override("separation", 12)
 	_root.add_child(hb)
