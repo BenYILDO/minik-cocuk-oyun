@@ -54,14 +54,15 @@ jobs:
           mkdir -p ~/godot-src && cd ~/godot-src
           curl -fL --retry 3 -o src.tar.gz https://github.com/godotengine/godot/archive/refs/tags/${GODOT_TAG}.tar.gz
           tar xzf src.tar.gz --strip-components=1
-          python3 -m pip install --quiet scons
-          (python3 -m SCons platform=ios target=template_release arch=arm64 vulkan=no -j4 > scons.log 2>&1 &) 
+          python3 -m venv ~/sconsvenv
+          ~/sconsvenv/bin/pip install --quiet scons
+          (~/sconsvenv/bin/scons platform=ios target=template_release arch=arm64 vulkan=no -j4 > scons.log 2>&1 &) 
           for i in $(seq 1 90); do
             if [ -f core/version_generated.gen.h ] && [ -f modules/modules_enabled.gen.h ]; then break; fi
             sleep 4
           done
           sleep 10
-          pkill -f SCons || true
+          pkill -f scons || true
           tail -5 scons.log || true
           find . -name '*.gen.h' | head -20
           cd "$GITHUB_WORKSPACE"
