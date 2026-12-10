@@ -2,9 +2,10 @@ name: iOS unsigned IPA
 
 on:
   push:
-    branches: [gelistirme-10-aralik]
+    branches: [gelistirme-10-aralik, worktree-agent-a1d4bb03fe47a4d2c]
     paths:
       - 'game/**'
+      - 'plugins/ios/**'
       - '.github/workflows/ios.yml'
   workflow_dispatch:
 
@@ -46,6 +47,26 @@ jobs:
           ls "$HOME/Library/Application Support/Godot/export_templates/${GODOT_TAG/-/.}"
           ~/bin/godot --version
 
+      - name: Build MinikNotify iOS plugin (local notifications)
+        run: |
+          # Engine headers: official 4.7.2 source tarball; the generated headers appear within the first
+          # seconds of a scons run, so we start it, wait for them and stop it (no full engine build).
+          mkdir -p ~/godot-src && cd ~/godot-src
+          curl -fL --retry 3 -o src.tar.gz https://github.com/godotengine/godot/archive/refs/tags/${GODOT_TAG}.tar.gz
+          tar xzf src.tar.gz --strip-components=1
+          python3 -m pip install --quiet scons
+          (python3 -m SCons platform=ios target=template_release arch=arm64 vulkan=no -j4 > scons.log 2>&1 &) 
+          for i in $(seq 1 90); do
+            if [ -f core/version_generated.gen.h ] && [ -f modules/modules_enabled.gen.h ]; then break; fi
+            sleep 4
+          done
+          sleep 10
+          pkill -f SCons || true
+          tail -5 scons.log || true
+          find . -name '*.gen.h' | head -20
+          cd "$GITHUB_WORKSPACE"
+          bash plugins/ios/build.sh ~/godot-src game/ios/plugins
+
       - name: Import project
         run: ~/bin/godot --headless --path game --import || true
 
@@ -55,6 +76,7 @@ jobs:
           ~/bin/godot --headless --path game --export-release "iOS" "$GITHUB_WORKSPACE/build/ios/MinikDunya.xcodeproj" \
             || ~/bin/godot --headless --path game --export-debug "iOS" "$GITHUB_WORKSPACE/build/ios/MinikDunya.xcodeproj"
           ls -la build/ios
+          grep -c "MinikNotify" build/ios/MinikDunya.xcodeproj/project.pbxproj || true
 
       - name: Build unsigned app
         run: |
@@ -70,6 +92,11 @@ jobs:
           app=$(find dd/Build/Products -maxdepth 2 -name '*.app' | head -1)
           echo "app: $app"
           mkdir -p Payload
+          exe=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$app/Info.plist")
+          echo "executable: $exe"
+          nm -gU "$app/$exe" | grep -i minik_notify || echo "(no exported minik_notify symbol; checking strings)"
+          strings "$app/$exe" | grep "MinikNotify: plugin init" || { echo "::error::MinikNotify plugin NOT linked into the app"; exit 1; }
+          echo "MinikNotify plugin is linked into $exe"
           cp -R "$app" Payload/
           # Godot writes the ASCII project name; set the home-screen name with the Turkish "ü".
           /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Minik Dünya" Payload/*.app/Info.plist
