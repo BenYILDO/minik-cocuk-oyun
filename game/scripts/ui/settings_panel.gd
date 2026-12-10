@@ -8,6 +8,7 @@ const SECTION_COL := Color(0.72, 0.36, 0.05)
 
 static var _knob: Texture2D
 
+var _grid: GridContainer
 var _quality_row: HBoxContainer
 var _warn: Label
 var _auto_btn: Button
@@ -22,24 +23,41 @@ static func open() -> void:
 
 func _init() -> void:
 	name = "SettingsPanel"
-	add_theme_constant_override("separation", 16)
+	add_theme_constant_override("separation", 8)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	add_child(_build_quality())
-	add_child(_build_sound())
-	add_child(_build_notifications())
+	# wide (landscape phone / PC): two columns so little scrolling is needed; narrow: one column
+	_grid = GridContainer.new()
+	_grid.name = "Sections"
+	_grid.columns = 2
+	_grid.add_theme_constant_override("h_separation", 14)
+	_grid.add_theme_constant_override("v_separation", 10)
+	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	add_child(_grid)
+	for sec in [_build_quality(), _build_sound(), _build_notifications()]:
+		(sec as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		(sec as Control).size_flags_vertical = Control.SIZE_FILL
+		_grid.add_child(sec)
+	resized.connect(_update_columns)
 	var ver := UI.make_label("Minik Dünya  -  Sürüm %s" % str(ProjectSettings.get_setting("application/config/version", "0.1.0")), 22, UI.COL_MUTED)
 	ver.name = "Version"
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(ver)
 
 
+func _update_columns() -> void:
+	if _grid != null:
+		var cols := 2 if size.x >= 900.0 else 1
+		if _grid.columns != cols:
+			_grid.columns = cols
+
+
 # ================================================================ helpers
 func _section(title: String) -> Array:
 	var card := UI.make_card()
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
+	v.add_theme_constant_override("separation", 8)
 	card.add_child(v)
-	v.add_child(UI.make_label(title, 34, SECTION_COL, true))
+	v.add_child(UI.make_label(title, 30, SECTION_COL, true))
 	return [card, v]
 
 
@@ -64,7 +82,7 @@ func _build_quality() -> Control:
 	var ar := HBoxContainer.new()
 	ar.add_theme_constant_override("separation", 14)
 	v.add_child(ar)
-	_auto_btn = UI.make_button("Otomatik / Önerilene dön", UI.COL_BLUE, Vector2(0, 64), 26)
+	_auto_btn = UI.make_button("Otomatik / Önerilene dön", UI.COL_BLUE, Vector2(0, 56), 24)
 	_auto_btn.name = "Q_auto"
 	_auto_btn.pressed.connect(_choose.bind("auto"))
 	ar.add_child(_auto_btn)
@@ -85,10 +103,10 @@ func _refresh_quality() -> void:
 		var id: String = QUALITY_BUTTONS[i][0]
 		var selected := i == cur
 		var holder := Control.new()
-		holder.custom_minimum_size = Vector2(0, 128)
+		holder.custom_minimum_size = Vector2(0, 100)
 		holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var b := UI.make_button(QUALITY_BUTTONS[i][1], UI.COL_GREEN if selected else OFF_COL, Vector2(0, 118),
-			38, "check" if selected else "")
+		var b := UI.make_button(QUALITY_BUTTONS[i][1], UI.COL_GREEN if selected else OFF_COL, Vector2(0, 90),
+			34, "check" if selected else "")
 		b.name = "Q_" + id
 		b.set_anchors_preset(Control.PRESET_FULL_RECT)
 		b.offset_top = 10.0
@@ -130,7 +148,7 @@ func _slider_row(key: String, title: String, buses: Array) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 16)
 	var l := UI.make_label(title, 30, UI.COL_INK, true)
-	l.custom_minimum_size.x = 190
+	l.custom_minimum_size.x = 150
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(l)
 	var sl := HSlider.new()
@@ -139,7 +157,7 @@ func _slider_row(key: String, title: String, buses: Array) -> Control:
 	sl.max_value = 1.0
 	sl.step = 0.05
 	sl.value = Sfx.get_bus_volume(buses[0])
-	sl.custom_minimum_size = Vector2(300, 72)
+	sl.custom_minimum_size = Vector2(200, 60)
 	sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	sl.focus_mode = Control.FOCUS_NONE
@@ -227,7 +245,7 @@ func _toggle_row(key: String, title: String, start_on: bool, cb: Callable, off_t
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(l)
-	var b := UI.make_button("", OFF_COL, Vector2(190, 72), 32)
+	var b := UI.make_button("", OFF_COL, Vector2(170, 60), 30)
 	b.name = "Toggle_" + key
 	b.toggle_mode = true
 	b.set_pressed_no_signal(start_on)

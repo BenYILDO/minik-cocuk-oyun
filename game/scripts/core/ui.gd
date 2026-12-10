@@ -6,6 +6,7 @@ extends CanvasLayer
 ## button_icon, locked:bool.
 
 const Icons := preload("res://scripts/core/icons.gd")
+const DragScrollScript := preload("res://scripts/ui/drag_scroll.gd")
 
 signal panel_opened
 signal panel_closed
@@ -483,7 +484,18 @@ func _make_scroll(body: VBoxContainer) -> ScrollContainer:
 	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	body.add_child(sc)
+	enable_drag_scroll(sc)
 	return sc
+
+
+## Makes a ScrollContainer scroll by dragging (mouse or finger), even when the drag starts on a Button/Slider.
+## Every panel scroll built by the game goes through _make_scroll(), which calls this.
+func enable_drag_scroll(sc: ScrollContainer) -> void:
+	if sc.find_child("DragScroll", false, false) != null:
+		return
+	var ds: Node = DragScrollScript.new()
+	ds.name = "DragScroll"
+	sc.add_child(ds)
 
 
 func close_panels() -> void:
@@ -858,8 +870,9 @@ func update_custom(content: Control) -> void:
 		return
 	var keep := _scroll.scroll_vertical
 	for c in _scroll.get_children():
-		_scroll.remove_child(c)
-		c.queue_free()
+		if c is Control:      # keep the DragScroll helper node
+			_scroll.remove_child(c)
+			c.queue_free()
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(content)
 	_scroll.set_deferred("scroll_vertical", keep)
