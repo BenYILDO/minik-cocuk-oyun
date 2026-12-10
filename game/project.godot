@@ -31,6 +31,7 @@ Sfx="*res://scripts/core/sfx.gd"
 UI="*res://scripts/core/ui.gd"
 Notifier="*res://scripts/core/notifier.gd"
 Quality="*res://scripts/core/quality.gd"
+Haptics="*res://scripts/core/haptics.gd"
 
 [display]
 

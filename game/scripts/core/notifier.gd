@@ -11,7 +11,7 @@ const QD := preload("res://scripts/features/quests/quest_data.gd")
 const LocalNotifications := preload("res://scripts/core/local_notifications.gd")
 
 const MAX_VISIBLE := 3
-const SHOW_TIME := 4.0
+const SHOW_TIME := 7.0          # long enough for pre-readers
 const POLL_PERIOD := 1.0
 const TITLE := "Minik Dünya"
 const DOG_COOLDOWN := 180.0
@@ -56,6 +56,8 @@ func _ready() -> void:
 	_stack.offset_left = -400.0
 	_stack.offset_right = -16.0
 	_stack.offset_top = 152.0
+	UI.safe_area_changed.connect(_apply_safe_area)
+	_apply_safe_area()
 	_stack.add_theme_constant_override("separation", 8)
 	add_child(_stack)
 	_cfg_path = GameState.save_path.get_base_dir().path_join("notify.cfg")
@@ -338,7 +340,26 @@ func visible_count() -> int:
 	return _cards.size()
 
 
+## Keeps the card column out of the notch / rounded corner.
+func _apply_safe_area() -> void:
+	if _stack != null:
+		_stack.offset_right = -16.0 - UI.safe_insets.z
+		_stack.offset_left = -400.0 - UI.safe_insets.z
+		_stack.offset_top = 152.0 + UI.safe_insets.y
+
+
+func blocks_touch(pos: Vector2) -> bool:
+	for c in _cards:
+		if is_instance_valid(c) and (c as Control).get_global_rect().has_point(pos):
+			return true
+	return false
+
+
 func _add_card(text: String, icon_name: String) -> void:
+	# same message kind refreshes instead of stacking
+	for old in _cards.duplicate():
+		if is_instance_valid(old) and str(old.get_meta("icon", "")) == icon_name:
+			_dismiss(old, true)
 	while _cards.size() >= MAX_VISIBLE:
 		_dismiss(_cards[0], true)
 	var card := PanelContainer.new()
@@ -359,7 +380,9 @@ func _add_card(text: String, icon_name: String) -> void:
 	h.add_child(l)
 	card.gui_input.connect(func(ev: InputEvent) -> void:
 		if (ev is InputEventMouseButton and ev.pressed) or (ev is InputEventScreenTouch and ev.pressed):
+			card.accept_event()
 			_dismiss(card, false))
+	card.set_meta("icon", icon_name)
 	card.modulate.a = 0.0
 	_stack.add_child(card)
 	_cards.append(card)

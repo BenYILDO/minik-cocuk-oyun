@@ -257,6 +257,7 @@ func plant(crop: String) -> bool:
 		return false
 	data = {"crop": crop, "w": 0, "t": GameState.now()}
 	GameState.emit_event("plant", {"crop": crop})
+	Haptics.play("light")
 	UI.toast("%s ekildi! Şimdi sula." % CropData.crop_name(crop), Color(0.6, 1.0, 0.6))
 	_changed()
 	return true
@@ -270,6 +271,7 @@ func water() -> bool:
 	data["t"] = GameState.now()
 	GameState.emit_event("water", {})
 	_play_water_anim()
+	Haptics.play("light")
 	UI.toast("Sulandı!", Color(0.5, 0.8, 1.0))
 	_changed()
 	return true
@@ -282,6 +284,7 @@ func harvest() -> int:
 	var n := 2 + (1 if randf() < 0.3 else 0)
 	GameState.add_item("crop_" + c, n)
 	GameState.emit_event("harvest", {"crop": c, "count": n})
+	Haptics.play("medium")
 	UI.toast("+%d %s" % [n, CropData.crop_name(c)], Color(1.0, 0.9, 0.4))
 	data = {}
 	_changed()

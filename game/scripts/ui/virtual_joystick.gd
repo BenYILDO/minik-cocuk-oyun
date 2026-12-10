@@ -36,7 +36,7 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
 		if st.pressed:
-			if _touch_index == -1 and get_global_rect().has_point(st.position):
+			if _touch_index == -1 and get_global_rect().has_point(st.position) and not UI.blocks_touch(st.position):
 				_touch_index = st.index
 				_center = st.position - global_position
 				_update_knob(st.position)
