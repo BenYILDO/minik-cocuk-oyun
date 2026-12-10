@@ -11,8 +11,9 @@ signal game_event(event_name: String, payload: Dictionary)
 ## Player-facing interaction prompt (empty string = hide).
 signal interaction_prompt_changed(text: String)
 
-const SAVE_PATH := "user://save.json"
-const SAVE_VERSION := 1
+const SaveStoreLocal := preload("res://scripts/core/local_json_store.gd")
+const REAL_SAVE_PATH := "user://save.json"
+const SAVE_VERSION := 2
 const AUTOSAVE_INTERVAL := 20.0
 const START_COINS := 50
 
@@ -21,13 +22,23 @@ var inventory: Dictionary = {}   # item_id -> int
 var data: Dictionary = {}        # feature_key -> any JSON-safe value
 var joystick: Node = null        # set by touch UI (KidJoystick, has `output: Vector2`)
 
+## Active save file. Real game = user://save.json; tests/profiles = user://profiles/<name>/save.json
+var save_path: String = REAL_SAVE_PATH
+var profile: String = ""          # "" = real player save
+var is_test_run: bool = false     # started with --script (headless tests / shot scripts)
+var _store = null
+
 var _autosave_t: float = 0.0
 var _dirty: bool = false
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	load_game()
+	_resolve_profile()
+	_store = SaveStoreLocal.new(save_path)
+	# Test runs always start from a fresh state; real game loads the player's save.
+	if not is_test_run:
+		load_game()
 
 
 func _process(delta: float) -> void:
@@ -62,6 +73,8 @@ func can_afford(amount: int) -> bool:
 ## Returns false (and changes nothing) if the player cannot afford it.
 func spend_coins(amount: int, reason: String = "") -> bool:
 	if amount < 0 or coins < amount:
+		if amount > 0:
+			emit_event("not_enough_coins", {"amount": amount, "reason": reason})
 		return false
 	coins -= amount
 	_dirty = true
@@ -171,41 +184,89 @@ func today_key() -> String:
 
 
 # ---------------------------------------------------------------- save / load
+## Picks the save file. Priority: `-- --profile=x` user arg, env MINIK_SAVE_PROFILE,
+## else "test" when launched with --script, else the real save.
+func _resolve_profile() -> void:
+	var args := OS.get_cmdline_args()
+	is_test_run = args.has("--script") or args.has("-s")
+	profile = ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--profile="):
+			profile = a.substr(10).strip_edges()
+	if profile == "":
+		profile = OS.get_environment("MINIK_SAVE_PROFILE").strip_edges()
+	if profile == "" and is_test_run:
+		profile = "test"
+	profile = profile.validate_filename().replace(" ", "_")
+	if profile == "" or profile == "default":
+		save_path = REAL_SAVE_PATH
+	else:
+		save_path = "user://profiles/%s/save.json" % profile
+
+
+func get_store():
+	return _store
+
+
+func _migrate(blob: Dictionary) -> Dictionary:
+	var out := blob.duplicate(true)
+	var v := int(out.get("save_version", out.get("version", 0)))
+	if not out.has("coins"):
+		out["coins"] = START_COINS
+	if typeof(out.get("inventory")) != TYPE_DICTIONARY:
+		out["inventory"] = {}
+	if typeof(out.get("data")) != TYPE_DICTIONARY:
+		out["data"] = {}
+	if not out.has("saved_at"):
+		out["saved_at"] = 0.0
+	# future: if v < 3: ... transform ...
+	out["save_version"] = maxi(v, SAVE_VERSION)
+	out.erase("version")
+	return out
+
+
 func save_game() -> void:
+	if is_test_run and save_path == REAL_SAVE_PATH:
+		push_warning("GameState: refusing to write the real save from a test run")
+		return
 	var blob := {
-		"version": SAVE_VERSION,
+		"save_version": SAVE_VERSION,
 		"coins": coins,
 		"inventory": inventory,
 		"data": data,
 		"saved_at": now(),
 	}
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if f == null:
+	if _store == null:
+		_store = SaveStoreLocal.new(save_path)
+	if _store.save_doc(blob):
+		_dirty = false
+	else:
 		push_warning("GameState: cannot write save")
-		return
-	f.store_string(JSON.stringify(blob))
-	f.close()
-	_dirty = false
 
 
 func load_game() -> void:
-	if not FileAccess.file_exists(SAVE_PATH):
+	if _store == null:
+		_resolve_profile()
+		_store = SaveStoreLocal.new(save_path)
+	var parsed: Dictionary = _store.load_doc()
+	print("GameState: save loaded from ", _store.last_source, " (", save_path, ")")
+	if parsed.is_empty():
 		return
-	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
-	if f == null:
-		return
-	var parsed: Variant = JSON.parse_string(f.get_as_text())
-	f.close()
-	if typeof(parsed) != TYPE_DICTIONARY:
-		push_warning("GameState: save file corrupt, starting fresh")
-		return
-	var blob: Dictionary = parsed
+	var blob := _migrate(parsed)
 	coins = int(blob.get("coins", START_COINS))
 	inventory = {}
 	var inv: Dictionary = blob.get("inventory", {})
 	for k in inv:
 		inventory[str(k)] = int(inv[k])
 	data = blob.get("data", {})
+
+
+## Dev helper: copy the current save to e.g. "user://exports/save_<timestamp>.json".
+func export_save(path: String = "") -> bool:
+	if path == "":
+		path = "user://exports/save_%d.json" % int(now())
+	save_game()
+	return _store.export_to(path)
 
 
 ## Wipes progress (used by tests / a settings "new game" button).

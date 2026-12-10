@@ -1,5 +1,5 @@
 extends Control
-## Tiny vector glyphs for the quest guide (no image assets): kind = arrow | eye | eye_off | disc | edge_arrow.
+## Tiny vector glyphs for the quest guide (no image assets): kind = arrow | eye | eye_off | disc | edge_arrow | gear.
 ## Use: var d := GuideDraw.new(); d.kind = "arrow"  (const GuideDraw := preload(".../guide_draw.gd")).
 
 var kind: String = "arrow"
@@ -38,6 +38,20 @@ func _draw() -> void:
 		"disc":
 			draw_circle(c, 0.5 * m - 2.0, outline)
 			draw_circle(c, 0.5 * m - 5.0, color)
+		"gear":
+			# 8-tooth cog with a hole (settings button)
+			var pts3 := PackedVector2Array()
+			var teeth := 8
+			for i in teeth * 4:
+				var ang := TAU * float(i) / float(teeth * 4)
+				var rr := 0.46 * m if (i % 4) in [0, 1] else 0.33 * m
+				pts3.append(c + Vector2(cos(ang), sin(ang)) * rr)
+			var closed3 := pts3.duplicate()
+			closed3.append(pts3[0])
+			draw_colored_polygon(pts3, Color.WHITE)
+			draw_polyline(closed3, outline, 3.0, true)
+			draw_circle(c, 0.17 * m, outline)
+			draw_circle(c, 0.11 * m, color)
 		"eye", "eye_off":
 			var w := 0.46 * m
 			var top := PackedVector2Array()

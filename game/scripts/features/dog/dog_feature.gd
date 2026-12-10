@@ -176,6 +176,17 @@ func _spawn_dog() -> void:
 		dog.global_position = _grounded(SHOP_POS) + Vector3(0, 0.5, 5)
 
 
+## "Çağır" button / C key: toggles the dog coming to the player. Returns true if it is now following.
+func call_dog() -> bool:
+	if not owned() or dog == null:
+		return false
+	var on: bool = dog.call_to_player()
+	if on:
+		Sfx.play("whistle", dog.global_position)
+		UI.toast("Gel %s, gel kuçu kuçu!" % str(d["name"]), Color(1.0, 0.9, 0.6))
+	return on
+
+
 func set_dog_name(n: String) -> void:
 	d["name"] = n
 	GameState.set_data("dog", d)
@@ -464,6 +475,7 @@ func throw_ball() -> bool:
 		if is_instance_valid(ball):
 			ball.queue_free())
 	dog.start_fetch(ball)
+	GameState.emit_event("dog_ball_throw", {})
 	return true
 
 

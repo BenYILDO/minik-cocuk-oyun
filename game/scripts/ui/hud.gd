@@ -5,6 +5,7 @@ const QD := preload("res://scripts/features/quests/quest_data.gd")
 const Icons := preload("res://scripts/core/icons.gd")
 const GuideScript := preload("res://scripts/features/guide/guide.gd")
 const GuideDraw := preload("res://scripts/features/guide/guide_draw.gd")
+const SettingsPanel := preload("res://scripts/ui/settings_panel.gd")
 
 var _root: Control
 var _coin_label: Label
@@ -34,6 +35,8 @@ var _guide_arrow: Control
 var _guide_dist: Label
 var _guide_btn: Button
 var _guide_eye: Control
+var _call_btn: Control
+var _settings_btn: Button
 var _tick_acc: float = 0.0
 var _tr: Dictionary = {}
 var _extra: float = 0.0          # live meters walked since the last "walk" event (smooth progress)
@@ -105,7 +108,28 @@ func _build_top_left() -> void:
 	_coin_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	h.add_child(_coin_label)
 	_coin_pill.resized.connect(func() -> void: _coin_pill.pivot_offset = Vector2(30, _coin_pill.size.y * 0.5))
-	vb.add_child(_coin_pill)
+	# coin pill + small settings gear next to it (keeps the top-right button row uncrowded)
+	var top_row := HBoxContainer.new()
+	_no_mouse(top_row)
+	top_row.add_theme_constant_override("separation", 12)
+	top_row.add_child(_coin_pill)
+	_settings_btn = UI.make_button("", UI.COL_PURPLE, Vector2(72, 72), 24)
+	_settings_btn.name = "SettingsButton"
+	_settings_btn.tooltip_text = "Ayarlar"
+	_settings_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var gear := GuideDraw.new()
+	gear.set("kind", "gear")
+	gear.set("color", UI.COL_PURPLE)
+	gear.set("outline", UI.COL_PURPLE.darkened(0.45))
+	gear.set_anchors_preset(Control.PRESET_FULL_RECT)
+	gear.offset_left = 10
+	gear.offset_right = -10
+	gear.offset_top = 8
+	gear.offset_bottom = -14
+	_settings_btn.add_child(gear)
+	_settings_btn.pressed.connect(_on_settings_pressed)
+	top_row.add_child(_settings_btn)
+	vb.add_child(top_row)
 
 	_tracker = PanelContainer.new()
 	_no_mouse(_tracker)
@@ -223,6 +247,11 @@ func _build_top_right() -> void:
 	hb.add_child(b3)
 	_daily_dot = _make_dot()
 	(b3.get_meta("holder") as Control).add_child(_daily_dot)
+	# "Çağır": call the dog (also key C). Only visible once the player owns the dog.
+	_call_btn = _icon_button("dog", "Çağır (C)" if not _is_touch else "Çağır", UI.COL_PURPLE, _on_call_dog)
+	_call_btn.visible = false
+	hb.add_child(_call_btn)
+	hb.move_child(_call_btn, 0)
 
 
 func _build_prompt() -> void:
@@ -317,6 +346,32 @@ func _on_quests_pressed() -> void:
 		UI.toast("Görevler yükleniyor...")
 
 
+func _dog_feature() -> Node:
+	return get_tree().get_first_node_in_group("dog_feature")
+
+
+func _dog_owned() -> bool:
+	var f := _dog_feature()
+	return f != null and bool(f.call("owned")) and f.get("dog") != null
+
+
+func _on_call_dog() -> void:
+	if _dog_owned():
+		_dog_feature().call("call_dog")
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	var k := event as InputEventKey
+	if k != null and k.pressed and not k.echo and k.physical_keycode == KEY_C 			and not (k.ctrl_pressed or k.alt_pressed or k.meta_pressed) and not UI.is_panel_open():
+		_on_call_dog()
+
+
+func _on_settings_pressed() -> void:
+	if UI.is_panel_open():
+		return
+	SettingsPanel.open()
+
+
 func _on_daily_pressed() -> void:
 	var m := _manager()
 	if m != null:
@@ -337,7 +392,7 @@ func _update_dots() -> void:
 	if m.has_method("has_claimable_daily_login"):
 		_daily_dot.visible = bool(m.call("has_claimable_daily_login"))
 	if m.has_method("has_claimable_daily_quest"):
-		_quest_dot.visible = bool(m.call("has_claimable_daily_quest"))
+		_quest_dot.visible = bool(m.call("has_claimable_daily_quest")) 			or (m.has_method("has_new_requests") and bool(m.call("has_new_requests")))
 
 
 func _refresh_tracker() -> void:
@@ -389,6 +444,7 @@ func _process(delta: float) -> void:
 	if _tick_acc < 0.1:
 		return
 	_tick_acc = 0.0
+	_call_btn.visible = _dog_owned()
 	_update_guide_ui()
 	if str(_tr.get("event", "")) == "walk" and not bool(_tr.get("done", false)):
 		var pl := get_tree().get_first_node_in_group("player") as Node3D

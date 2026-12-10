@@ -23,6 +23,7 @@ static var _dash_mat_cache: StandardMaterial3D = null
 var farm: Node = null
 var index: int = 0
 var locked: bool = false
+var field2: bool = false   # belongs to the purchasable 2nd field (locked as a whole; farm shows one sign)
 var unlock_price: int = 0
 var data: Dictionary = {}
 
@@ -46,7 +47,8 @@ var _particles: CPUParticles3D = null
 var _t: float = 0.0
 
 
-func setup(p_farm: Node, p_index: int, p_locked: bool, p_price: int, p_data: Dictionary) -> void:
+func setup(p_farm: Node, p_index: int, p_locked: bool, p_price: int, p_data: Dictionary, p_field2: bool = false) -> void:
+	field2 = p_field2
 	farm = p_farm
 	index = p_index
 	locked = p_locked
@@ -55,7 +57,7 @@ func setup(p_farm: Node, p_index: int, p_locked: bool, p_price: int, p_data: Dic
 
 
 func _ready() -> void:
-	add_to_group("farm_plot")
+	add_to_group("farm_plot2" if field2 else "farm_plot")
 	_build_base()
 	interactable = Interactable.new()
 	interactable.radius = 1.5
@@ -327,7 +329,7 @@ func refresh() -> void:
 			col = SOIL_DRY.lerp(SOIL_WET, 0.35)
 		_soil.material_override = Props.mat(col)
 		_outline.visible = st == "locked"
-		if st == "locked":
+		if st == "locked" and not field2:
 			_build_locked_sign()
 		elif _sign != null:
 			_sign.queue_free()
@@ -336,7 +338,7 @@ func refresh() -> void:
 		set_process(_spark.visible)
 		match st:
 			"locked":
-				interactable.enabled = true
+				interactable.enabled = not field2   # field 2 is bought through the farm's single "Satılık Tarla" interactable
 				interactable.set_prompt("Parseli aç (%d)" % unlock_price)
 			"empty":
 				interactable.enabled = true
@@ -377,7 +379,7 @@ func update_view(ppos: Vector3, cpos: Vector3, has_cam: bool) -> void:
 	var gp := global_position
 	var node: Node3D = null
 	if _state == "locked":
-		node = _sign
+		node = _sign   # null for field 2 plots
 	elif int(_timer.get("mode")) != PlotTimer.Mode.NONE:
 		var d := Vector2(gp.x - ppos.x, gp.z - ppos.z).length()
 		var k := clampf((TIMER_FAR - d) / (TIMER_FAR - TIMER_NEAR), 0.0, 1.0)

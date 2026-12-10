@@ -549,7 +549,7 @@ func _build_square_paving() -> void:
 			var cz := Layout.SQUARE_C.y - half + (j + 0.5) * 2.0
 			xf.append(Transform3D(Basis.IDENTITY, Vector3(cx, BANK_H + 0.02, cz)))
 			cols.append(a if (i + j) % 2 == 0 else b)
-	add_child(Props.make_multimesh(tile, Props.mat(Color.WHITE, "", 1.0, true), xf, cols))
+	add_child(Props.make_multimesh_chunked(tile, Props.mat(Color.WHITE, "", 1.0, true), xf, cols))
 	var curb := Props.mat(Color(0.88, 0.84, 0.76))
 	var holder := Node3D.new()
 	holder.name = "SquareCurb"
@@ -720,20 +720,20 @@ func _build_trees() -> void:
 	trunk.radial_segments = 6
 	trunk.rings = 1
 	var empty_cols: Array[Color] = []
-	add_child(Props.make_multimesh(trunk, Props.mat(Color(0.55, 0.38, 0.24), "bark"), _trunk_xf, empty_cols))
+	add_child(Props.make_multimesh_chunked(trunk, Props.mat(Color(0.55, 0.38, 0.24), "bark"), _trunk_xf, empty_cols))
 	var sph := SphereMesh.new()
 	sph.radius = 1.0
 	sph.height = 2.0
 	sph.radial_segments = 8
 	sph.rings = 4
-	add_child(Props.make_multimesh(sph, Props.mat(Color.WHITE, "leaves", 0.9, true), _round_xf, _round_cols))
+	add_child(Props.make_multimesh_chunked(sph, Props.mat(Color.WHITE, "leaves", 0.9, true), _round_xf, _round_cols))
 	var cone := CylinderMesh.new()
 	cone.top_radius = 0.0
 	cone.bottom_radius = 1.0
 	cone.height = 2.0
 	cone.radial_segments = 8
 	cone.rings = 1
-	add_child(Props.make_multimesh(cone, Props.mat(Color.WHITE, "leaves", 0.9, true), _pine_xf, _pine_cols))
+	add_child(Props.make_multimesh_chunked(cone, Props.mat(Color.WHITE, "leaves", 0.9, true), _pine_xf, _pine_cols))
 
 
 # =============================================================== pond
@@ -766,7 +766,7 @@ func _build_pond() -> void:
 		var sc := rng.randf_range(0.7, 1.3)
 		pxf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, 1, sc)), Vector3(POND_POS.x + cos(a) * r, RIVER_Y + 0.04, POND_POS.y + sin(a) * r)))
 		pcols.append(Color(0.3, 0.72, 0.35).lerp(Color(0.5, 0.85, 0.4), rng.randf()))
-	add_child(Props.make_multimesh(pad, Props.mat(Color.WHITE, "", 0.9, true), pxf, pcols))
+	add_child(Props.make_multimesh_chunked(pad, Props.mat(Color.WHITE, "", 0.9, true), pxf, pcols))
 	var lotus := SphereMesh.new()
 	lotus.radius = 0.22
 	lotus.height = 0.3
@@ -779,7 +779,7 @@ func _build_pond() -> void:
 		var r2 := rng.randf_range(1.0, POND_R - 2.5)
 		lxf.append(Transform3D(Basis.IDENTITY, Vector3(POND_POS.x + cos(a2) * r2, RIVER_Y + 0.12, POND_POS.y + sin(a2) * r2)))
 		lcols.append(Color(1.0, 0.65, 0.8))
-	add_child(Props.make_multimesh(lotus, Props.mat(Color.WHITE, "", 0.9, true), lxf, lcols))
+	add_child(Props.make_multimesh_chunked(lotus, Props.mat(Color.WHITE, "", 0.9, true), lxf, lcols))
 
 
 # =============================================================== bushes, flowers, rocks
@@ -804,7 +804,7 @@ func _build_scatter() -> void:
 		var s := rng.randf_range(0.7, 1.3)
 		bxf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * 0.75, s)), Vector3(x, get_height_at(x, z) + 0.3 * s, z)))
 		bcols.append(greens[rng.randi_range(0, 2)])
-	add_child(Props.make_multimesh(bsph, Props.mat(Color.WHITE, "leaves", 0.9, true), bxf, bcols))
+	add_child(Props.make_multimesh_chunked(bsph, Props.mat(Color.WHITE, "leaves", 0.9, true), bxf, bcols, true))
 	# flowers
 	var head := SphereMesh.new()
 	head.radius = 0.16
@@ -836,8 +836,8 @@ func _build_scatter() -> void:
 			hxf.append(Transform3D(Basis.IDENTITY, Vector3(x2, h + 0.46, z2)))
 			hcols.append(base_col if rng.randf() < 0.7 else fpal[rng.randi_range(0, 6)])
 	var empty_cols: Array[Color] = []
-	add_child(Props.make_multimesh(stem, Props.mat(Color(0.3, 0.65, 0.3)), sxf, empty_cols))
-	add_child(Props.make_multimesh(head, Props.mat(Color.WHITE, "", 0.8, true), hxf, hcols))
+	add_child(Props.make_multimesh_chunked(stem, Props.mat(Color(0.3, 0.65, 0.3)), sxf, empty_cols, true))
+	add_child(Props.make_multimesh_chunked(head, Props.mat(Color.WHITE, "", 0.8, true), hxf, hcols, true))
 	# rocks (inland small + big beach rocks), collision on bigger ones
 	var rsph := SphereMesh.new()
 	rsph.radius = 1.0
@@ -899,7 +899,7 @@ func _build_scatter() -> void:
 			cs.shape = shp
 			cs.position = Vector3(x3, h3 + 0.1, z3)
 			rock_body.add_child(cs)
-	add_child(Props.make_multimesh(rsph, Props.mat(Color.WHITE, "", 1.0, true), rxf, rcols))
+	add_child(Props.make_multimesh_chunked(rsph, Props.mat(Color.WHITE, "", 1.0, true), rxf, rcols))
 
 
 # =============================================================== windmill

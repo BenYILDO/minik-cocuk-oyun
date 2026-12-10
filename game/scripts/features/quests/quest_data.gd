@@ -22,8 +22,12 @@ const MAIN: Array = [
 		"event": "harvest", "sum": "count", "count": 3, "coins": 20},
 	{"id": "m_sell", "title": "Pazar Günü", "desc": "Ürünlerini Pazar'da sat.",
 		"event": "sell", "sum": "count", "count": 3, "coins": 25},
+	{"id": "m_help", "title": "Komşuya Yardım", "desc": "Bir köylünün isteğini yerine getir. (Başında ! olan köylüyle konuş)",
+		"event": "request_done", "count": 1, "coins": 30},
 	{"id": "m_earn100", "title": "Cebim Doluyor", "desc": "Toplam 100 altın kazan.",
 		"event": "coins_earned", "sum": "amount", "count": 100, "coins": 30},
+	{"id": "m_field2", "title": "Yeni Tarla", "desc": "Çiftliğin arkasındaki Satılık Tarla'yı satın al (6 yeni yer).",
+		"event": "field_buy", "count": 1, "coins": 60, "state": ["field2_owned", 1]},
 	{"id": "m_house1", "title": "Ev Yapımı Başlıyor", "desc": "Evin temelini ve duvarlarını yaptır.",
 		"event": "house_upgrade", "min_level": 1, "count": 1, "coins": 50, "state": ["house_level", 1]},
 	{"id": "m_dog_buy", "title": "En Yakın Dost", "desc": "Evcil Hayvan Dükkanı'ndan bir köpek yavrusu al.",
@@ -75,6 +79,8 @@ const DAILY_POOL: Array = [
 		"event": "walk", "sum": "meters", "count": 200, "coins": 30},
 	{"id": "d_feed2", "title": "Aç Kalmasın", "desc": "Köpeğini 2 kere besle.",
 		"event": "dog_feed", "count": 2, "coins": 30},
+	{"id": "d_neighbor2", "title": "İyi Komşu", "desc": "2 köylü isteğini tamamla.",
+		"event": "request_done", "count": 2, "coins": 45},
 	{"id": "d_earn200", "title": "Altın Avcısı", "desc": "200 altın kazan.",
 		"event": "coins_earned", "sum": "amount", "count": 200, "coins": 50},
 ]
@@ -114,7 +120,18 @@ static func get_daily(id: String) -> Dictionary:
 	return {}
 
 
-## Deterministic: same day key always gives the same 3 quest ids.
+## A quest that needs a specific crop is only offered once that crop is unlocked.
+static func is_available(q: Dictionary) -> bool:
+	var f: Dictionary = q.get("filter", {})
+	if not f.has("crop"):
+		return true
+	# loaded lazily: crop_data uses the GameState autoload, so it must not be a parse-time dependency
+	# of this pure-data script (tests preload quest_data before the autoloads exist)
+	var cd: GDScript = load("res://scripts/features/farm/crop_data.gd")
+	return bool(cd.call("is_unlocked", str(f["crop"])))
+
+
+## Deterministic for a given day key + unlock state: same 3 quest ids.
 static func pick_daily(day_key: String, n: int = 3) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = day_key.hash()
@@ -127,8 +144,11 @@ static func pick_daily(day_key: String, n: int = 3) -> Array:
 		idx[i] = idx[j]
 		idx[j] = t
 	var out: Array = []
-	for i in mini(n, idx.size()):
-		out.append(DAILY_POOL[idx[i]]["id"])
+	for i in idx.size():
+		if out.size() >= n:
+			break
+		if is_available(DAILY_POOL[idx[i]]):
+			out.append(DAILY_POOL[idx[i]]["id"])
 	return out
 
 

@@ -15,6 +15,7 @@ const FEATURES := {
 		"res://scenes/features/dog.tscn",
 		"res://scenes/features/travel.tscn",
 		"res://scenes/features/villagers.tscn",
+		"res://scenes/features/requests.tscn",
 	],
 	"autumn": [
 		"res://scenes/features/farm.tscn",
@@ -26,6 +27,7 @@ const SYSTEMS := [
 	"res://scenes/ui/hud.tscn",
 	"res://scenes/features/quests.tscn",
 ]
+const DayNight := preload("res://scripts/world/day_night.gd")
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
 const CAMERA_RIG_SCENE := preload("res://scenes/camera_rig.tscn")
 const TOUCH_UI_SCENE := preload("res://scenes/touch_ui.tscn")
@@ -74,7 +76,12 @@ func _ready() -> void:
 		_add_scene(path)
 	for path in SYSTEMS:
 		_add_scene(path)
+	var day_night := DayNight.new()
+	day_night.name = "DayNight"
+	add_child(day_night)
+	day_night.setup(world if world != null else self, map_id)
 	GameState.emit_event("map_loaded", {"map": map_id})
+	Sfx.set_ambient(true)
 
 
 func _add_scene(path: String) -> void:
@@ -88,6 +95,9 @@ func _add_scene(path: String) -> void:
 ## Switch to another map (saves first). Called by the travel feature.
 static func change_map(tree: SceneTree, map_id: String) -> void:
 	GameState.set_data("current_map", map_id)
+	var dn := tree.get_first_node_in_group("day_night")
+	if dn != null:
+		dn.call("store")
 	GameState.save_game()
 	tree.reload_current_scene()
 

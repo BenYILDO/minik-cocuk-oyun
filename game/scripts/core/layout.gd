@@ -73,6 +73,8 @@ const FARM_COLS := 3
 const FARM_RECT_C := Vector2(37.0, 44.0)    # flattened farm area
 const FARM_RECT_HALF := Vector2(17.0, 14.0)
 const PUMP := Vector2(40.5, 40.0)
+const FIELD2_CENTER := Vector2(34.0, 47.5)  # 1st expansion: purchasable field "Satılık Tarla" (3 x 2), directly behind (south of) the start field
+const FIELD2_HALF := Vector2(4.7, 3.6)      # fence / rope rectangle half size (x, z)
 const DECOR_FIELDS: Array = [               # decorative crop rows (w=10, d=8)
 	Vector2(49.0, 40.0), Vector2(30.0, 57.0), Vector2(-52.0, 48.0), Vector2(-40.0, 61.0),
 ]

@@ -5,9 +5,9 @@ extends CharacterBody3D
 const Props := preload("res://scripts/world/props.gd")
 const DogModel := preload("res://scripts/features/dog/dog_model.gd")
 
-enum S { FOLLOW, WANDER, REST, TO_BOWL, EAT, TO_HOUSE, SLEEP, LEAVE_HOUSE, TRICK, PET, FETCH_OUT, FETCH_BACK }
+enum S { FOLLOW, WANDER, REST, TO_BOWL, EAT, TO_HOUSE, SLEEP, LEAVE_HOUSE, TRICK, PET, FETCH_OUT, FETCH_BACK, ROAM }
 const STATE_NAMES := ["follow", "wander", "rest", "to_bowl", "eat", "to_house", "sleep",
-		"leave_house", "trick", "pet", "fetch_out", "fetch_back"]
+		"leave_house", "trick", "pet", "fetch_out", "fetch_back", "roam"]
 
 const FOLLOW_DIST := 2.5
 const WALK_SPEED := 2.4
@@ -16,10 +16,13 @@ const ACCEL := 16.0
 const TELEPORT_DIST := 40.0
 const SLEEP_EVERY := 180.0   # seconds of play before a nap
 const SLEEP_TIME := 20.0
+const CALL_TIME := 25.0      # seconds the dog sticks to the player after "Çağır"
+const ROAM_LEASH := 13.0     # roaming dog catches up when farther than this from the player
+const ROAM_MIN_DIST := 1.6   # polite distance: never stands on the player / interaction spot
 
 var feature: Node3D
 var model: Node3D
-var state: int = S.FOLLOW
+var state: int = S.ROAM
 var in_car: bool = false
 
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity") as float
@@ -42,6 +45,12 @@ var _fetch_delay: float = 0.0
 var _spin: float = 0.0
 var _sleep_pending: bool = false
 var _last_player_pos: Vector3 = Vector3.ZERO
+var _call_t: float = 0.0          # >0: called, follows the player closely
+var _roam_pt: Vector3 = Vector3.ZERO
+var _roam_has_pt: bool = false
+var _roam_wait: float = 0.0
+var _roam_anim: String = "idle"
+var _roam_move_t: float = 0.0
 # HUD
 var _hud: Node3D
 var _hud_name: Label3D
@@ -70,6 +79,7 @@ func _ready() -> void:
 	_interact = Interactable.new()
 	_interact.radius = 1.9
 	_interact.prompt = "Köpekle ilgilen"
+	_interact.interact_priority = -100   # lowest: never steals E from NPCs, signs, shops, car...
 	_interact.interacted.connect(_on_interact)
 	add_child(_interact)
 	_interact.position = Vector3(0, 0.4, 0)
@@ -207,6 +217,8 @@ func teleport_behind_player() -> void:
 
 
 func _set_state(s: int) -> void:
+	if s == S.FOLLOW and _call_t <= 0.0:
+		s = S.ROAM   # "follow" only while called; otherwise the dog roams freely
 	state = s
 	_t_state = 0.0
 	_stuck_t = 0.0
@@ -281,6 +293,10 @@ func _physics_process(dt: float) -> void:
 	if feature == null:
 		return
 	_jump_cd -= dt
+	if _call_t > 0.0:
+		_call_t -= dt
+		if _call_t <= 0.0:
+			end_call(true)
 	_bowl_cd -= dt
 	_bark_cd -= dt
 	_hungry_toast_cd -= dt
@@ -354,6 +370,8 @@ func _physics_process(dt: float) -> void:
 			anim = _st_fetch_out(dt)
 		S.FETCH_BACK:
 			anim = _st_fetch_back(p, dt)
+		S.ROAM:
+			anim = _st_roam(p, dist, dt)
 
 	move_and_slide()
 	model.anim = anim
@@ -374,6 +392,8 @@ func _st_follow(p: Node3D, dist: float, dt: float) -> String:
 		to_p.y = 0.0
 		var tgt := p.global_position - to_p.normalized() * (FOLLOW_DIST - 0.3)
 		var vmax := RUN_SPEED if dist > 9.0 else (4.8 if dist > 5.5 else 3.2)
+		if _call_t > 0.0 and dist > 4.0:
+			vmax = RUN_SPEED
 		_steer(tgt, vmax, 0.2, dt)
 	else:
 		_stop(dt)
@@ -389,7 +409,7 @@ func _st_follow(p: Node3D, dist: float, dt: float) -> String:
 	return _anim_for_motion("idle")
 
 
-func _consider_interrupts(p: Node3D, _dt: float) -> bool:
+func _consider_interrupts(p: Node3D, _dt: float, allow_wander: bool = true) -> bool:
 	var hunger := float(feature.d.get("hunger", 100.0))
 	var thirst := float(feature.d.get("thirst", 100.0))
 	var happy := float(feature.d.get("happiness", 100.0))
@@ -405,11 +425,7 @@ func _consider_interrupts(p: Node3D, _dt: float) -> bool:
 			return true
 		if (hunger < 40.0 or thirst < 40.0) and _hungry_toast_cd <= 0.0:
 			_hungry_toast_cd = 90.0
-			var nm := str(feature.d.get("name", "Köpek"))
-			if hunger < 40.0:
-				_toast("%s acıkmış! Mama kabını doldur." % nm)
-			else:
-				_toast("%s susamış! Su kabını doldur." % nm)
+			# the hungry/thirsty card itself comes from the Notifier autoload (no double notice)
 			model.bark()
 	# nap
 	var tired: bool = _play_t > SLEEP_EVERY and happy >= 30.0 and hunger > 25.0 and thirst > 25.0
@@ -419,12 +435,121 @@ func _consider_interrupts(p: Node3D, _dt: float) -> bool:
 		_sleep_pending = false
 		start_sleep()
 		return true
-	if _player_idle > 6.0 and happy > 20.0:
+	if allow_wander and _player_idle > 6.0 and happy > 20.0:
 		_set_state(S.WANDER)
 		_wander_wait = 0.0
 		_wander_pt = global_position
 		return true
 	return false
+
+
+# -- ROAM: default free mode. Wanders on its own near the player, keeps a polite distance.
+func _st_roam(p: Node3D, dist: float, dt: float) -> String:
+	if _consider_interrupts(p, dt, false):
+		return "idle"
+	var from_p := global_position - p.global_position
+	from_p.y = 0.0
+	var away := from_p.normalized() if from_p.length() > 0.05 else Vector3(1, 0, 0)
+	if dist > ROAM_LEASH:
+		# too far: catch up and settle at the edge of the roaming area
+		_roam_has_pt = false
+		_roam_wait = 0.0
+		_steer(p.global_position + away * 6.0, RUN_SPEED * 0.75, 0.5, dt)
+		return _anim_for_motion("idle")
+	if dist < ROAM_MIN_DIST:
+		# step out of the player's way / interaction spot
+		_roam_has_pt = false
+		_roam_wait = 0.0
+		_steer(p.global_position + away * (ROAM_MIN_DIST + 1.2), 3.2, 0.2, dt)
+		return _anim_for_motion("idle")
+	if _roam_wait > 0.0:
+		_roam_wait -= dt
+		_stop(dt)
+		if _roam_wait <= 0.0:
+			_pick_roam_point(p)
+		return _roam_anim
+	if not _roam_has_pt:
+		_pick_roam_point(p)
+	_roam_move_t += dt
+	var before := global_position
+	if _steer(_roam_pt, WALK_SPEED, 0.3, dt) or _roam_move_t > 10.0:
+		_roam_has_pt = false
+		_roam_wait = randf_range(2.5, 7.0)
+		_roam_anim = ["sniff", "sniff", "sit", "idle"][randi() % 4]
+		return _roam_anim
+	if (global_position - before).length() < 0.002:
+		_stuck_t += dt
+		if _stuck_t > 1.5:
+			_stuck_t = 0.0
+			_roam_has_pt = false
+	else:
+		_stuck_t = 0.0
+	if _bark_cd <= 0.0:
+		_bark_cd = randf_range(35.0, 70.0)
+		if float(feature.d.get("happiness", 100.0)) > 60.0 and dist < 8.0:
+			model.bark()
+	return _anim_for_motion("idle")
+
+
+func _pick_roam_point(p: Node3D) -> void:
+	var pp := p.global_position
+	for i in 8:
+		var a := randf() * TAU
+		var r := randf_range(2.5, 6.0)
+		var pt := global_position + Vector3(sin(a), 0, cos(a)) * r
+		var dp := Vector2(pt.x - pp.x, pt.z - pp.z).length()
+		if dp >= ROAM_MIN_DIST + 0.8 and dp <= ROAM_LEASH - 3.0:
+			_roam_pt = pt
+			_roam_has_pt = true
+			_roam_move_t = 0.0
+			return
+	var a2 := randf() * TAU
+	_roam_pt = pp + Vector3(sin(a2), 0, cos(a2)) * randf_range(3.0, 7.0)
+	_roam_has_pt = true
+	_roam_move_t = 0.0
+
+
+# ---------------------------------------------------------------- call ("Çağır")
+func is_called() -> bool:
+	return _call_t > 0.0
+
+
+## Toggle: first press -> runs to the player and follows ~CALL_TIME s; press again -> goes back to roaming.
+## Returns true if the dog is now following.
+func call_to_player() -> bool:
+	if in_car:
+		return false
+	if _call_t > 0.0:
+		end_call(false)
+		return false
+	_call_t = CALL_TIME
+	match state:
+		S.SLEEP, S.TO_HOUSE:
+			if feature.kennel_level() > 0 and feature.is_inside_kennel(global_position):
+				_wps = [feature.kennel_door_in(), feature.kennel_door_out()]
+				_set_state(S.LEAVE_HOUSE)
+			else:
+				_set_state(S.FOLLOW)
+		S.ROAM, S.WANDER, S.REST, S.TO_BOWL, S.EAT, S.FOLLOW:
+			_wps.clear()
+			_set_state(S.FOLLOW)
+	_moving = true
+	get_tree().create_timer(0.6).timeout.connect(func() -> void:
+		if is_instance_valid(model):
+			model.bark())
+	return true
+
+
+func end_call(expired: bool) -> void:
+	_call_t = 0.0
+	if state in [S.FOLLOW, S.WANDER, S.REST]:
+		_set_state(S.ROAM)
+	_roam_has_pt = false
+	_roam_wait = randf_range(1.0, 2.5)
+	_roam_anim = "sit"
+	if feature != null:
+		var nm := str(feature.d.get("name", "Köpek"))
+		UI.toast(("%s kendi başına oynamaya gitti." % nm) if expired else "Tamam, git oyna!", Color(1.0, 0.95, 0.8))
 
 
 # -- WANDER / sniff around while the player is idle

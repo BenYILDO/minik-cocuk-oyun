@@ -45,6 +45,7 @@ var _lay: Dictionary = {}
 
 func _ready() -> void:
 	layer = 10
+	get_tree().set_quit_on_go_back(false)   # back button handled in _notification
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_theme = Theme.new()
 	_theme.default_font_size = FONT_SIZE
@@ -75,6 +76,15 @@ func _ready() -> void:
 	if gs != null:
 		_last_coins = int(gs.get("coins"))
 		gs.connect("coins_changed", _on_coins_changed)
+
+
+## Android back button: closes the open panel (the game only quits when nothing is open).
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if _modal != null:
+			close_panels()
+		elif OS.has_feature("android"):
+			get_tree().quit()
 
 
 func _input(event: InputEvent) -> void:
@@ -176,6 +186,7 @@ func _note_press(c: Control) -> void:
 		return
 	_last_press_pos = c.global_position + c.size * 0.5
 	_last_press_ms = Time.get_ticks_msec()
+	Sfx.play("ui_click")
 	bounce(c)
 
 
@@ -392,6 +403,8 @@ func _free_modal() -> void:
 ## Creates dim background + rounded panel. Returns the VBox body (title row already added).
 func _begin_modal(title: String, dialog: bool, icon_name: String = "", show_coins: bool = false) -> VBoxContainer:
 	var was_open := _modal != null
+	if not was_open:
+		Sfx.play("ui_open")
 	_free_modal()
 	if was_open:
 		panel_closed.emit()
@@ -476,6 +489,7 @@ func _make_scroll(body: VBoxContainer) -> ScrollContainer:
 func close_panels() -> void:
 	if _modal == null:
 		return
+	Sfx.play("ui_close")
 	_free_modal()
 	panel_closed.emit()
 
@@ -857,12 +871,15 @@ func is_custom_open() -> bool:
 
 # ================================================================ dialog
 ## Simple modal with a message and buttons. options: Array of {id, text, icon (opt), color (opt)}
-func open_dialog(title: String, message: String, options: Array, on_select: Callable) -> void:
+## `extra` (optional Control) is shown between the message and the buttons; `icon_name` overrides the
+## icon that is otherwise guessed from the title / message.
+func open_dialog(title: String, message: String, options: Array, on_select: Callable, extra: Control = null,
+		icon_name: String = "") -> void:
 	var body := _begin_modal(title, true)
 	_modal_kind = "dialog"
 	_on_select = on_select
 	body.add_theme_constant_override("separation", 14)
-	var ic := Icons.resolve_title(title)
+	var ic := icon_name if icon_name != "" else Icons.resolve_title(title)
 	if ic == "":
 		ic = Icons.resolve_toast(message)
 	var title_l := make_label(title, 34, Color(0.72, 0.36, 0.05), true)
@@ -879,6 +896,8 @@ func open_dialog(title: String, message: String, options: Array, on_select: Call
 	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	msg.custom_minimum_size.x = 520
 	body.add_child(msg)
+	if extra != null:
+		body.add_child(extra)
 	var row := HFlowContainer.new()
 	row.add_theme_constant_override("h_separation", 12)
 	row.add_theme_constant_override("v_separation", 12)
@@ -924,6 +943,7 @@ func celebrate(title: String, subtitle: String = "", icon_name: String = "") -> 
 	if _root == null:
 		print("[celebrate] ", title, " ", subtitle)
 		return
+	Sfx.play("celebrate")
 	if _fx != null and is_instance_valid(_fx):
 		_fx.queue_free()
 	var fx := Control.new()

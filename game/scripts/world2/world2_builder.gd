@@ -310,20 +310,20 @@ func _build_trees() -> void:
 	trunk.radial_segments = 6
 	trunk.rings = 1
 	var empty: Array[Color] = []
-	add_child(Props.make_multimesh(trunk, Props.mat(Color(0.45, 0.3, 0.2)), trunk_xf, empty))
+	add_child(Props.make_multimesh_chunked(trunk, Props.mat(Color(0.45, 0.3, 0.2)), trunk_xf, empty))
 	var sph := SphereMesh.new()
 	sph.radius = 1.0
 	sph.height = 2.0
 	sph.radial_segments = 8
 	sph.rings = 4
-	add_child(Props.make_multimesh(sph, Props.mat(Color.WHITE, "", 0.9, true), round_xf, round_cols))
+	add_child(Props.make_multimesh_chunked(sph, Props.mat(Color.WHITE, "", 0.9, true), round_xf, round_cols))
 	var cone := CylinderMesh.new()
 	cone.top_radius = 0.0
 	cone.bottom_radius = 1.0
 	cone.height = 2.0
 	cone.radial_segments = 8
 	cone.rings = 1
-	add_child(Props.make_multimesh(cone, Props.mat(Color.WHITE, "", 0.9, true), pine_xf, pine_cols))
+	add_child(Props.make_multimesh_chunked(cone, Props.mat(Color.WHITE, "", 0.9, true), pine_xf, pine_cols))
 	# autumn bushes
 	var bxf: Array[Transform3D] = []
 	var bcols: Array[Color] = []
@@ -348,7 +348,7 @@ func _build_trees() -> void:
 	bs.height = 2.0
 	bs.radial_segments = 6
 	bs.rings = 3
-	add_child(Props.make_multimesh(bs, Props.mat(Color.WHITE, "", 0.9, true), bxf, bcols))
+	add_child(Props.make_multimesh_chunked(bs, Props.mat(Color.WHITE, "", 0.9, true), bxf, bcols, true))
 
 
 # ---------------------------------------------------------------- pumpkins, hay, rocks
@@ -377,18 +377,18 @@ func _build_pumpkins() -> void:
 	ps.height = 2.0
 	ps.radial_segments = 8
 	ps.rings = 4
-	add_child(Props.make_multimesh(ps, Props.mat(Color.WHITE, "", 0.7, true), pxf, pcols))
+	add_child(Props.make_multimesh_chunked(ps, Props.mat(Color.WHITE, "", 0.7, true), pxf, pcols, true))
 	var stem := BoxMesh.new()
 	stem.size = Vector3(0.12, 0.25, 0.12)
 	var empty: Array[Color] = []
-	add_child(Props.make_multimesh(stem, Props.mat(Color(0.35, 0.55, 0.2)), sxf, empty))
+	add_child(Props.make_multimesh_chunked(stem, Props.mat(Color(0.35, 0.55, 0.2)), sxf, empty, true))
 	var disc := CylinderMesh.new()
 	disc.top_radius = 1.0
 	disc.bottom_radius = 1.0
 	disc.height = 1.0
 	disc.radial_segments = 10
 	disc.rings = 1
-	add_child(Props.make_multimesh(disc, Props.mat(Color(0.45, 0.6, 0.22)), vxf, empty))
+	add_child(Props.make_multimesh_chunked(disc, Props.mat(Color(0.45, 0.6, 0.22)), vxf, empty))
 
 
 func _build_hay_and_rocks() -> void:
@@ -416,7 +416,7 @@ func _build_hay_and_rocks() -> void:
 		rxf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * 1.2, s * 0.7, s)), Vector3(x, h + 0.15, z)))
 		var g := rng.randf_range(0.55, 0.7)
 		rcols.append(Color(g, g * 0.95, g * 0.9))
-	add_child(Props.make_multimesh(rsph, Props.mat(Color.WHITE, "", 1.0, true), rxf, rcols))
+	add_child(Props.make_multimesh_chunked(rsph, Props.mat(Color.WHITE, "", 1.0, true), rxf, rcols))
 
 
 # ---------------------------------------------------------------- falling leaves

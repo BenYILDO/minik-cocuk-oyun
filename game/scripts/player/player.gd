@@ -75,6 +75,7 @@ var _surface_y: float = SEA_Y
 var _push_timer: float = 0.0
 var _last_push_ms: int = -100000
 var _on_slide: bool = false
+var _slide_cd: float = 0.0
 var _running: bool = false
 var _walk_acc: float = 0.0
 var _visual_off: float = 0.0
@@ -600,6 +601,7 @@ func _physics_process(delta: float) -> void:
 		_visual_off = clampf(_visual_off - (global_position.y - y_before), -0.45, 0.0)
 
 	# Slide collisions: push props, detect slide surface
+	var was_on_slide := _on_slide
 	_on_slide = false
 	_push_timer = maxf(0.0, _push_timer - delta)
 	var pre_speed := pre_v.length()
@@ -611,12 +613,17 @@ func _physics_process(delta: float) -> void:
 				_push_body(col as RigidBody3D, pre_v / pre_speed, pre_speed)
 		elif col is Node and c.get_normal().y > 0.5 and (col as Node).is_in_group("slide"):
 			_on_slide = true
+	if _on_slide and not was_on_slide and _slide_cd <= 0.0:
+		_slide_cd = 2.0
+		GameState.emit_event("slide_ride", {})
+	_slide_cd = maxf(0.0, _slide_cd - delta)
 
 	# Landing detection + dust
 	on_floor = is_on_floor()
 	if on_floor and not _was_on_floor and _prev_vy < -3.0 and not _swimming:
 		_land_timer = LAND_TIME
 		_burst(_dust_land)
+		Sfx.play("land", null, clampf((-_prev_vy - 6.0) * 0.5, -4.0, 3.0))
 	_was_on_floor = on_floor
 
 	var hv := Vector2(velocity.x, velocity.z)
@@ -626,6 +633,7 @@ func _physics_process(delta: float) -> void:
 	# Walked distance event
 	if on_floor and not _swimming and hv.length() > 0.3:
 		_walk_acc += hv.length() * delta
+		Sfx.step_distance(hv.length() * delta, 1.7 if not _running else 2.3)
 		while _walk_acc >= 10.0:
 			_walk_acc -= 10.0
 			GameState.emit_event("walk", {"meters": 10})

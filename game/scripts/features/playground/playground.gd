@@ -312,6 +312,8 @@ func _physics_process(delta: float) -> void:
 				if (b as CharacterBody3D).velocity.y < 1.0:
 					b.call("bounce", 11.0)
 					_tramp_squash = 1.0
+					if b.is_in_group("player"):
+						GameState.emit_event("tramp_bounce", {})
 			elif b is RigidBody3D:
 				var rb := b as RigidBody3D
 				if rb.linear_velocity.y < 1.0:

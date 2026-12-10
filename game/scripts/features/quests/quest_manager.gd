@@ -12,6 +12,7 @@ signal quests_changed
 var _q: Dictionary = {}
 var _d: Dictionary = {}
 var _panel_mode: String = ""
+var _tab: String = "quests"            # "quests" | "requests" (tabs of the Görevler panel)
 var _new_day_login: bool = false
 
 
@@ -20,6 +21,9 @@ func _ready() -> void:
 	_load_state()
 	GameState.game_event.connect(_on_event)
 	UI.panel_closed.connect(func() -> void: _panel_mode = "")
+	var rm := _requests()
+	if rm != null and rm.has_signal("requests_changed"):
+		rm.connect("requests_changed", _on_requests_changed)
 	_check_main_state_complete()
 	_save()
 	if _new_day_login and not _daily_claimed_today():
@@ -38,12 +42,30 @@ func _load_state() -> void:
 	_q["main_progress"] = int(_q.get("main_progress", 0))
 	if typeof(_q.get("completed")) != TYPE_ARRAY:
 		_q["completed"] = []
+	# Quests inserted into the chain after a save was made: point main_index at the first quest
+	# not yet completed (old saves would otherwise skip / repeat quests as the indices shift).
+	if not (_q["completed"] as Array).is_empty():
+		for i in QD.MAIN.size():
+			if not (_q["completed"] as Array).has(QD.MAIN[i]["id"]):
+				if i != int(_q["main_index"]):
+					_q["main_index"] = i
+					_q["main_progress"] = 0
+				break
 	var today := _today()
 	if str(_q.get("day", "")) != today or typeof(_q.get("daily_ids")) != TYPE_ARRAY:
 		_q["day"] = today
 		_q["daily_ids"] = QD.pick_daily(today)
 		_q["daily_progress"] = {}
 		_q["daily_claimed"] = {}
+	# a daily saved earlier today may ask for a crop that is still locked: swap it for an available one
+	var ids: Array = _q["daily_ids"]
+	for i in ids.size():
+		var dq0 := QD.get_daily(str(ids[i]))
+		if not dq0.is_empty() and not QD.is_available(dq0):
+			for cand in QD.DAILY_POOL:
+				if QD.is_available(cand) and not ids.has(cand["id"]):
+					ids[i] = cand["id"]
+					break
 	if typeof(_q.get("daily_progress")) != TYPE_DICTIONARY:
 		_q["daily_progress"] = {}
 	if typeof(_q.get("daily_claimed")) != TYPE_DICTIONARY:
@@ -132,10 +154,13 @@ func _complete_main(celebrate: bool) -> void:
 	var mq := QD.get_main(idx)
 	if mq.is_empty():
 		return
-	_q["main_index"] = idx + 1
-	_q["main_progress"] = 0
 	var done: Array = _q["completed"]
 	done.append(mq["id"])
+	var ni := idx + 1
+	while ni < QD.MAIN.size() and done.has(QD.MAIN[ni]["id"]):   # quests inserted before an old save's progress
+		ni += 1
+	_q["main_index"] = ni
+	_q["main_progress"] = 0
 	_save()
 	var coins := int(mq.get("coins", 0))
 	if coins > 0:
@@ -149,7 +174,7 @@ func _complete_main(celebrate: bool) -> void:
 	UI.toast("Görev tamam: %s  %s" % [mq["title"], rewards], Color(1.0, 0.9, 0.3))
 	if celebrate:
 		UI.celebrate("Görev Tamamlandı!", "%s  (%s)" % [mq["title"], rewards])
-	var nxt := QD.get_main(idx + 1)
+	var nxt := QD.get_main(ni)
 	if not nxt.is_empty():
 		var t := get_tree().create_timer(2.8)
 		t.timeout.connect(func() -> void:
@@ -177,6 +202,27 @@ func _check_main_state_complete() -> void:
 			return
 
 
+# ================================================================ villager requests link
+func _requests() -> Node:
+	return get_tree().get_first_node_in_group("request_manager") if get_tree() != null else null
+
+
+func _on_requests_changed() -> void:
+	quests_changed.emit()
+	_refresh_panel()
+
+
+func has_new_requests() -> bool:
+	var rm := _requests()
+	return rm != null and rm.has_method("has_attention") and bool(rm.call("has_attention"))
+
+
+## The player pinned a request for the guide: drop any pinned daily quest.
+func on_request_tracked() -> void:
+	_q["guide_id"] = ""
+	_save()
+
+
 # ================================================================ tracker (HUD)
 func get_tracker() -> Dictionary:
 	var mq := QD.get_main(int(_q.get("main_index", 0)))
@@ -199,12 +245,18 @@ func get_guide_quest() -> Dictionary:
 
 
 func get_guide_quest_id() -> String:
+	var rm := _requests()
+	if rm != null and str(rm.call("tracked_id")) != "":
+		return ""
 	var q := get_guide_quest()
 	return str(q.get("id", ""))
 
 
 ## Pin a daily quest (id) for the guide; "" or a main quest id goes back to the main quest.
 func set_guide_quest(id: String) -> void:
+	var rm := _requests()
+	if rm != null:
+		rm.call("untrack")
 	_q["guide_id"] = "" if id.begins_with("m_") else id
 	_save()
 	_refresh_panel()
@@ -302,6 +354,12 @@ func open_quests_panel() -> void:
 	_panel_mode = "quests"
 
 
+## Opens the Görevler panel on its "İstekler" (villager requests) tab.
+func open_requests_panel() -> void:
+	_tab = "requests"
+	open_quests_panel()
+
+
 func open_daily_panel() -> void:
 	UI.open_custom("Günlük Ödül", _build_daily_panel(), "calendar")
 	_panel_mode = "daily"
@@ -395,7 +453,49 @@ func _guide_pin(q: Dictionary) -> Control:
 	return b
 
 
+func _tab_button(text: String, icon_name: String, tab: String) -> Button:
+	var on := _tab == tab
+	var b := UI.make_button(text, UI.COL_ORANGE if on else Color(0.62, 0.6, 0.7), Vector2(260, 72), 28, icon_name)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.pressed.connect(func() -> void:
+		if _tab != tab:
+			_tab = tab
+			_refresh_panel())
+	if tab == "requests" and has_new_requests():
+		var dot := Panel.new()
+		dot.custom_minimum_size = Vector2(26, 26)
+		dot.size = Vector2(26, 26)
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dot.add_theme_stylebox_override("panel", UI.make_style(UI.COL_RED, 13, Color.WHITE, 3, 0, 0))
+		dot.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		dot.offset_left = -30
+		dot.offset_right = -4
+		dot.offset_top = 4
+		dot.offset_bottom = 30
+		b.add_child(dot)
+	return b
+
+
 func _build_quest_panel() -> Control:
+	var rm := _requests()
+	if rm == null:
+		_tab = "quests"
+	var root := VBoxContainer.new()
+	root.add_theme_constant_override("separation", 12)
+	if rm != null:
+		var tabs := HBoxContainer.new()
+		tabs.add_theme_constant_override("separation", 12)
+		tabs.add_child(_tab_button("Görevler", "quest", "quests"))
+		tabs.add_child(_tab_button("İstekler", "heart", "requests"))
+		root.add_child(tabs)
+		if _tab == "requests":
+			root.add_child(rm.call("build_panel"))
+			return root
+	root.add_child(_build_quests_tab())
+	return root
+
+
+func _build_quests_tab() -> Control:
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 12)
 	vb.add_child(_section_title("Ana Görev", "trophy"))

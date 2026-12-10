@@ -15,14 +15,22 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 [application]
 
 config/name="Minik Dunya"
+config/version="0.1.0"
 run/main_scene="res://scenes/main.tscn"
-config/features=PackedStringArray("4.7", "Mobile")
+config/features=PackedStringArray("4.7", "GL Compatibility")
+boot_splash/bg_color=Color(0.431373, 0.776471, 1, 1)
+boot_splash/image="res://assets/splash/splash.png"
+boot_splash/fullsize=false
+boot_splash/use_filter=true
 config/icon="res://icon.svg"
 
 [autoload]
 
 GameState="*res://scripts/core/game_state.gd"
+Sfx="*res://scripts/core/sfx.gd"
 UI="*res://scripts/core/ui.gd"
+Notifier="*res://scripts/core/notifier.gd"
+Quality="*res://scripts/core/quality.gd"
 
 [display]
 
@@ -30,6 +38,7 @@ window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+window/handheld/orientation=0
 
 [input]
 
@@ -90,4 +99,13 @@ cancel_ui={
 
 [rendering]
 
-renderer/rendering_method="mobile"
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+rendering_device/fallback_to_opengl3=true
+textures/vram_compression/import_etc2_astc=true
+
+anti_aliasing/quality/msaa_3d=0
+scaling_3d/mode=0
+lights_and_shadows/directional_shadow/size=2048
+limits/opengl/max_lights_per_object=8
+environment/defaults/default_clear_color=Color(0.431373, 0.776471, 1, 1)

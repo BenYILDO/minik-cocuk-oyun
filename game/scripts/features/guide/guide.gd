@@ -118,6 +118,21 @@ func compute_target(q: Dictionary, from: Vector3) -> Dictionary:
 	var pos := Vector3.ZERO
 	var ok := true
 	match ev:
+		"request_target", "request_done":
+			var rm := get_tree().get_first_node_in_group("request_manager")
+			if rm != null:
+				var tp := Vector3.ZERO
+				var found := false
+				if ev == "request_target" and rm.has_method("villager_pos"):
+					tp = rm.call("villager_pos", str(q.get("villager", "")))
+					found = tp != Vector3.ZERO
+				elif rm.has_method("nearest_request_pos"):
+					var nr: Dictionary = rm.call("nearest_request_pos", from)
+					tp = nr["pos"]
+					found = bool(nr["ok"])
+				if found:
+					return _res(tp, "villager", str(GameState.get_data("current_map", "island")) == "island")
+			kind = "square"
 		"buy":
 			var item := str(f.get("item", ""))
 			if item.find("dog") >= 0:
@@ -178,6 +193,8 @@ func compute_target(q: Dictionary, from: Vector3) -> Dictionary:
 			kind = "boat"
 		"plot_unlock":
 			kind = "farm"
+		"field_buy":
+			kind = "farm2"
 		"walk", "jump", "push_prop":
 			kind = "playground"
 		_:
@@ -222,6 +239,8 @@ func _layout_pos(kind: String) -> Vector3:
 			return _g(Layout.PLAYGROUND)
 		"farm":
 			return _g(Layout.FARM_CENTER)
+		"farm2":
+			return _g(Layout.FIELD2_CENTER)
 		"boat":
 			return Layout.PIER_BOAT
 		_:
@@ -240,7 +259,9 @@ func _have_seed(seed_id: String) -> bool:
 func _nearest_plot(states: Array, from: Vector3) -> Node3D:
 	var best: Node3D = null
 	var bd := INF
-	for n in get_tree().get_nodes_in_group("farm_plot"):
+	var all_plots: Array = get_tree().get_nodes_in_group("farm_plot")
+	all_plots.append_array(get_tree().get_nodes_in_group("farm_plot2"))
+	for n in all_plots:
 		var p := n as Node3D
 		if p == null or not p.is_inside_tree() or not p.has_method("get_state"):
 			continue
@@ -290,6 +311,11 @@ func _origin_node() -> Node3D:
 func _current_quest() -> Dictionary:
 	if not _debug_quest.is_empty():
 		return _debug_quest
+	var rm := get_tree().get_first_node_in_group("request_manager")
+	if rm != null and rm.has_method("get_guide_quest"):
+		var rq: Dictionary = rm.call("get_guide_quest")
+		if not rq.is_empty():
+			return rq
 	var m := get_tree().get_first_node_in_group("quest_manager")
 	if m != null and m.has_method("get_guide_quest"):
 		return m.call("get_guide_quest")
@@ -298,7 +324,7 @@ func _current_quest() -> Dictionary:
 
 # ================================================================ update
 func _on_data_changed(key: String, _v: Variant) -> void:
-	if key == "quests":
+	if key == "quests" or key == "requests":
 		refresh_now()
 
 

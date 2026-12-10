@@ -219,6 +219,8 @@ func _label(text: String, col: Color, px: float) -> Label3D:
 
 func bark() -> void:
 	_bark_t = 0.0
+	if is_inside_tree():
+		Sfx.play("bark", global_position)
 
 
 func reset_spin() -> void:

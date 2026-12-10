@@ -22,6 +22,8 @@ var lag_at_release := 0.0
 
 
 func _initialize() -> void:
+	# frame counts below assume ~60 fps: cap headless (otherwise uncapped, so 150 frames < 1.5 s)
+	Engine.max_fps = 60
 	gs = root.get_node("GameState")
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)

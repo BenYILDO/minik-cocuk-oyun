@@ -4,6 +4,7 @@ extends RefCounted
 ## gy: Callable(Vector2 local_xz) -> float local ground height (<= 0 usually).
 
 const Props := preload("res://scripts/world/props.gd")
+const SignBuilder := preload("res://scripts/core/sign_builder.gd")
 
 const MAX_LEVEL := 5
 const BASE := 0.3      # top of the foundation slab / base of the walls
@@ -270,18 +271,13 @@ static func _l0(gy: Callable) -> Node3D:
 	var sg: float = gy.call(Vector2(-5.2, 3.5))
 	var wood := Props.mat(Color(0.6, 0.4, 0.25))
 	for sz in [-0.9, 0.9]:
-		Props.add_box(lv, Vector3(0.14, 1.9, 0.14), wood, Vector3(-5.2, sg + 0.95, 3.5 + sz))
-	Props.add_box(lv, Vector3(0.12, 1.0, 2.2), Props.mat(Color(1.0, 0.97, 0.85)), Vector3(-5.2, sg + 1.5, 3.5))
-	Props.add_box(lv, Vector3(0.14, 0.12, 2.3), Props.mat(Color(0.9, 0.3, 0.25)), Vector3(-5.2, sg + 2.0, 3.5))
-	var lab := Label3D.new()
-	lab.text = "Satılık\nArsa"
-	lab.font_size = 72
-	lab.pixel_size = 0.008
-	lab.modulate = Color(0.75, 0.15, 0.1)
-	lab.outline_size = 0
-	lab.position = Vector3(-5.3, sg + 1.5, 3.5)
-	lab.rotation_degrees.y = -90.0
-	lv.add_child(lab)
+		Props.add_box(lv, Vector3(0.14, 1.5, 0.14), wood, Vector3(-5.2, sg + 0.75, 3.5 + sz))
+	var board := SignBuilder.make_board("Satılık Arsa", 2.9, 0.85, {"icon": "house", "icon_bg": Color(1, 1, 1),
+		"board": Color(1.0, 0.95, 0.8), "border": Color(0.75, 0.2, 0.15), "text": Color(0.7, 0.12, 0.08),
+		"font_size": 96})
+	board.position = Vector3(-5.2, sg + 1.7, 3.5)
+	board.rotation_degrees.y = -90.0   # front faces west (-X)
+	lv.add_child(board)
 	return lv
 
 
