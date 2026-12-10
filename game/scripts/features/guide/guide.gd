@@ -24,6 +24,11 @@ var _t_acc: float = 0.0
 var _time: float = 0.0
 var _on: bool = true
 var _debug_quest: Dictionary = {}
+## Tutorial override: while on, the guide points at _ov_pos instead of the quest target.
+var _ov_on: bool = false
+var _ov_pos: Vector3 = Vector3.ZERO
+var _ov_icon: String = "quest"
+var _ov_ok: bool = true
 var _quest: Dictionary = {}
 var _quest_key: String = ""
 var _has_target: bool = false
@@ -102,6 +107,26 @@ func get_bearing() -> float:
 
 func get_origin_pos() -> Vector3:
 	return _origin
+
+
+## Tutorial hook: point the guide at `pos` (ok=false = show nothing) instead of the quest target.
+func set_override(pos: Vector3, icon: String = "quest", ok: bool = true) -> void:
+	var changed_now := not _ov_on or _ov_ok != ok or _ov_icon != icon
+	_ov_on = true
+	_ov_pos = pos
+	_ov_icon = icon
+	_ov_ok = ok
+	if changed_now:
+		refresh_now()
+	else:
+		_target = pos
+
+
+func clear_override() -> void:
+	if not _ov_on:
+		return
+	_ov_on = false
+	refresh_now()
 
 
 ## Tests / debugging: force a quest dict (QD format) as the guided quest ({} = back to the real one).
@@ -346,7 +371,7 @@ func _tick() -> void:
 		_apply_visibility()
 		return
 	_origin = o.global_position
-	_quest = _current_quest()
+	_quest = {"_ov": true} if _ov_on else _current_quest()
 	if _quest.is_empty() or not _on:
 		_has_target = false
 		if _quest_key != "":
@@ -354,11 +379,13 @@ func _tick() -> void:
 		_apply_visibility()
 		changed.emit()
 		return
-	var r := compute_target(_quest, _origin)
+	var r := {"pos": _ov_pos, "kind": "override", "ok": _ov_ok} if _ov_on else compute_target(_quest, _origin)
 	_has_target = bool(r["ok"])
 	_target = r["pos"]
-	var ic := Icons.resolve_quest(_quest)
-	if str(r["kind"]) == "dog":
+	var ic := _ov_icon if _ov_on else Icons.resolve_quest(_quest)
+	if _ov_on:
+		pass
+	elif str(r["kind"]) == "dog":
 		ic = "dog"
 	elif str(r["kind"]) == "petshop":
 		ic = "dog"
