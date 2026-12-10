@@ -63,24 +63,14 @@ func _ready() -> void:
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	noise.frequency = 0.018
 	noise.fractal_octaves = 3
-	_build_river_curve()
-	_plan_bridges()
-	_plan_paths()
-	_setup_zones()
-	_rasterize_distance_fields()
-	_build_heights()
-	_build_terrain()
-	_build_water()
-	_build_village()
-	_build_bridges()
-	_build_pier_and_farms()
-	_build_terrace_walls()
-	_build_trees()
-	_build_pond()
-	_build_scatter()
-	_build_windmill()
-	_build_sky()
-	_build_boundary()
+	# Main builds staged (one stage per frame, behind the loading screen) when meta "staged" is set.
+	if not has_meta("staged"):
+		for st in STAGES:
+			call(st)
+
+
+## Build steps in order; main.gd runs them one per frame while the loading screen animates.
+const STAGES: Array[String] = ["_build_river_curve", "_plan_bridges", "_plan_paths", "_setup_zones", "_rasterize_distance_fields", "_build_heights", "_build_terrain", "_build_water", "_build_village", "_build_bridges", "_build_pier_and_farms", "_build_terrace_walls", "_build_trees", "_build_pond", "_build_scatter", "_build_windmill", "_build_sky", "_build_boundary"]
 
 
 func _process(delta: float) -> void:

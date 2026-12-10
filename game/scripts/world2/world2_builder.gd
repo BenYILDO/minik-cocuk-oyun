@@ -46,16 +46,14 @@ func _ready() -> void:
 	keepouts.append(Vector3(0, 30, 6.0))
 	keepouts.append(Vector3(0, 46, 6.0))
 	keepouts.append(Vector3(0, 58, 8.0))
-	_build_heights()
-	_build_terrain()
-	_build_water()
-	_build_dock_and_spawn()
-	_build_trees()
-	_build_pumpkins()
-	_build_hay_and_rocks()
-	_build_leaves()
-	_build_sky()
-	_build_boundary()
+	# Main builds staged (one stage per frame, behind the loading screen) when meta "staged" is set.
+	if not has_meta("staged"):
+		for st in STAGES:
+			call(st)
+
+
+## Build steps in order; main.gd runs them one per frame while the loading screen animates.
+const STAGES: Array[String] = ["_build_heights", "_build_terrain", "_build_water", "_build_dock_and_spawn", "_build_trees", "_build_pumpkins", "_build_hay_and_rocks", "_build_leaves", "_build_sky", "_build_boundary"]
 
 
 func _process(delta: float) -> void:
