@@ -31,32 +31,57 @@ crop ready/thirsty (aggregated into <= 2), next-day 10:00 daily reward, dog hung
 -10/hour offline, threshold 40), "we miss you" after 24 h, and 72 h. Everything is cancelled on resume/start.
 Texts are friendly, no pressure. On desktop these are only logged (`NOTIFY schedule <id> in <s>s: <body>`).
 
-## Android
+## Native plugin "MinikNotify" (Android + iOS)
 
-Export with a **custom Android build** (Project > Install Android Build Template) and add a plugin. The
-backend supports any plugin that registers an `Engine` singleton named `LocalNotification`,
-`GodotAndroidNotifications` or `NotificationScheduler` exposing either:
+Both platforms expose the same Engine singleton `MinikNotify` (written in this repo, no third-party binaries):
+`schedule(id:int, title, body, delay_seconds:int)`, `cancel(id)`, `cancelAll()`, `requestPermission()`,
+`hasPermission() -> bool`. `local_notifications.gd` detects it (log line `NOTIFY plugin: MinikNotify (minik) on
+android|ios`; without it: `NOTIFY no native plugin ... (log only)`). It also still understands the older
+`showLocal`/`schedule` style third-party singletons.
 
-- `showLocal(title, message, seconds, tag:int)`, `cancelLocal(tag)`, `cancelAllLocal()`
-  (kyoz/godot-local-notification style), or
-- `schedule(title, message, seconds, id:int)`, `cancel(id)`
-  (uralys/godot-android-notifications style).
+### Permission moment
+- `Notifier.request_device_permission()` (public): shows the OS prompt (Android 13+ `POST_NOTIFICATIONS`, iOS
+  one-time prompt; older Android needs nothing). Called by `set_device_enabled(true)`, so the settings toggle
+  "Cihaz bildirimleri" only has to call `Notifier.set_device_enabled(on)` (or this function directly).
+- Automatically once (`perm_asked` in `notify.cfg`): after the main quest moved past the first quest, or after
+  ~8 min of play, never while a panel is open and never at launch.
+- Test hook: start with `-- --notify-test[=secs]`: asks permission at launch and, when the app goes to the
+  background, additionally schedules `notify_test` (default 45 s).
 
-`requestPermission()` / `request_permission()` is called if present. Candidates:
-- kyoz/godot-local-notification (Android + iOS, Godot 3/4)
-- cengiz-pz "Android/iOS Notification Scheduler Plugin" (Asset Library; node/signal based API, NOT a plain
-  singleton: would need a small adapter in `local_notifications.gd`)
+### Android (verified plugin: `plugins/android`)
+- Source: `plugins/android` (Java, Godot plugin v2). AlarmManager `setAndAllowWhileIdle` (inexact, no exact-alarm
+  permission), `BroadcastReceiver` posts the notification (channel `minik_reminders`, monochrome star small icon,
+  app icon as large icon, tap opens the game), pending alarms are stored and re-registered after reboot
+  (`RECEIVE_BOOT_COMPLETED`). `cancelAll` also clears notifications already shown (called on every start/resume).
+- Build the AAR (only when the Java changes): `plugins/android/gradlew assembleRelease -PgodotLib=<path to
+  godot-lib.template_release.aar>` (JDK 17, Android SDK), copy `build/outputs/aar/MinikNotify-release.aar` to
+  `game/addons/minik_notify/bin/MinikNotify.aar` (committed, ~9 KB).
+- `game/addons/minik_notify` (enabled in project.godot) registers the AAR with the exporter. It needs the Gradle
+  build: the preset has `gradle_build/use_gradle_build=true`. The build template (`game/android/`, 200+ MB, git-ignored)
+  is installed once with Project > Install Android Build Template (or unzip `android_source.zip` from the export
+  templates into `game/android/build` and write the version, e.g. `4.7.2.stable`, into `game/android/.build_version`).
+  If the project path contains non-ASCII characters (e.g. "Masaüstü") add `android.overridePathCheck=true` to
+  `game/android/build/gradle.properties`.
+- Debug APK: `Godot --headless --path game --export-debug Android ../build/MinikDunya-debug.apk`; install with
+  `adb install -r`.
 
-Verify method names against the plugin version you install. Android 13+ (API 33) needs the
-`POST_NOTIFICATIONS` permission: tick it in the export preset (Permissions) and request it at runtime
-(`Notifier.set_device_enabled(true)` calls `request_permission()`); exact alarms
-(`SCHEDULE_EXACT_ALARM`) are optional, inexact delivery is fine for these reminders.
+### iOS (`plugins/ios`)
+- `plugins/ios/minik_notify.mm`: `UNUserNotificationCenter` + `UNTimeIntervalNotificationTrigger`. Local
+  notifications need **no push/APNs entitlement**, so they work with a free Apple ID.
+- `game/ios/plugins/MinikNotify.gdip` registers it (preset option `plugins/MinikNotify=true`). The static libs
+  (`MinikNotify.release.a` / `.debug.a`) are built in CI (`.github/workflows/ios.yml`, step "Build MinikNotify iOS
+  plugin") against the official 4.7.2 source headers and the workflow fails if the plugin string is not found in the
+  final app binary.
+- Log lines (Xcode/Console, `NSLog`): `MinikNotify: plugin init`, `authorization status=...`, `scheduled minik_<id>`.
 
-## iOS
-
-Add the iOS plugin of the same package to `ios/plugins` and enable it in the export preset. iOS shows the
-system permission prompt the first time `requestPermission()` runs; call it at a friendly moment (e.g. after
-the first harvest) rather than at launch. Same singleton API as above.
+## Limits / notes
+- Free Apple ID sideloading: the app signature expires after 7 days (re-sign with Sideloadly); notifications
+  already scheduled still fire until then. iOS asks for permission only once; if the player says no, it has to be
+  enabled in iOS Settings > Notifications > Minik Dünya. iOS keeps at most 64 pending local notifications (we use <= 4).
+- Android 13+: runtime permission; if denied nothing is shown (receiver swallows the SecurityException).
+  Inexact alarms can be delayed by minutes under Doze/battery saver; a "force stop" (Settings) cancels alarms until
+  the game is opened again.
+- Manufacturer battery optimisers (Samsung "sleeping apps") may delay or drop alarms.
 
 ## Windows desktop
 

@@ -1,0 +1,22 @@
+plugins {
+    id 'com.android.library' version '8.6.1'
+}
+
+// godot-lib AAR: compile-time only (the game's own gradle build provides it at runtime).
+// Pass -PgodotLib=<path to godot-lib.template_release.aar> (build.ps1 does this).
+def godotLib = project.findProperty('godotLib')
+
+android {
+    namespace 'com.benyildo.minikdunya.notify'
+    compileSdk 35
+    defaultConfig { minSdk 24 }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    compileOnly files(godotLib)
+    compileOnly 'androidx.annotation:annotation:1.9.1'
+}

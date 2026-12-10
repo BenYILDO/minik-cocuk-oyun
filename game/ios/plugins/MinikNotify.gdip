@@ -1,0 +1,15 @@
+[config]
+name="MinikNotify"
+binary="MinikNotify.a"
+initialization="minik_notify_init"
+deinitialization="minik_notify_deinit"
+
+[dependencies]
+linked=[]
+embedded=[]
+system=["UserNotifications.framework"]
+capabilities=[]
+files=[]
+linker_flags=["-ObjC"]
+
+[plist]

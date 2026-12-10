@@ -13,3 +13,11 @@ desktop.ini
 *.aab
 *.ipa
 build/
+
+# Android build template (installed from export templates, 200+ MB) and plugin build output
+game/android/
+plugins/android/build/
+plugins/android/.gradle/
+plugins/android/local.properties
+# iOS plugin static libs are built in CI
+game/ios/plugins/*.a

@@ -6,7 +6,7 @@ extends RefCounted
 ##   show_now(title, body)                 immediate toast (Windows desktop only, throttled)
 ## Everything no-ops safely when no plugin / platform support is present.
 
-const PLUGIN_NAMES := ["LocalNotification", "GodotAndroidNotifications", "NotificationScheduler"]
+const PLUGIN_NAMES := ["MinikNotify", "LocalNotification", "GodotAndroidNotifications", "NotificationScheduler"]
 const TOAST_MIN_GAP := 120.0
 const APP_ID := "{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe"
 
@@ -50,14 +50,19 @@ func _detect_plugin() -> void:
 			_plugin = Engine.get_singleton(n)
 			# kyoz/godot-local-notification: showLocal(title, message, interval, tag) / cancelLocal(tag)
 			# uralys-style:                  schedule(title, message, seconds, id) / cancel(id)
-			if _plugin.has_method("showLocal"):
+			if n == "MinikNotify":
+				# our own plugin (Android AAR / iOS static lib): schedule(id, title, body, delay_s)
+				_plugin_kind = "minik"
+			elif _plugin.has_method("showLocal"):
 				_plugin_kind = "showLocal"
 			elif _plugin.has_method("schedule"):
 				_plugin_kind = "schedule"
 			else:
 				_plugin = null
 				continue
+			print("NOTIFY plugin: %s (%s) on %s" % [n, _plugin_kind, platform()])
 			return
+	print("NOTIFY no native plugin on %s (log only)" % platform())
 
 
 func has_plugin() -> bool:
@@ -69,13 +74,24 @@ static func tag_of(id: String) -> int:
 	return absi(id.hash()) % 2000000000
 
 
+## Android 13+ / iOS permission prompt. Safe to call repeatedly (the OS only asks when it must).
 func request_permission() -> void:
 	if dry_run or _plugin == null:
 		return
+	print("NOTIFY request_permission")
 	if _plugin.has_method("requestPermission"):
 		_plugin.call("requestPermission")
 	elif _plugin.has_method("request_permission"):
 		_plugin.call("request_permission")
+
+
+## true when notifications may be shown (always true on desktop / when unknown).
+func has_permission() -> bool:
+	if dry_run or _plugin == null:
+		return true
+	if _plugin.has_method("hasPermission"):
+		return bool(_plugin.call("hasPermission"))
+	return true
 
 
 func schedule(id: String, title: String, body: String, delay_sec: int) -> void:
@@ -86,7 +102,9 @@ func schedule(id: String, title: String, body: String, delay_sec: int) -> void:
 	if dry_run or _plugin == null:
 		return
 	var tag := tag_of(id)
-	if _plugin_kind == "showLocal":
+	if _plugin_kind == "minik":
+		_plugin.call("schedule", tag, title, body, delay_sec)
+	elif _plugin_kind == "showLocal":
 		_plugin.call("showLocal", title, body, delay_sec, tag)
 	elif _plugin_kind == "schedule":
 		_plugin.call("schedule", title, body, delay_sec, tag)
@@ -100,7 +118,9 @@ func cancel(id: String) -> void:
 		print("NOTIFY cancel ", id)
 	if dry_run or _plugin == null:
 		return
-	if _plugin_kind == "showLocal":
+	if _plugin_kind == "minik":
+		_plugin.call("cancel", tag_of(id))
+	elif _plugin_kind == "showLocal":
 		_plugin.call("cancelLocal", tag_of(id))
 	elif _plugin_kind == "schedule":
 		_plugin.call("cancel", tag_of(id))
@@ -109,11 +129,19 @@ func cancel(id: String) -> void:
 func cancel_all() -> void:
 	var ids := scheduled.keys()
 	if ids.is_empty():
+		# the OS may still hold reminders from an earlier run: always clear natively
+		if not dry_run and _plugin != null:
+			if _plugin.has_method("cancelAll"):
+				_plugin.call("cancelAll")
+			elif _plugin.has_method("cancelAllLocal"):
+				_plugin.call("cancelAllLocal")
 		return
 	if verbose:
 		print("NOTIFY cancel_all (%d)" % ids.size())
 	if not dry_run and _plugin != null:
-		if _plugin.has_method("cancelAllLocal"):
+		if _plugin.has_method("cancelAll"):
+			_plugin.call("cancelAll")
+		elif _plugin.has_method("cancelAllLocal"):
 			_plugin.call("cancelAllLocal")
 		else:
 			for id in ids:
