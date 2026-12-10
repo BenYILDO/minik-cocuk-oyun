@@ -6,6 +6,7 @@ const TEX_DIR := "res://assets/textures/"
 
 static var _mat_cache: Dictionary = {}
 static var _window_mat: StandardMaterial3D = null
+static var _house_glass: StandardMaterial3D = null
 
 
 # ---------------------------------------------------------------- materials
@@ -55,6 +56,20 @@ static func window_material() -> StandardMaterial3D:
 		_window_mat.emission = Color(1.0, 0.8, 0.42)
 		_window_mat.emission_energy_multiplier = 0.0
 	return _window_mat
+
+
+## Semi-transparent glass of the player's house (see through to the rooms by day); DayNight raises
+## its emission and opacity at night so the windows glow warm like the villagers' houses.
+static func house_glass_material() -> StandardMaterial3D:
+	if _house_glass == null:
+		_house_glass = StandardMaterial3D.new()
+		_house_glass.albedo_color = Color(0.62, 0.86, 1.0, 0.5)
+		_house_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_house_glass.roughness = 0.1
+		_house_glass.emission_enabled = true
+		_house_glass.emission = Color(1.0, 0.8, 0.42)
+		_house_glass.emission_energy_multiplier = 0.0
+	return _house_glass
 
 
 static func mat_unshaded(color: Color) -> StandardMaterial3D:

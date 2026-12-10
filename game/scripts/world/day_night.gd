@@ -741,6 +741,10 @@ func _apply(snap: bool) -> void:
 	# village windows glow warm at night
 	if _window_mat != null:
 		_window_mat.emission_energy_multiplier = _night_f * 0.7
+	# the player's house (glass is see-through by day, warm and more opaque at night)
+	var hg := Props.house_glass_material()
+	hg.emission_energy_multiplier = _night_f * 1.1
+	hg.albedo_color.a = lerpf(0.5, 0.8, _night_f)
 
 	if snap:
 		var want: int = 1 if _lamps_want else 0

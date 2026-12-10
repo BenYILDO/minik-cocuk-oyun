@@ -19,8 +19,6 @@ const DESCS: Array[String] = [
 	"İkinci kat, baca, balkon ve bayrak. Yeni harita açılır!",
 ]
 
-static var _glass_mat: StandardMaterial3D = null
-
 
 # ------------------------------------------------------------------ helpers
 
@@ -68,12 +66,7 @@ static func _xf(yaw_deg: float, pos: Vector3) -> Transform3D:
 
 
 static func _glass() -> StandardMaterial3D:
-	if _glass_mat == null:
-		_glass_mat = StandardMaterial3D.new()
-		_glass_mat.albedo_color = Color(0.62, 0.86, 1.0, 0.5)
-		_glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_glass_mat.roughness = 0.1
-	return _glass_mat
+	return Props.house_glass_material()   # shared: DayNight lights it up at night
 
 
 ## Wall along local X (centered), base at local y=0. holes: [[cx, w, y0, y1], ...] sorted by cx.
