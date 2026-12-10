@@ -215,6 +215,12 @@ Görevleri:
   kurulur. Bildirim eklentisi hiç cihazda denenmedi.
 - Telefonda Efektler sesi testte %35'e inmişti, Ayarlar'dan %100'e çekilmeli.
 
+- **~15:46 Android'e kuruldu** (üstüne, kayıt duruyor: 736 altın). Yükleme ~14 sn, FPS ilk saniye 16
+  sonra sabit 31, bildirim eklentisi açılışta yüklendi, gece lambaları ve meydan düzgün.
+  - **Düzeltilecek:** İlk açılış rehberi, zaten oynayan oyuncuda da açıldı; sadece yeni oyuncuya
+    çıkmalı (ör. kayıtta ilerleme varsa rehberi bitmiş say). Kullanıcı "şimdilik not et" dedi.
+  - Oyun kapalıyken bildirim Android'de hâlâ denenmedi.
+
 ### Karar bekleyen konular (kullanıcıyla konuşulacak)
 - Para kazanma ve sonsuz oyun: `game/docs/PARA_KAZANMA.md` sonundaki 4 soru (Çocuklar kategorisi mi,
   elmas ürünleri, ekonomiyi %20–25 azaltma, sonsuz döngüde ilk adımlar).
