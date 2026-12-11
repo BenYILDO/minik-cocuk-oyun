@@ -633,7 +633,7 @@ func start_sleep() -> bool:
 	var bonus := 0
 	var today := GameState.today_key()
 	if str(GameState.get_data("sleep_last_day", "")) != today:
-		bonus = 10
+		bonus = GameState.island_earn(10)
 		GameState.set_data("sleep_last_day", today)
 	var bed_node: Node3D = _furn_nodes.get(bid)
 	_kid = null

@@ -129,7 +129,7 @@ func _run() -> void:
 	_check(not house.is_player_inside() or house.is_busy_activity(), "busy while sleeping")
 	_check(await _wait_until(func() -> bool: return _count("wake") >= 1, 12.0), "wake emitted")
 	await create_timer(0.3).timeout
-	_check(gs.coins == c1 + 10, "sleep bonus +10 (coins %d -> %d)" % [c1, gs.coins])
+	_check(gs.coins == c1 + 8, "sleep bonus +8 (10 x 0.75) (coins %d -> %d)" % [c1, gs.coins])
 	_check(str(gs.get_data("sleep_last_day", "")) == gs.today_key(), "sleep_last_day stored")
 	_check(not house.start_sleep(), "sleep cooldown blocks")
 	house.set("_last_sleep_ms", -1)

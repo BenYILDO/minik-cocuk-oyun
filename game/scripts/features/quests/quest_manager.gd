@@ -162,7 +162,7 @@ func _complete_main(celebrate: bool) -> void:
 	_q["main_index"] = ni
 	_q["main_progress"] = 0
 	_save()
-	var coins := int(mq.get("coins", 0))
+	var coins := GameState.island_earn(int(mq.get("coins", 0)))
 	if coins > 0:
 		GameState.add_coins(coins, "quest")
 	var rewards := "+%d altın" % coins
@@ -272,9 +272,10 @@ func _claim_daily_quest(id: String) -> void:
 		return
 	claimed[id] = true
 	_save()
-	GameState.add_coins(int(dq["coins"]), "quest")
+	var dcoins := GameState.island_earn(int(dq["coins"]))
+	GameState.add_coins(dcoins, "quest")
 	GameState.emit_event("quest_complete", {"id": id})
-	UI.toast("+%d altın  (%s)" % [int(dq["coins"]), dq["title"]], Color(1.0, 0.9, 0.3))
+	UI.toast("+%d altın  (%s)" % [dcoins, dq["title"]], Color(1.0, 0.9, 0.3))
 	_refresh_panel()
 
 
@@ -424,7 +425,7 @@ func _quest_card(q: Dictionary, progress: int, accent: Color, button: Button = n
 	var item_icon := ""
 	if q.has("item"):
 		item_icon = Icons.resolve(str(q["item"]["id"]))
-	info.add_child(_reward_row(int(q["coins"]), item_icon))
+	info.add_child(_reward_row(GameState.island_earn(int(q["coins"])), item_icon))
 	if button != null:
 		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(button)

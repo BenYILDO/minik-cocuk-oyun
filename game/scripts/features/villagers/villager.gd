@@ -517,7 +517,7 @@ func _maybe_gift() -> void:
 	vd[vname] = today
 	GameState.set_data("villagers", vd)
 	if randf() < 0.65:
-		var n := randi_range(5, 15)
+		var n := GameState.island_earn(randi_range(5, 15))
 		GameState.add_coins(n, "villager_gift")
 		UI.toast("%s sana %d altın hediye etti!" % [vname, n], Color(1.0, 0.85, 0.2))
 	else:

@@ -16,6 +16,10 @@ const REAL_SAVE_PATH := "user://save.json"
 const SAVE_VERSION := 2
 const AUTOSAVE_INTERVAL := 20.0
 const START_COINS := 50
+## ECONOMY TUNING (single place): everything the player EARNS while on island 1 ("Ana Ada") is
+## multiplied by this: crop/product sales, main + daily quest rewards, the sleep bonus.
+## Island 2 and real-time rewards (daily login, loyalty stars) are not affected. Lower = slower.
+const ISLAND1_EARN_MULT := 0.75
 
 var coins: int = START_COINS
 var inventory: Dictionary = {}   # item_id -> int
@@ -56,6 +60,14 @@ func _notification(what: int) -> void:
 
 
 # ---------------------------------------------------------------- coins
+## Gold amount `n` as it is actually earned right now (island-1 multiplier; at least 1 for n > 0).
+## Use for the shown AND the paid amount, so UI text and balance agree.
+func island_earn(n: int) -> int:
+	if n <= 0 or str(data.get("current_map", "island")) != "island":
+		return n
+	return maxi(1, roundi(float(n) * ISLAND1_EARN_MULT))
+
+
 func add_coins(amount: int, reason: String = "") -> void:
 	if amount == 0:
 		return

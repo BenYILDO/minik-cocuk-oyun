@@ -1,7 +1,7 @@
 extends SceneTree
 ## Run: godot --headless --path . --script res://tests/test_crop_unlock.gd
 ## Progressive crop unlocking: carrot/tomato at start, corn after the first sell quest,
-## strawberry = house lvl 1, pumpkin = second field, watermelon = car.
+## strawberry = house lvl 2, pumpkin = house lvl 3, watermelon = car.
 
 # loaded at runtime: the scripts reference the GameState autoload, which does not exist at parse time here
 var CD: GDScript
@@ -97,17 +97,39 @@ func _run() -> void:
 	_check(announced == ["corn"], "no re-announcement")
 	_check(farm.call("buy_seed", "corn", 1), "corn seed now buyable")
 
-	# ---- gate: strawberry <- house level 1
+	# ---- gate: house level 1 does not unlock anything new (corn already open)
 	gs.set_level("house_level", 1)
 	gs.emit_event("house_upgrade", {"level": 1})
-	_check(CD.is_unlocked("strawberry") and not CD.is_unlocked("pumpkin"), "house lvl 1 -> strawberry only")
-	_check(announced == ["corn", "strawberry"], "strawberry announced (%s)" % str(announced))
+	_check(not CD.is_unlocked("strawberry") and not CD.is_unlocked("pumpkin"), "house lvl 1 -> strawberry still locked")
+	_check(announced == ["corn"], "nothing new announced at house lvl 1 (%s)" % str(announced))
 
-	# ---- gate: pumpkin <- field 2
+	# ---- the second field no longer unlocks pumpkin
 	gs.coins = 1000
 	_check(farm.call("buy_field2"), "buy field 2")
-	_check(CD.is_unlocked("pumpkin") and not CD.is_unlocked("watermelon"), "field 2 -> pumpkin only")
+	_check(not CD.is_unlocked("pumpkin"), "field 2 does NOT unlock pumpkin any more")
+
+	# ---- gate: strawberry <- house level 2
+	gs.set_level("house_level", 2)
+	gs.emit_event("house_upgrade", {"level": 2})
+	_check(CD.is_unlocked("strawberry") and not CD.is_unlocked("pumpkin"), "house lvl 2 -> strawberry only")
+	_check(announced == ["corn", "strawberry"], "strawberry announced (%s)" % str(announced))
+
+	# ---- gate: pumpkin <- house level 3
+	gs.set_level("house_level", 3)
+	gs.emit_event("house_upgrade", {"level": 3})
+	_check(CD.is_unlocked("pumpkin") and not CD.is_unlocked("watermelon"), "house lvl 3 -> pumpkin only")
 	_check(announced == ["corn", "strawberry", "pumpkin"], "pumpkin announced (%s)" % str(announced))
+	_check(CD.unlock_hint("pumpkin") == "" and CD.unlock_hint("watermelon") != "", "hints follow the lock state")
+
+	# ---- sell price: island 1 pays 75 %, island 2 full price
+	gs.set_data("current_map", "island")
+	_check(CD.sell_price("carrot") == 9 and CD.sell_price("pumpkin") == 75, "island 1 sell price x0.75 (carrot %d, pumpkin %d)" % [CD.sell_price("carrot"), CD.sell_price("pumpkin")])
+	gs.set_data("current_map", "autumn")
+	_check(CD.sell_price("carrot") == 12 and CD.sell_price("watermelon") == 160, "island 2 sell price unchanged")
+	gs.set_data("current_map", "island")
+	gs.add_item("crop_carrot", 4)
+	var c0: int = gs.coins
+	_check(int(farm.call("sell_crop", "carrot", true)) == 36 and gs.coins == c0 + 36, "selling 4 carrots on island 1 pays 36")
 
 	# ---- gate: watermelon <- car
 	gs.set_level("car_level", 1)
@@ -123,7 +145,7 @@ func _run() -> void:
 		var ids: Array = QD.pick_daily("2030-01-%02d" % (d + 1))
 		ok_daily = ok_daily and ids.size() == 3 and not ids.has("d_strawberry5")
 	_check(ok_daily, "pick_daily skips the strawberry quest while strawberry is locked")
-	gs.set_level("house_level", 1)
+	gs.set_level("house_level", 2)
 	var any_straw := false
 	for d in 40:
 		any_straw = any_straw or QD.pick_daily("2030-02-%02d" % (d + 1)).has("d_strawberry5")
@@ -133,7 +155,7 @@ func _run() -> void:
 	main.queue_free()
 	await _frames(3)
 	gs.reset_game()
-	gs.set_level("house_level", 2)
+	gs.set_level("house_level", 3)
 	gs.set_data("farm", {"unlocked": 6, "plots": [], "field2": true, "plots2": []})
 	gs.set_data("car", {"owned": true})
 	gs.set_level("car_level", 1)

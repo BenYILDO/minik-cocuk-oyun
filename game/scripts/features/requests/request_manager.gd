@@ -179,6 +179,8 @@ func new_day(announce: bool = true) -> void:
 			keep.append(r)
 			excl.append(str((r as Dictionary)["villager"]))
 	var fresh := RD.generate(rng, make_ctx(excl), RD.DAILY_COUNT)
+	for fr in fresh:  # island-1 earnings multiplier (shown and paid amount stay the same)
+		fr["coins"] = GameState.island_earn(int(fr["coins"]))
 	_st["list"] = keep + fresh
 	_st["date"] = GameState.today_key()
 	var cut: Dictionary = _st["cut"]
@@ -497,11 +499,12 @@ func open_request_dialog(r: Dictionary) -> void:
 	var ic := RD.icon(r)
 	if not Icons.has(ic):
 		ic = "heart"
-	UI.open_dialog(vn, msg, opts, Callable(self, "_on_dialog"), ReqPanel.dialog_extra(self, r), ic)
+	# UI closes the panel (panel_closed wipes _dlg_id) BEFORE calling back: carry the request id in the callable
+	UI.open_dialog(vn, msg, opts, Callable(self, "_on_dialog").bind(str(r["id"])), ReqPanel.dialog_extra(self, r), ic)
 
 
-func _on_dialog(id: String) -> void:
-	var r := find(_dlg_id)
+func _on_dialog(id: String, req_id: String = "") -> void:
+	var r := find(req_id if req_id != "" else _dlg_id)
 	_dlg_id = ""
 	if r.is_empty():
 		return
@@ -646,7 +649,7 @@ func _give_gift(vname: String, milestone: int) -> void:
 	arr.append(milestone)
 	gd[vname] = arr
 	GameState.set_data(GIFTS_KEY, gd)
-	var coins: int = int(GIFT_COINS[milestone])
+	var coins: int = GameState.island_earn(int(GIFT_COINS[milestone]))
 	GameState.add_coins(coins, "villager_gift")
 	var extra := ""
 	if milestone == 3:

@@ -349,7 +349,7 @@ func open_plant_menu(plot: Node) -> void:
 		if n > 0:
 			var info: Dictionary = CropData.CROPS[id]
 			items.append({"id": str(id), "name": "%s tohumu" % info["name"],
-				"desc": "Satış: %d altın" % int(info["sell"]), "price": 0,
+				"desc": "Satış: %d altın" % CropData.sell_price(str(id)), "price": 0,
 				"color": info["color"], "button": "Ek", "badge": str(n)})
 	if items.is_empty():
 		items.append({"id": "none", "name": "Tohumun yok", "desc": "Tohum Dükkanı'ndan tohum al!",
@@ -405,7 +405,7 @@ func seed_items() -> Array:
 		var info: Dictionary = CropData.CROPS[id]
 		var price := int(info["seed"])
 		var owned := str(GameState.get_count("seed_" + str(id)))
-		var desc := "Satış %d altın · %d sn" % [int(info["sell"]), int(info["grow"])]
+		var desc := "Satış %d altın · %d sn" % [CropData.sell_price(str(id)), int(info["grow"])]
 		if not CropData.is_unlocked(str(id)):
 			# visible goal, but greyed out with a lock (ui.gd treats "açılır" descs as locked cards)
 			desc = CropData.unlock_hint(str(id))
@@ -458,7 +458,7 @@ func sell_items() -> Array:
 		if n <= 0:
 			continue
 		var info: Dictionary = CropData.CROPS[id]
-		var sell := int(info["sell"])
+		var sell := CropData.sell_price(str(id))
 		items.append({"id": "sell1_" + str(id), "name": "%s (%d adet)" % [info["name"], n],
 			"desc": "Tanesi %d altın" % sell, "price": sell, "color": info["color"],
 			"button": "Sat (1)", "badge": str(n)})
@@ -470,7 +470,7 @@ func sell_items() -> Array:
 		if pn <= 0:
 			continue
 		var pinfo: Dictionary = AnimalData.PRODUCTS[pid]
-		var psell := AnimalData.product_sell(str(pid))
+		var psell := GameState.island_earn(AnimalData.product_sell(str(pid)))
 		items.append({"id": "sell1_" + str(pid), "name": "%s (%d adet)" % [pinfo["name"], pn],
 			"desc": "Tanesi %d altın" % psell, "price": psell, "color": pinfo["color"],
 			"button": "Sat (1)", "badge": str(pn)})
@@ -502,7 +502,7 @@ func sell_crop(crop: String, all: bool = false) -> int:
 		var pn := GameState.get_count(item) if all else mini(1, GameState.get_count(item))
 		if pn <= 0:
 			return 0
-		var pc := pn * AnimalData.product_sell(crop)
+		var pc := pn * GameState.island_earn(AnimalData.product_sell(crop))
 		GameState.remove_item(item, pn)
 		GameState.add_coins(pc, "sell")
 		GameState.emit_event("sell", {"crop": crop, "count": pn, "coins": pc})
@@ -514,7 +514,7 @@ func sell_crop(crop: String, all: bool = false) -> int:
 	var n := have if all else mini(1, have)
 	if n <= 0:
 		return 0
-	var coins := n * int(CropData.CROPS[crop]["sell"])
+	var coins := n * CropData.sell_price(crop)
 	GameState.remove_item("crop_" + crop, n)
 	GameState.add_coins(coins, "sell")
 	GameState.emit_event("sell", {"crop": crop, "count": n, "coins": coins})

@@ -80,7 +80,7 @@ func _run() -> void:
 	_check(farm.call("unlock_plot", 6), "unlock plot 7 (40)")
 	_status("after unlock")
 	# sell
-	_check(farm.call("sell_crop", "carrot", false) == 12, "sell 1 carrot = 12")
+	_check(farm.call("sell_crop", "carrot", false) == 9, "sell 1 carrot = 9 (island 1: 12 x 0.75)")
 	var earned: int = farm.call("sell_crop", "carrot", true)
 	var earned2: int = farm.call("sell_crop", "corn", true)
 	print("sold rest carrot=", earned, " corn=", earned2)

@@ -6,6 +6,7 @@ Tarla ek–sula–hasat et–sat, ev ve araba al ve geliştir, köpek sahiplen, 
 - Oyun projesi: [`game/`](game/) — Godot'da `game/project.godot` dosyasını içe aktarın, F5 ile çalıştırın.
 - Ayrıntılı oynanış ve klasör yapısı: [`game/README.md`](game/README.md), geliştirici sözleşmesi: [`game/docs/CONTRACT.md`](game/docs/CONTRACT.md)
 - Ekran görüntüleri: [`screenshots/`](screenshots/) (en yenisi `v4/`)
+- **Oyunun genel çerçevesi (vizyon, ilerleme, kararlar; ilk okunacak belge):** [`game/docs/OYUN_CERCEVESI.md`](game/docs/OYUN_CERCEVESI.md)
 - Geliştirme günlüğü (ne zaman ne yapıldı): [`GUNLUK.md`](GUNLUK.md)
 - Çalışma düzeni (orkestratör + alt ajanlar): [`game/docs/CALISMA_DUZENI.md`](game/docs/CALISMA_DUZENI.md)
 - Mobil/çocuk kullanımı önerileri: [`game/docs/ONERILER_MOBIL.md`](game/docs/ONERILER_MOBIL.md)

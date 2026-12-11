@@ -22,34 +22,40 @@ static func crop_name(id: String) -> String:
 	return str((CROPS.get(id, {}) as Dictionary).get("name", id))
 
 
+## Sell price actually paid for one `id` (island-1 earnings multiplier applied, see GameState).
+static func sell_price(id: String) -> int:
+	return GameState.island_earn(int((CROPS.get(id, {}) as Dictionary).get("sell", 0)))
+
+
 # ---------------------------------------------------------------- progressive unlocking
 ## Single source of truth for which crops may be BOUGHT. All gates are derived from game
 ## progress (no separate flag), so old saves that are already further along get them for free.
+## Data-driven: RULES[crop] = {house:int (min house level), quest:String (main quest id),
+## field2:bool, car:bool, any:bool}. With "any" ONE listed condition is enough, otherwise all.
 ##   carrot, tomato : from the start
-##   corn           : first sell quest "m_sell" (Pazar Günü) done - or any later milestone reached
-##   strawberry     : house level >= 1
-##   pumpkin        : second field bought (data "field2_owned")
-##   watermelon     : car bought
+##   corn           : first sell quest "m_sell" (Pazar Günü) done - or house level 1 (old saves)
+##   strawberry     : house level >= 2 (roof built)
+##   pumpkin        : house level >= 3 (doors + windows) - mid game, ~850 gold of house spending
+##   watermelon     : car bought (sold on island 2 only)
 ## Seeds already in the inventory stay plantable whatever the lock state.
 const CORN_QUEST := "m_sell"
+const RULES := {
+	"corn": {"any": true, "quest": CORN_QUEST, "house": 1},
+	"strawberry": {"house": 2},
+	"pumpkin": {"house": 3},
+	"watermelon": {"car": true},
+}
 const HINTS := {
 	"corn": "Pazar'da ürün satınca açılır",
-	"strawberry": "Evi geliştirince açılır",
-	"pumpkin": "Yeni tarlayı alınca açılır",
+	"strawberry": "Evin çatısını (seviye 2) yapınca açılır",
+	"pumpkin": "Evin kapı ve pencerelerini (seviye 3) yapınca açılır",
 	"watermelon": "Araba alınca açılır",
 }
 const SEEN_KEY := "crop_unlocks_seen"
 
 
-static func _house_started() -> bool:
-	return GameState.get_level("house_level") >= 1
-
-
-static func _field2_bought() -> bool:
-	if GameState.get_level("field2_owned") >= 1:
-		return true
-	var f: Variant = GameState.get_data("farm", {})
-	return typeof(f) == TYPE_DICTIONARY and bool((f as Dictionary).get("field2", false))
+static func _house_level() -> int:
+	return GameState.get_level("house_level")
 
 
 static func _car_bought() -> bool:
@@ -59,27 +65,41 @@ static func _car_bought() -> bool:
 	return typeof(c) == TYPE_DICTIONARY and bool((c as Dictionary).get("owned", false))
 
 
-static func _sold_quest_done() -> bool:
+static func _quest_done(id: String) -> bool:
 	var q: Variant = GameState.get_data("quests", {})
 	if typeof(q) != TYPE_DICTIONARY:
 		return false
 	var done: Variant = (q as Dictionary).get("completed", [])
-	return typeof(done) == TYPE_ARRAY and (done as Array).has(CORN_QUEST)
+	return typeof(done) == TYPE_ARRAY and (done as Array).has(id)
+
+
+static func _rule_met(key: String, want: Variant) -> bool:
+	match key:
+		"house":
+			return _house_level() >= int(want)
+		"quest":
+			return _quest_done(str(want))
+		"car":
+			return _car_bought() == bool(want)
+	return false
 
 
 static func is_unlocked(id: String) -> bool:
-	match id:
-		"carrot", "tomato":
+	if not CROPS.has(id):
+		return false
+	if not RULES.has(id):
+		return true     # carrot, tomato
+	var rule: Dictionary = RULES[id]
+	var any := bool(rule.get("any", false))
+	for k in rule:
+		if k == "any":
+			continue
+		var met := _rule_met(str(k), rule[k])
+		if any and met:
 			return true
-		"corn":
-			return _sold_quest_done() or _house_started() or _field2_bought() or _car_bought()
-		"strawberry":
-			return _house_started()
-		"pumpkin":
-			return _field2_bought()
-		"watermelon":
-			return _car_bought()
-	return false
+		if not any and not met:
+			return false
+	return not any
 
 
 ## Kid-friendly Turkish hint on how to unlock `id` ("" when already unlocked).

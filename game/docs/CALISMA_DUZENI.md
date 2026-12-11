@@ -7,10 +7,26 @@ nasıl çalıştığını anlatır. Ne zaman ne yapıldığı için [`GUNLUK.md`
 
 | Rol | Model | Ne yapar | Ne yapmaz |
 | --- | --- | --- | --- |
-| **Orkestratör** | Claude Opus | Kullanıcıyla konuşur, işi parçalar, ajanlara görev yazar, sonuçlarını doğrular, kullanıcıya rapor verir | Uzun kodlama işlerini kendisi yapmaz |
+| **Orkestratör** | Claude Opus | Kullanıcıyla konuşur, işi parçalar, ajanlara görev yazar, sonuçlarını doğrular, kullanıcıya rapor verir. Sonnet'in işi testte beğenilmezse (ör. modelleme, zor bir hata) o kısmı kendisi düzeltebilir | Uzun kodlama işlerini kendisi yapmaz |
 | **Kodlayıcı ajan** | Claude Sonnet | Özellik yazar, hata düzeltir, test yazar ve çalıştırır, APK üretir, telefona kurar | Kullanıcıyla konuşmaz, commit etmez |
 | **Araştırmacı ajan** | Claude Haiku | Kodu okur, içerik çıkarır, öneri listesi yapar (salt okunur) | Dosya değiştirmez |
 | **Kulak/göz** | Gemini (Antigravity CLI üzerinden) | Oyun videosunu izler, sesleri dinler, gözlemlerini zaman damgalı listeler | Kesin karar vermez; her söylediği doğrulanır |
+| **Görsel/içerik üretici** | Gemini (web sitesi, kullanıcının Pro üyeliği) veya Antigravity CLI (`agy`) | İkon, tabela, doku, kapak görseli, mağaza görseli, içerik fikri üretir | Koda dokunmaz; ürettiği her görsel oyuna konmadan önce orkestratör tarafından bakılır |
+
+### Görsel üretimi (Gemini)
+
+- **Web yolu:** Orkestratör, kullanıcının Chrome'unda (Claude in Chrome aracı) gemini.google.com sitesini açar,
+  prompt yazar ve görseli indirir. Kullanıcı bunun için tam izin verdi (2026-12-11), ayrıca sormaya gerek yok.
+- **Terminal yolu:** Antigravity CLI (`agy`) kullanıcının bilgisayarında kurulu. Görsel veya metin içerik için kullanılabilir.
+- İndirilen görseller `game/assets/` altında ilgili klasöre konur. Dosya adı İngilizce ve küçük harfle yazılır
+  (ör. `ui/icon_boathouse.png`). Kaynak olarak "Gemini ile üretildi" bilgisi günlüğe yazılır.
+- Prompt'ta oyunun tarzı korunur: düşük poligonlu, parlak renkli, sevimli, çocuklara uygun, yazısız (yazıyı oyun kendisi ekler).
+- Gerçek marka, karakter ya da başka bir oyunun görseli istenmez.
+
+### GitHub işleri
+
+Commit, push, PR ve dal temizliği gibi rutin GitHub işlerini orkestratör ne yapılacağını söyleyip bir Sonnet
+ajanına verebilir. Token tasarrufu içindir.
 
 Amaç maliyeti düşürmek: pahalı model (Opus) sadece yönetir ve kontrol eder; asıl iş daha ucuz
 modellere (Sonnet, Haiku) gider.
