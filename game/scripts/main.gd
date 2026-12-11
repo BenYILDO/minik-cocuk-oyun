@@ -20,6 +20,7 @@ const FEATURES := {
 	"autumn": [
 		"res://scenes/features/farm.tscn",
 		"res://scenes/features/animals.tscn",
+		"res://scenes/features/harbor.tscn",
 		"res://scenes/features/travel.tscn",
 	],
 }

@@ -8,7 +8,7 @@ const MainScript := preload("res://scripts/main.gd")
 const Layout := preload("res://scripts/core/layout.gd")
 const Transition := preload("res://scripts/ui/transition.gd")
 
-const MAP_NAMES := {"island": "Ana Ada", "autumn": "Sonbahar Adası"}
+const MAP_NAMES := {"island": "Ana Ada", "autumn": "Sonbahar Limanı"}
 
 const ISLAND_BOAT := Layout.PIER_BOAT
 const ISLAND_PIER_DIR := Layout.PIER_DIR
@@ -75,7 +75,7 @@ func _on_interacted(_player: Node) -> void:
 			[{"id": "cancel", "text": "Tamam"}], Callable(self, "_on_choice"))
 		return
 	UI.open_dialog("Yelken aç", "Nereye gidelim?",
-		[{"id": "autumn", "text": "Sonbahar Adası"}, {"id": "cancel", "text": "Vazgeç"}],
+		[{"id": "autumn", "text": "Sonbahar Limanı"}, {"id": "cancel", "text": "Vazgeç"}],
 		Callable(self, "_on_choice"))
 
 

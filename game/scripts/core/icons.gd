@@ -13,6 +13,8 @@ const NAMES: Array = ["carrot", "tomato", "corn", "strawberry", "pumpkin", "wate
 	"backpack", "gift", "house", "car", "dog", "hammer", "shop", "lock", "check", "trophy", "calendar",
 	"boat", "tap", "upgrade", "basket"]
 
+const FishArt := preload("res://scripts/features/harbor/fish_art.gd")
+
 static var _cache: Dictionary = {}
 
 
@@ -23,14 +25,18 @@ static func tex(icon_name: String) -> Texture2D:
 		return _cache[icon_name]
 	var path := DIR + icon_name + ".png"
 	var t: Texture2D = null
-	if ResourceLoader.exists(path):
+	if icon_name.begins_with("fish_") or icon_name.begins_with("fishsil_"):
+		# procedural fish pictures (harbor feature): "fish_<id>" and "fishsil_<id>" (undiscovered silhouette)
+		var sil := icon_name.begins_with("fishsil_")
+		t = FishArt.texture(icon_name.substr(8 if sil else 5), sil)
+	elif ResourceLoader.exists(path):
 		t = load(path) as Texture2D
 	_cache[icon_name] = t
 	return t
 
 
 static func has(icon_name: String) -> bool:
-	return NAMES.has(icon_name)
+	return NAMES.has(icon_name) or icon_name.begins_with("fish_") or icon_name.begins_with("fishsil_")
 
 
 static func _crop_in(s: String) -> String:
@@ -61,6 +67,8 @@ static func resolve(id: String, context: String = "") -> String:
 	var ctx := context.to_lower()
 	if s == "":
 		return resolve_title(context) if context != "" else ""
+	if s.begins_with("fish_") or s.begins_with("fishsil_"):
+		return s
 	# ---- exact / generic ids
 	if s == "buy" or s == "bring" or (s.begins_with("up") and s.length() == 3 and s.substr(2).is_valid_int()):
 		if ctx.find("galeri") >= 0 or ctx.find("oto") >= 0 or _has_car(ctx) or ctx == "":
@@ -112,6 +120,10 @@ static func _has_car(s: String) -> bool:
 static func _resolve_text(s: String) -> String:
 	if s.begins_with("[e]"):
 		s = s.substr(3).strip_edges()
+	if s.find("balık") >= 0:
+		return "fish_levrek" if s.find("albüm") < 0 else "star"
+	if s.find("liman") >= 0 or s.begins_with("gemi") or s.find("rıhtım") >= 0:
+		return "boat"
 	if s == "ek" or s.begins_with("ek ") or s.find("ekelim") >= 0 or s.find("tohum ek") >= 0:
 		return "sprout"
 	if s.find("büyüyor") >= 0:
@@ -289,6 +301,14 @@ static func resolve_quest(q: Dictionary) -> String:
 			return "sprout"
 		"animal_pet":
 			return "heart"
+		"fish_catch", "fish_sell":
+			return "fish_levrek"
+		"album_new":
+			return "star"
+		"ship_done":
+			return "boat"
+		"rod_upgrade":
+			return "upgrade"
 		"dog_water":
 			return "water"
 		"doghouse_upgrade":

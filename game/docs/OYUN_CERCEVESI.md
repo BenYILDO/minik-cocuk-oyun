@@ -56,9 +56,10 @@ Ada 2'ye geçiş bir hikâye zinciriyle olur. Para ile tek tuşla açılmaz.
 ### Ev adaya taşınmaz
 Ada 1'de büyütülen ev Ada 1'de kalır. Ada 2'de oyuncu yeni bir düzen kurar.
 
-### Ada 2: Sonbahar Adası
-Ahır (5 seviye), tavuk, koyun, inek, yem ve hayvan ürünleri burada. Hayvanlar bilerek ilk adada **yok**.
-Ada 2'de işler biraz daha zorlaşır, uzun vadeli hedefler başlar.
+### Ada 2: Sonbahar Limanı
+Ada 2 bir **liman adasıdır** (ayrıntı: `ADA2_TASARIM.md`): iskelelerde balık tutma (bekle, bas, sar), 13 balıklık Balık Albümü,
+rıhtıma gelen gemilerin siparişleri, Balık Pazarı ve olta yükseltme, deniz feneri. Ahır (5 seviye), tavuk, koyun, inek, yem ve hayvan
+ürünleri de burada. Hayvanlar bilerek ilk adada **yok**. Ada 1'in %75 kazanç çarpanı Ada 2'de yok.
 
 ## 4. Ekonomi
 
@@ -88,9 +89,11 @@ Ada 2'de işler biraz daha zorlaşır, uzun vadeli hedefler başlar.
   - **ABD (COPPA) ve Avrupa:** Çocuk verisi toplanamaz, ebeveyn onayı kuralları geçerli.
 - **Önerilen yol:**
   - Çocuk kimliği korunur.
-  - Android'de yalnızca çocuğun isteyerek izlediği **ödüllü reklam** (aile sertifikalı ağ ile).
-  - iPhone'da reklam yok. Bunun yerine **tek seferlik satın alma** (ör. tam sürüm, ek ada) **ebeveyn kapısının** arkasında.
-  - Şans kutusu yok.
+  - Ücretsiz indirme, **reklamsız** oyun. Ada 2 ve sonrası için **ebeveyn kapısı** arkasında tek seferlik **"Tam Sürüm"**.
+  - İsteğe bağlı süs paketleri; içerikleri önceden görünür. Şans kutusu, elmas ikinci parası ve "son şans" baskısı yok.
+  - Android ödüllü reklam ilk sürümde yok. Google'ın aile reklam programının güncel durumu Play Console'dan kontrol edilmeli.
+  - Mağaza kategorisi olarak "Çocuklar" (Kids) önerilir.
+  - Ayrıntı ve kaynaklar: `SONSUZ_OYUN.md`.
 - Son karar oyun sahibinde (Bölüm 8).
 
 ## 7. Geliştirme düzeni (kısaca)
@@ -131,3 +134,5 @@ Ayrıntı `CALISMA_DUZENI.md` dosyasında.
 - **2026-12-11:** Görsel üretiminde Gemini (web, Pro üyelik, Claude in Chrome ile) ve Antigravity CLI kullanılabilir. Sonnet ajanlarının işi beğenilmezse orkestratör bazı kısımları kendisi kodlayabilir. → çerçeve güncellendi: Bölüm 7
 - **2026-12-11:** "Ver" düğmesi hatası düzeltildi (hiçbir istek düğmesi çalışmıyordu). Ada 1 ekonomisi yavaşlatıldı: kazançlara %75 çarpan uygulandı. Çilek ev seviye 2, balkabağı ev seviye 3 ile açılıyor. Simülasyonda 15 dakikalık kazanç ~6700'den ~2200'e indi. → çerçeve güncellendi: Bölüm 4
 - **2026-12-11:** İkinci ada, ilk adanın tekrarı olmasın, farklı olsun. Fikir (zorunlu değil): **liman adası**, yani liman işletmeciliği, balık tutma, balık turizmi. Oyuncuyu oyunda tutacak "kanca" mantığı orkestratöre bırakıldı. Ada yerleşimi Gemini ile planlanacak. Ayrıca bir **sonsuz oyun** ve para kazanma çalışması istendi: popüler oyunlar nasıl tuttu, oyun içi satın almalar nasıl yapılıyor. → sonuçlar gelince Bölüm 3 ve 6 güncellenecek
+- **2026-12-11:** Ada 2 "Sonbahar Limanı" oldu: balık tutma, albüm, gemi siparişleri, Balık Pazarı, deniz feneri yapıldı (MVP). Lokanta, tekne turu ve kayık zinciri bağlantısı sonraya. → çerçeve güncellendi: Bölüm 3
+- **2026-12-11:** Sonsuz oyun ve para kazanma çalışması bitti (`SONSUZ_OYUN.md`). Öneri: reklamsız, ücretsiz indirme ve ebeveyn kapılı "Tam Sürüm". Sırayla yapılacak işler: kasaba seviyesi/XP, sipariş tahtası, koleksiyon albümü, kayık zinciri, süsleme. Seri, ceza ve şans kutusu yok. Son karar oyun sahibinde. → çerçeve güncellendi: Bölüm 6

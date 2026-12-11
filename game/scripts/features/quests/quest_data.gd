@@ -7,6 +7,8 @@ extends RefCounted
 ## filter values starting with "~" mean "payload value contains".
 ## state = already satisfied if GameState data[data_key] >= min (for old saves).
 
+const HarborData := preload("res://scripts/features/harbor/harbor_data.gd")
+
 const MAIN: Array = [
 	{"id": "m_walk", "title": "İlk Adımlar", "desc": "WASD veya joystick ile 30 metre yürü.",
 		"event": "walk", "sum": "meters", "count": 30, "coins": 10},
@@ -60,6 +62,18 @@ const MAIN: Array = [
 		"event": "animal_collect", "filter": {"product": "egg"}, "count": 1, "coins": 80},
 	{"id": "m_feed_animals", "title": "Karınlar Doysun", "desc": "Çiftlik hayvanlarını 5 kere besle.",
 		"event": "animal_feed", "count": 5, "coins": 100},
+	{"id": "m_fish1", "title": "İlk Balık", "desc": "Limandaki iskeleye git ve olta at. Şamandıra batınca ÇEK'e bas!",
+		"event": "fish_catch", "count": 1, "coins": 80},
+	{"id": "m_fish_sell", "title": "Balık Pazarı", "desc": "Tuttuğun balıkları Balık Pazarı'nda sat.",
+		"event": "fish_sell", "sum": "count", "count": 3, "coins": 100},
+	{"id": "m_album4", "title": "Balık Albümü", "desc": "Albümde 4 farklı balık topla. Kayalıkta başka balıklar var!",
+		"event": "album_new", "count": 4, "coins": 150},
+	{"id": "m_ship1", "title": "Gemi Geldi!", "desc": "Rıhtıma gelen geminin istediği balıkları ver.",
+		"event": "ship_done", "count": 1, "coins": 200},
+	{"id": "m_rod2", "title": "Daha İyi Olta", "desc": "Balık Pazarı'ndan yeni bir olta al.",
+		"event": "rod_upgrade", "count": 1, "coins": 150},
+	{"id": "m_ship3", "title": "Liman Ustası", "desc": "3 gemiyi uğurla.",
+		"event": "ship_done", "count": 3, "coins": 400, "item": {"id": "animal_feed", "n": 10}},
 ]
 
 const DAILY_POOL: Array = [
@@ -193,6 +207,8 @@ static func amount(q: Dictionary, p: Dictionary) -> int:
 
 # ---------------------------------------------------------------- item names
 static func item_name(id: String) -> String:
+	if id.begins_with("fish_"):
+		return HarborData.fish_name(id.substr(5))
 	if MISC.has(id):
 		return MISC[id][0]
 	if id.begins_with("seed_"):
@@ -205,6 +221,8 @@ static func item_name(id: String) -> String:
 
 
 static func item_color(id: String) -> Color:
+	if id.begins_with("fish_") and HarborData.FISH.has(id.substr(5)):
+		return (HarborData.FISH[id.substr(5)] as Dictionary)["c1"]
 	if MISC.has(id):
 		return MISC[id][1]
 	var c := id

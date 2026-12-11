@@ -1,9 +1,10 @@
 extends Node3D
-## "Sonbahar Adası": small autumn island (~130 m). Public API: get_height_at(x, z), get_water_level_at(x, z).
+## "Sonbahar Limanı" (map id "autumn"): small autumn island (~130 m). Public API: get_height_at(x, z), get_water_level_at(x, z).
 ## Farm area around (0,12) is flat and clear; dock at the south edge; spawn at (0, h+1, 30).
 
 const Props := preload("res://scripts/world/props.gd")
 const AnimalData := preload("res://scripts/features/animals/animal_data.gd")
+const HarborData := preload("res://scripts/features/harbor/harbor_data.gd")
 
 const N := 66
 const CELL := 2.0
@@ -47,6 +48,9 @@ func _ready() -> void:
 	keepouts.append(Vector3(0, 30, 6.0))
 	keepouts.append(Vector3(0, 46, 6.0))
 	keepouts.append(Vector3(0, 58, 8.0))
+	keepouts.append(Vector3(-27.0, 50.0, 19.0))   # harbor quay + piers (features/harbor)
+	keepouts.append(Vector3(-48.5, 41.5, 7.0))    # lighthouse point
+	keepouts.append(Vector3(-12.0, 44.0, 6.0))    # fish market
 	keepouts.append(Vector3(AnimalData.AREA_CENTER.x, AnimalData.AREA_CENTER.y, 17.0))   # barn + pasture (east of the farm)
 	# Main builds staged (one stage per frame, behind the loading screen) when meta "staged" is set.
 	if not has_meta("staged"):
@@ -112,9 +116,18 @@ func _compute_height(x: float, z: float) -> float:
 	h = lerpf(h, BANK_H, 1.0 - smoothstep(6.0, 14.0, pos.distance_to(Vector2(0, 54))))
 	h = lerpf(h, BANK_H, 1.0 - smoothstep(4.0, 9.0, pos.distance_to(Vector2(0, 30))))
 	h = lerpf(h, BANK_H, 1.0 - smoothstep(AnimalData.AREA_FLAT_R, AnimalData.AREA_FLAT_R + 8.0, pos.distance_to(AnimalData.AREA_CENTER)))
+	h = lerpf(h, BANK_H, 1.0 - smoothstep(8.0, 16.0, _dist_seg(pos, HarborData.HARBOR_A, HarborData.HARBOR_B)))
 	h += 4.5 * (1.0 - smoothstep(3.0, 15.0, pos.distance_to(HILL)))
 	var t := smoothstep(0.0, 1.0, clampf((1.0 - r) / 0.2, 0.0, 1.0))
 	return lerpf(-2.0, h, t)
+
+
+func _dist_seg(p: Vector2, a: Vector2, b: Vector2) -> float:
+	return Geometry2D.get_closest_point_to_segment(p, a, b).distance_to(p)
+
+
+func _in_harbor(x: float, z: float) -> bool:
+	return _dist_seg(Vector2(x, z), HarborData.HARBOR_A, HarborData.HARBOR_B) < 12.0 or Vector2(x, z).distance_to(HarborData.LIGHTHOUSE_POS) < 8.0
 
 
 func _build_heights() -> void:
@@ -138,6 +151,13 @@ func _vertex_color(x: float, z: float, h: float) -> Color:
 	var d2 := Geometry2D.get_closest_point_to_segment(p, Vector2(12, 12), Vector2(AnimalData.PASTURE_MIN.x - 1.0, AnimalData.GATE_W_Z)).distance_to(p)
 	var d3 := Geometry2D.get_closest_point_to_segment(p, Vector2(AnimalData.GATE_N_X, AnimalData.BARN_POS.y + 4.0), Vector2(AnimalData.GATE_N_X, AnimalData.PASTURE_MIN.y + 1.0)).distance_to(p)
 	c = c.lerp(COL_DIRT, (1.0 - smoothstep(1.4, 2.6, minf(d2, d3))) * 0.9)
+	# dirt path from the farm gate to the harbor quay + boardwalk strip along the quay
+	var d4 := _dist_seg(p, Vector2(0, 38), Vector2(-14, 49))
+	var d5 := _dist_seg(p, Vector2(-14, 49), Vector2(-44, 51))
+	var d6 := _dist_seg(p, Vector2(-27, 49), Vector2(-27, 52))
+	c = c.lerp(COL_DIRT, (1.0 - smoothstep(1.4, 2.6, minf(d4, minf(d5, d6)))) * 0.9)
+	# sandy beach between the harbor and the passenger pier
+	c = c.lerp(COL_SAND, (1.0 - smoothstep(4.0, 8.0, Vector2(x, z).distance_to(Vector2(-6, 54)))) * 0.8)
 	return c
 
 
@@ -244,6 +264,9 @@ func _build_dock_and_spawn() -> void:
 	add_child(spot)
 	for sx in [-1.0, 1.0]:
 		_place(Props.make_lamp(), sx * 2.2, DOCK_Z0 - 2.0)
+	# harbor lamps (the harbor feature itself builds piers, ships and buildings)
+	for lp in [Vector2(-34, 48.5), Vector2(-20, 48.5), Vector2(-8, 47.0)]:
+		_place(Props.make_lamp(), lp.x, lp.y)
 	var spawn := Marker3D.new()
 	spawn.name = "PlayerSpawn"
 	spawn.position = Vector3(0, get_height_at(0, 30) + 1.0, 30)
@@ -418,7 +441,7 @@ func _build_hay_and_rocks() -> void:
 			continue
 		if Vector2(x, z).distance_to(FARM) < 20.0 or Vector2(x, z).distance_to(Vector2(0, 40)) < 8.0:
 			continue
-		if Vector2(x, z).distance_to(AnimalData.AREA_CENTER) < 19.0:
+		if Vector2(x, z).distance_to(AnimalData.AREA_CENTER) < 19.0 or _in_harbor(x, z):
 			continue
 		var s := rng.randf_range(0.4, 1.1)
 		rxf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * 1.2, s * 0.7, s)), Vector3(x, h + 0.15, z)))
@@ -529,7 +552,7 @@ func _build_boundary() -> void:
 	body.collision_mask = 1
 	add_child(body)
 	var segs := 48
-	var rr := R * 1.05
+	var rr := R * 1.08
 	var pts := PackedVector2Array()
 	for k in segs + 1:
 		var a := TAU * k / segs

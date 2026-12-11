@@ -203,6 +203,41 @@ Görevleri:
 
 ---
 
+## 11 Aralık 2026 (Cuma)
+
+### Proje incelemesi
+- Üç Sonnet ajanı günlüğü, kodu ve GitHub reposunu okudu. Her şey gönderilmiş, PR #1 açık.
+
+### İstek "Ver" düğmesi hatası (Sonnet)
+- Köylü "5 havuç getir" diyor, oyuncuda havuç var ama vermiyordu.
+- Sebep: Pencere kapanınca istek kimliği siliniyor, düğme boşa basılıyordu. Hiçbir istek düğmesi çalışmıyordu.
+- Düzeltme: `request_manager.gd`. Yeni test: `test_request_give.gd`.
+
+### Ada 1 ekonomisi (Sonnet + Opus)
+- `GameState.ISLAND1_EARN_MULT = 0.75` eklendi. Satış, görev, köylü ödülleri ve hediyelere uygulanıyor.
+- Çilek ev seviye 2, balkabağı ev seviye 3 ile açılıyor.
+- Simülasyon (`test_economy.gd`): 15 dakikalık kazanç ~6700'den ~2200'e indi.
+
+### Belgeler (Opus)
+- `game/docs/OYUN_CERCEVESI.md`: oyunun genel çerçevesi ve tarihli fikir kayıtları. Kayık zinciri kararı burada.
+- `CALISMA_DUZENI.md`: Gemini ile görsel üretme ve GitHub işleri notu eklendi.
+- Commit `c635072` gönderildi.
+
+### Sonsuz oyun çalışması (Sonnet)
+- `game/docs/SONSUZ_OYUN.md`: kaynaklı araştırma. Öneri: reklamsız oyun ve ebeveyn kapılı "Tam Sürüm".
+
+### Ada 2: Sonbahar Limanı (Sonnet, Gemini)
+- Gemini'ye (Chrome, Pro hesap) adanın görüntüsü verildi, plan çizdirildi: `game/docs/img/ada2_plan_gemini.jpeg`.
+- Yapılanlar:
+  - Balık tutma (13 tür) ve balık albümü (deniz fenerinde)
+  - Gemi siparişleri ve 5 seviyeli liman
+  - Balık Pazarı ve olta seviyeleri
+  - Gece dönen fener ışığı
+  - 6 yeni görev
+- Ahır ve hayvanlar duruyor. Tasarım: `game/docs/ADA2_TASARIM.md`. Görüntüler: `screenshots/v5/`.
+- PC'de, düşük kalitede: 30 FPS, doğuş noktasında 318'den 325'e çizim çağrısı. **Telefonda (A20s) henüz denenmedi.**
+- Testler geçiyor: `test_island2_harbor`, `test_island2_world`, `test_e2e` ve diğerleri.
+
 ## Nerede kaldık / sıradaki işler
 > Güncelleme: 10 Aralık 2026, ~15:50. Tüm iş `gelistirme-10-aralik` dalında, GitHub'a gönderildi.
 
