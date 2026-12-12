@@ -7,9 +7,13 @@ extends CanvasLayer
 
 const Icons := preload("res://scripts/core/icons.gd")
 const DragScrollScript := preload("res://scripts/ui/drag_scroll.gd")
+const Layout := preload("res://scripts/core/layout.gd")
 
 signal panel_opened
 signal panel_closed
+## Central input gate: true while anything owns the screen (a modal panel or a full-screen overlay such
+## as sleep / piano / fishing / transition / loading). Touch controls hide, the player stays frozen.
+signal blocking_changed(blocked: bool)
 
 const FONT_SIZE := 24
 const COL_PANEL := Color(0.99, 0.96, 0.88)
@@ -22,8 +26,8 @@ const COL_ORANGE := Color(1.0, 0.6, 0.15)
 const COL_GOLD := Color(1.0, 0.8, 0.15)
 const COL_PURPLE := Color(0.62, 0.42, 0.95)
 const COL_NIGHT := Color(0.15, 0.12, 0.28)
-const MAX_TOASTS := 3
-const TOAST_TOP := 240.0     # below the HUD row + quest tracker, above the player controls
+const MAX_TOASTS := Layout.UI_MAX_TOASTS
+const TOAST_TOP := Layout.UI_TOAST_TOP   # top-centre strip between the HUD clusters (+ safe-area top)
 const TOAST_MIN_SEC := 3.5
 const TOAST_MAX_SEC := 5.5
 
@@ -31,6 +35,15 @@ signal safe_area_changed
 
 ## Safe-area insets in canvas (viewport) pixels: x=left, y=top, z=right, w=bottom.
 var safe_insets: Vector4 = Vector4.ZERO
+## Ids of everything that currently blocks gameplay input, oldest first. "panel" = the UI modal panel;
+## overlays register with push_overlay(id, node) (sleep, piano, fishing, transition, loading ...).
+var modal_stack: Array[String] = []
+var _overlay_nodes: Dictionary = {}     # id -> Node (auto-pop when it leaves the tree)
+var _overlay_closers: Dictionary = {}   # id -> Callable (close_panels / back button can close it)
+## Screen rects of the HUD clusters (canvas px), published by hud.gd: messages are placed around them.
+var hud_left_rect: Rect2 = Rect2(0, 0, Layout.UI_HUD_LEFT_W, Layout.UI_HUD_LEFT_H)
+var hud_right_rect: Rect2 = Rect2(-1, 0, Layout.UI_HUD_RIGHT_W, Layout.UI_HUD_RIGHT_H)   # x<0 = unknown
+signal hud_rects_changed
 var _safe_poll: float = 0.0
 var _toast_by_key: Dictionary = {}
 
@@ -77,6 +90,7 @@ func _ready() -> void:
 	_root.add_child(_toasts)
 
 	get_tree().root.size_changed.connect(refresh_safe_area)
+	get_tree().root.size_changed.connect(_layout_toasts)
 	refresh_safe_area()
 
 	_fx_layer = Control.new()
@@ -92,18 +106,88 @@ func _ready() -> void:
 		gs.connect("coins_changed", _on_coins_changed)
 
 
-## Android back button: closes the open panel (the game only quits when nothing is open).
+## Android back button: closes the open panel / closable overlay (the game only quits when nothing is open).
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		if _modal != null:
-			close_panels()
+			_close_modal()
+		elif is_blocking():
+			_close_top_overlay()
 		elif OS.has_feature("android"):
 			get_tree().quit()
 
 
+# ================================================================ input gate (modal stack)
+## Registers a full-screen overlay that owns the input (touch controls hide, player freezes).
+## With `node` the entry pops itself when the node leaves the tree (queue_free can never leave a stale lock).
+## `closer` (optional) lets close_panels() / the Android back button close it.
+func push_overlay(id: String, node: Node = null, closer: Callable = Callable()) -> void:
+	if id == "":
+		return
+	var was := is_blocking()
+	if not modal_stack.has(id):
+		modal_stack.append(id)
+	if closer.is_valid():
+		_overlay_closers[id] = closer
+	if node != null and is_instance_valid(node) and _overlay_nodes.get(id) != node:
+		_overlay_nodes[id] = node
+		# one handler per node (it pops every id that node owns)
+		var cb := _on_overlay_node_exit.bind(node)
+		if not node.tree_exiting.is_connected(cb):
+			node.tree_exiting.connect(cb)
+	_after_stack_change(was)
+
+
+func pop_overlay(id: String) -> void:
+	if not modal_stack.has(id):
+		return
+	var was := is_blocking()
+	modal_stack.erase(id)
+	_overlay_nodes.erase(id)
+	_overlay_closers.erase(id)
+	_after_stack_change(was)
+
+
+func has_overlay(id: String) -> bool:
+	return modal_stack.has(id)
+
+
+## True while a modal panel or any overlay owns the screen (gameplay input must wait).
+func is_blocking() -> bool:
+	return not modal_stack.is_empty()
+
+
+func _on_overlay_node_exit(node: Node) -> void:
+	for id in _overlay_nodes.keys():
+		if _overlay_nodes[id] == node:
+			pop_overlay(id)
+	if is_instance_valid(node):
+		var cb := _on_overlay_node_exit.bind(node)
+		if node.tree_exiting.is_connected(cb):
+			node.tree_exiting.disconnect(cb)
+
+
+func _after_stack_change(was: bool) -> void:
+	var now := is_blocking()
+	_layout_toasts()
+	if now != was:
+		blocking_changed.emit(now)
+
+
+func _close_top_overlay() -> void:
+	for i in range(modal_stack.size() - 1, -1, -1):
+		var id := modal_stack[i]
+		if _overlay_closers.has(id):
+			var c: Callable = _overlay_closers[id]
+			if c.is_valid():
+				c.call()
+			pop_overlay(id)
+			return
+
+
 func _input(event: InputEvent) -> void:
 	if _modal != null and event.is_action_pressed("cancel_ui"):
-		close_panels()
+		_close_modal()
 		get_viewport().set_input_as_handled()
 
 
@@ -390,7 +474,7 @@ func toast_icon(icon_name: String, text: String, color: Color = Color.WHITE) -> 
 	var l := make_label(text, 26, color)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var max_w := maxf(_root.size.x - 240.0 - safe_insets.x - safe_insets.z, 300.0)
+	var max_w := maxf(toast_strip().size.x - (92.0 if icon_name != "" else 40.0), 180.0)
 	l.custom_minimum_size.x = minf(float(text.length()) * 14.0, max_w)
 	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
 	l.add_theme_constant_override("outline_size", 4)
@@ -482,14 +566,65 @@ func refresh_safe_area() -> void:
 
 ## Applies insets (also used by tests to fake a notch).
 func set_safe_insets(v: Vector4) -> void:
-	if _toasts != null:
-		_toasts.offset_top = TOAST_TOP + v.y
-		_toasts.offset_left = v.x
-		_toasts.offset_right = -v.z
 	if v != safe_insets:
 		safe_insets = v
 		_apply_modal_safe()
 		safe_area_changed.emit()
+	_layout_toasts()
+
+
+# ================================================================ message placement
+## Called by the HUD whenever its top-left (coins + quest tracker) / top-right (icon buttons) clusters move.
+func set_hud_rects(left: Rect2, right: Rect2) -> void:
+	if left.is_equal_approx(hud_left_rect) and right.is_equal_approx(hud_right_rect):
+		return
+	hud_left_rect = left
+	hud_right_rect = right
+	_layout_toasts()
+	hud_rects_changed.emit()
+
+
+func _view_size() -> Vector2:
+	var vs := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2.ZERO
+	return vs if vs.x > 10.0 else Vector2(1280, 720)
+
+
+## Screen rect the toasts live in: the top-centre strip between the two HUD clusters (inside the safe area).
+## When that strip is too narrow, toasts drop below the HUD rows (still above the touch buttons).
+## While a modal panel is open, toasts sit on top of it (shop feedback like "Yetersiz altın!" must show).
+func toast_strip() -> Rect2:
+	var vs := _view_size()
+	var s := safe_insets
+	var m := Layout.UI_MARGIN
+	if _modal != null:
+		var w := minf(Layout.UI_TOAST_MAX_W, vs.x - s.x - s.z - 2.0 * m)
+		return Rect2((vs.x - w) * 0.5 + (s.x - s.z) * 0.5, s.y + 6.0, w, 0.0)
+	var left := maxf(s.x + m, hud_left_rect.end.x + 12.0)
+	var right_x := hud_right_rect.position.x if hud_right_rect.position.x >= 0.0 else vs.x - s.z - m - Layout.UI_HUD_RIGHT_W
+	var right := minf(vs.x - s.z - m, right_x - 12.0)
+	var top := s.y + TOAST_TOP
+	if right - left < Layout.UI_TOAST_MIN_W:
+		# narrow screen: below both HUD rows, between the card column and the right edge
+		top = maxf(hud_left_rect.end.y, hud_right_rect.end.y) + 10.0
+		left = s.x + m + Layout.UI_CARD_W + 12.0
+		right = vs.x - s.z - m
+	var w2 := minf(right - left, Layout.UI_TOAST_MAX_W)
+	var cx := (left + right) * 0.5
+	return Rect2(cx - w2 * 0.5, top, w2, 0.0)
+
+
+func _layout_toasts() -> void:
+	if _toasts == null:
+		return
+	var r := toast_strip()
+	_toasts.anchor_left = 0.0
+	_toasts.anchor_right = 0.0
+	_toasts.offset_left = r.position.x
+	_toasts.offset_right = r.end.x
+	_toasts.offset_top = r.position.y
+	# toasts draw above an open modal panel (feedback must stay visible), below the FX layer
+	if _toasts.get_parent() == _root and _toasts.get_index() != _root.get_child_count() - 1:
+		_root.move_child(_toasts, -1)
 
 
 func _apply_modal_safe() -> void:
@@ -532,11 +667,16 @@ func _begin_modal(title: String, dialog: bool, icon_name: String = "", show_coin
 	_free_modal()
 	if was_open:
 		panel_closed.emit()
+		# a panel_closed listener may already have opened its own panel: this newer request wins,
+		# never leave two modals on screen (the stack keeps exactly one "panel" entry)
+		if _modal != null:
+			_free_modal()
 	_modal = Control.new()
 	_modal.name = "Modal"
 	_modal.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_modal.mouse_filter = Control.MOUSE_FILTER_STOP
 	_root.add_child(_modal)
+	push_overlay("panel")   # one entry for the panel, also when it replaces another one
 	var dim := ColorRect.new()
 	dim.color = Color(0.05, 0.03, 0.15, 0.55)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -587,7 +727,7 @@ func _begin_modal(title: String, dialog: bool, icon_name: String = "", show_coin
 			_hdr_coin_chip.get_child(0).add_child(_hdr_coin_label)
 			head.add_child(_hdr_coin_chip)
 		var x := make_button("X", COL_RED, Vector2(72, 72), 36)
-		x.pressed.connect(close_panels)
+		x.pressed.connect(_close_modal)
 		head.add_child(x)
 
 	_panel.modulate.a = 0.0
@@ -622,11 +762,26 @@ func enable_drag_scroll(sc: ScrollContainer) -> void:
 	sc.add_child(ds)
 
 
+## Closes the modal panel and every closable overlay (piano, fishing ...). Non-closable overlays
+## (sleep, transition, loading) finish on their own.
 func close_panels() -> void:
+	for id in modal_stack.duplicate():
+		if id != "panel" and _overlay_closers.has(id):
+			var c: Callable = _overlay_closers[id]
+			if c.is_valid():
+				c.call()
+			pop_overlay(id)
+	_close_modal()
+
+
+## Closes only the modal panel (X button, dialog choice, Esc, back button): an overlay under it stays.
+func _close_modal() -> void:
 	if _modal == null:
+		pop_overlay("panel")
 		return
 	Sfx.play("ui_close")
 	_free_modal()
+	pop_overlay("panel")   # before the signal: a listener may open the next panel right away
 	panel_closed.emit()
 
 
@@ -1064,14 +1219,14 @@ func open_dialog(title: String, message: String, options: Array, on_select: Call
 		row.add_child(b)
 	if options.is_empty():
 		var ok := make_button("Tamam", COL_GREEN, Vector2(170, 76), 28, "check")
-		ok.pressed.connect(close_panels)
+		ok.pressed.connect(_close_modal)
 		row.add_child(ok)
 	panel_opened.emit()
 
 
 func _on_dialog_pressed(id: String) -> void:
 	var cb := _on_select
-	close_panels()
+	_close_modal()
 	if cb.is_valid():
 		cb.call(id)
 

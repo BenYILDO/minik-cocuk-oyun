@@ -311,7 +311,7 @@ func _set_player_active(on: bool) -> void:
 	if _player == null:
 		return
 	if _player.has_method("set_controls_enabled"):
-		_player.call("set_controls_enabled", on)
+		_player.call("set_controls_enabled", on, "car")
 	else:
 		_player.set_physics_process(on)
 	if _player.has_method("set_body_visible"):

@@ -128,6 +128,7 @@ func _ready() -> void:
 
 func _cover(caption: String, icon_name: String, dur: float) -> void:
 	_freeing = false
+	UI.push_overlay("transition", self)   # input gate: touch controls hide, player waits
 	_label.text = caption
 	_icon.texture = Icons.tex(icon_name)
 	_icon.visible = _icon.texture != null
@@ -150,6 +151,7 @@ func reveal(dur: float = 0.6) -> void:
 	if _freeing:
 		return
 	_freeing = true
+	UI.pop_overlay("transition")   # the iris opens: play may continue
 	if _tween != null:
 		_tween.kill()
 	if instant:

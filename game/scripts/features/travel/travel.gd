@@ -93,7 +93,7 @@ func sail_to(dest: String) -> void:
 	_busy = true
 	var player := GameState.get_player()
 	if player != null and player.has_method("set_controls_enabled"):
-		player.call("set_controls_enabled", false)
+		player.call("set_controls_enabled", false, "travel")
 	var dest_name: String = MAP_NAMES.get(dest, dest)
 	var tr: Node = Transition.cover(get_tree(), "%s'%s gidiliyor…" % [dest_name, "ya" if dest == "island" else "na"], "boat")
 	await tr.covered

@@ -9,8 +9,13 @@ const Icons := preload("res://scripts/core/icons.gd")
 const CropData := preload("res://scripts/features/farm/crop_data.gd")
 const QD := preload("res://scripts/features/quests/quest_data.gd")
 const LocalNotifications := preload("res://scripts/core/local_notifications.gd")
+const Layout := preload("res://scripts/core/layout.gd")
 
-const MAX_VISIBLE := 3
+## Placement: a column in the TOP-LEFT corner right under the HUD coin / quest panel (UI.hud_left_rect),
+## inside the safe area, far from the right-hand touch buttons. Layer 9: above the HUD (5) and touch
+## controls (6), below UI toasts / modal panels (10) - a card never covers or closes a panel. While
+## anything blocks the screen (UI.is_blocking) the cards hide and their timers wait.
+const MAX_VISIBLE := Layout.UI_MAX_CARDS
 const SHOW_TIME := 7.0          # long enough for pre-readers
 const POLL_PERIOD := 1.0
 const TITLE := "Minik Dünya"
@@ -34,6 +39,7 @@ var focused: bool = true
 var time_shift: float = 0.0
 
 var _stack: VBoxContainer
+var _gate: Control                   # parent of _stack: hidden while a panel / overlay owns the screen
 var _cards: Array = []
 var _last_shown: Dictionary = {}     # key -> clock time
 var _ripe_seen: Dictionary = {}      # plot key -> true
@@ -49,20 +55,24 @@ var _debug_delay: int = 0            # `-- --notify-test[=secs]`: also schedule 
 
 
 func _ready() -> void:
-	layer = 11
+	layer = 9
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_gate = Control.new()
+	_gate.name = "Gate"
+	_gate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_gate.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_gate)
 	_stack = VBoxContainer.new()
 	_stack.name = "Stack"
 	_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_stack.anchor_left = 1.0
-	_stack.anchor_right = 1.0
-	_stack.offset_left = -400.0
-	_stack.offset_right = -16.0
-	_stack.offset_top = 152.0
+	_stack.add_theme_constant_override("separation", int(Layout.UI_CARD_GAP))
+	_gate.add_child(_stack)
 	UI.safe_area_changed.connect(_apply_safe_area)
+	if UI.has_signal("hud_rects_changed"):
+		UI.hud_rects_changed.connect(_apply_safe_area)
+	if UI.has_signal("blocking_changed"):
+		UI.blocking_changed.connect(_on_blocking_changed)
 	_apply_safe_area()
-	_stack.add_theme_constant_override("separation", 8)
-	add_child(_stack)
 	_cfg_path = GameState.save_path.get_base_dir().path_join("notify.cfg")
 	_load_settings()
 	ln.verbose = true
@@ -376,15 +386,44 @@ func visible_count() -> int:
 	return _cards.size()
 
 
-## Keeps the card column out of the notch / rounded corner.
+## Screen rect of the card column (top-left, under the HUD coin / quest panel, inside the safe area).
+func card_column_rect() -> Rect2:
+	var s: Vector4 = UI.safe_insets
+	var hl: Rect2 = UI.hud_left_rect if "hud_left_rect" in UI else Rect2(0, 0, Layout.UI_HUD_LEFT_W, Layout.UI_HUD_LEFT_H)
+	var x := maxf(s.x + Layout.UI_MARGIN, hl.position.x)
+	var y := maxf(s.y + Layout.UI_MARGIN, hl.end.y + Layout.UI_CARD_GAP)
+	return Rect2(x, y, Layout.UI_CARD_W, 0.0)
+
+
+## Keeps the card column out of the notch / rounded corner and right below the HUD panel.
 func _apply_safe_area() -> void:
-	if _stack != null:
-		_stack.offset_right = -16.0 - UI.safe_insets.z
-		_stack.offset_left = -400.0 - UI.safe_insets.z
-		_stack.offset_top = 152.0 + UI.safe_insets.y
+	if _stack == null:
+		return
+	var r := card_column_rect()
+	_stack.anchor_left = 0.0
+	_stack.anchor_right = 0.0
+	_stack.offset_left = r.position.x
+	_stack.offset_right = r.end.x
+	_stack.offset_top = r.position.y
+
+
+## Modal panel / overlay open: cards hide under it and their countdown waits until it closes.
+func _on_blocking_changed(blocked: bool) -> void:
+	if _gate != null:
+		_gate.visible = not blocked
+	for c in _cards:
+		if is_instance_valid(c) and c.has_meta("tween"):
+			var tw: Tween = c.get_meta("tween")
+			if tw != null and tw.is_valid():
+				if blocked:
+					tw.pause()
+				else:
+					tw.play()
 
 
 func blocks_touch(pos: Vector2) -> bool:
+	if _gate != null and not _gate.visible:
+		return false
 	for c in _cards:
 		if is_instance_valid(c) and (c as Control).get_global_rect().has_point(pos):
 			return true
@@ -400,15 +439,15 @@ func _add_card(text: String, icon_name: String) -> void:
 		_dismiss(_cards[0], true)
 	var card := PanelContainer.new()
 	card.mouse_filter = Control.MOUSE_FILTER_STOP
-	card.custom_minimum_size.x = 384.0
+	card.custom_minimum_size.x = Layout.UI_CARD_W
 	card.add_theme_stylebox_override("panel", UI.make_style(Color(0.99, 0.96, 0.88, 0.97), 24, UI.COL_ORANGE, 4, 14, 10, 8))
 	var h := HBoxContainer.new()
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_theme_constant_override("separation", 12)
 	card.add_child(h)
 	if icon_name != "" and Icons.has(icon_name):
-		h.add_child(UI.make_icon(icon_name, 52))
-	var l := UI.make_label(text, 23, UI.COL_INK, true)
+		h.add_child(UI.make_icon(icon_name, 48))
+	var l := UI.make_label(text, 22, UI.COL_INK, true)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -426,6 +465,9 @@ func _add_card(text: String, icon_name: String) -> void:
 	tw.tween_property(card, "modulate:a", 1.0, 0.2)
 	tw.tween_interval(SHOW_TIME)
 	tw.tween_callback(_dismiss.bind(card, false))
+	card.set_meta("tween", tw)
+	if UI.has_method("is_blocking") and UI.is_blocking():
+		tw.pause()   # shown (and counted down) only once the panel / overlay is gone
 	Sfx.play("pop")
 
 
@@ -433,6 +475,10 @@ func _dismiss(card: Control, instant: bool) -> void:
 	if not is_instance_valid(card) or not _cards.has(card):
 		return
 	_cards.erase(card)
+	if card.has_meta("tween"):
+		var old: Tween = card.get_meta("tween")
+		if old != null and old.is_valid():
+			old.kill()
 	if instant:
 		_stack.remove_child(card)
 		card.queue_free()
