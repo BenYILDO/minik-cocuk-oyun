@@ -25,7 +25,6 @@ var _player: Node3D
 var _rig: Node3D
 var _display: Node3D
 var _platform: Node3D
-var _old_distance: float = 6.0
 var _enter_time: float = 0.0
 var _save_t: float = 0.0
 var _prompt_t: float = 0.0
@@ -277,9 +276,7 @@ func enter_car() -> void:
 		_player.global_position = vehicle.global_position + Vector3(0, 0.5, 0)
 	vehicle.set_driving(true)
 	if _rig != null:
-		_old_distance = float(_rig.get("distance"))
 		_rig.set("target", vehicle)
-		_rig.set("distance", maxf(_old_distance, 8.0))
 	GameState.set_interaction_prompt("Arabadan in (E)")
 	GameState.emit_event("car_enter", {})
 
@@ -289,9 +286,7 @@ func exit_car() -> void:
 		return
 	driving = false
 	vehicle.set_driving(false)
-	var left := -vehicle.global_transform.basis.x
-	var pos := vehicle.global_position + left * 2.4
-	pos.y = GameState.ground_y(pos.x, pos.z) + 0.2
+	var pos := find_exit_point()
 	_set_player_active(true)
 	if _player != null:
 		if _player.has_method("teleport"):
@@ -300,11 +295,48 @@ func exit_car() -> void:
 			_player.global_position = pos
 	if _rig != null:
 		_rig.set("target", _player)
-		_rig.set("distance", _old_distance)
 	GameState.set_interaction_prompt("")
 	GameState.emit_event("car_exit", {})
 	_save_car()
 	GameState.save_game()
+
+
+## Güvenli iniş noktası: sol, sağ, sonra arka; her adayda çarpışma + su kontrolü.
+## Hiçbiri uygun değilse araç üstü (hafif yukarıda) döner.
+func find_exit_point() -> Vector3:
+	var b := vehicle.global_transform.basis
+	var c := vehicle.global_position
+	var cands: Array[Vector3] = [-b.x * 2.4, b.x * 2.4, -b.x * 3.2, b.x * 3.2, b.z * 3.6, -b.z * 3.6]
+	for off in cands:
+		var pos := c + off
+		pos.y = GameState.ground_y(pos.x, pos.z) + 0.2
+		if _exit_ok(pos):
+			return pos
+	return c + Vector3(0, 1.6, 0)
+
+
+func _exit_ok(pos: Vector3) -> bool:
+	var gy := GameState.ground_y(pos.x, pos.z)
+	if gy < -0.3:
+		return false   # su / çok alçak
+	if absf(gy - vehicle.global_position.y) > 1.8:
+		return false   # uçurum ya da dik yamaç
+	var space := vehicle.get_world_3d().direct_space_state
+	var shp := CapsuleShape3D.new()
+	shp.radius = 0.4
+	shp.height = 1.4
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = shp
+	q.transform = Transform3D(Basis.IDENTITY, pos + Vector3(0, 0.95, 0))
+	q.collision_mask = 1 | 4 | 16
+	q.exclude = [vehicle.get_rid()]
+	if not space.intersect_shape(q, 1).is_empty():
+		return false
+	# araba ile aradaki yol açık mı (duvarın öte yanına inme)
+	var from := vehicle.global_position + Vector3(0, 1.0, 0)
+	var rq := PhysicsRayQueryParameters3D.create(from, pos + Vector3(0, 1.0, 0), 1 | 4)
+	rq.exclude = [vehicle.get_rid()]
+	return space.intersect_ray(rq).is_empty()
 
 
 func _set_player_active(on: bool) -> void:
@@ -344,7 +376,9 @@ func _physics_process(dt: float) -> void:
 	if _prompt_t > 0.2:
 		_prompt_t = 0.0
 		GameState.set_interaction_prompt("Arabadan in (E)")
-	# camera follow behind the car is handled by camera_rig.gd (auto-follow)
+	# Oyuncu gövdesi arabayla senkron (görünmez): hayvan/çiftlik/kuş sesi doğru konumu görsün.
+	if _player != null and is_instance_valid(_player):
+		_player.global_position = vehicle.global_position + Vector3(0, 0.5, 0)
 	_save_t += dt
 	if _save_t > 3.0:
 		_save_t = 0.0

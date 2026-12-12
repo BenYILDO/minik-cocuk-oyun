@@ -9,11 +9,10 @@ script = ExtResource("1_rig")
 
 [node name="PitchPivot" type="Node3D" parent="YawPivot"]
 
-[node name="SpringArm3D" type="SpringArm3D" parent="YawPivot/PitchPivot"]
-collision_mask = 1
-spring_length = 6.0
-margin = 0.2
+[node name="Arm" type="Node3D" parent="YawPivot/PitchPivot"]
 
-[node name="Camera3D" type="Camera3D" parent="YawPivot/PitchPivot/SpringArm3D"]
+[node name="Camera3D" type="Camera3D" parent="YawPivot/PitchPivot/Arm"]
 current = true
 fov = 65.0
+near = 0.1
+far = 400.0

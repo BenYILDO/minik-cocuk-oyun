@@ -39,6 +39,14 @@ func _check(ok: bool, msg: String) -> void:
 		fails += 1
 
 
+func camera_near() -> float:
+	return cam.near
+
+
+func camera_far() -> float:
+	return cam.far
+
+
 func _release() -> void:
 	for a in ["move_forward", "move_back", "move_left", "move_right", "run"]:
 		Input.action_release(a)
@@ -216,6 +224,45 @@ func _process(_delta: float) -> bool:
 				_check(absf(cam.fov - 78.0) < 2.0, "indoor fov wider (" + str(cam.fov) + ")")
 				_check(absf(float(rig.get("_cam_len")) - 3.0) < 0.35 or float(rig.get("_cam_len")) < 3.0, "indoor distance <= 3 m (" + str(rig.get("_cam_len")) + ")")
 				rig.call("set_indoor", false)
+				_next(9)
+		9:  # yakınlaştırma: tekerlek + pinch, sınırlar, dokunma sıfırlama, near/far
+			if f == 1:
+				rig.set("_manual_t", 0.0)
+				rig.set("distance", 6.0)
+				rig.call("zoom_by", -100.0)
+				_check(is_equal_approx(float(rig.get("distance")), float(rig.get("min_distance"))), "tekerlek zoom alt sınırda kalır")
+				rig.call("zoom_by", 100.0)
+				_check(is_equal_approx(float(rig.get("distance")), float(rig.get("max_distance"))), "tekerlek zoom üst sınırda kalır")
+				rig.set("distance", 6.0)
+				var w := get_root().get_visible_rect().size.x
+				var a := InputEventScreenTouch.new()
+				a.index = 0; a.pressed = true; a.position = Vector2(w * 0.7, 300.0)
+				rig.call("_unhandled_input", a)
+				var b := InputEventScreenTouch.new()
+				b.index = 1; b.pressed = true; b.position = Vector2(w * 0.7 + 100.0, 300.0)
+				rig.call("_unhandled_input", b)
+				_check(bool(rig.get("_pinching")), "iki parmak: pinch başladı")
+				var dr := InputEventScreenDrag.new()
+				dr.index = 1; dr.position = Vector2(w * 0.7 + 200.0, 300.0)   # parmaklar açıldı -> yakınlaş
+				rig.call("_unhandled_input", dr)
+				var d1 := float(rig.get("distance"))
+				print("  pinch açılma distance=", d1)
+				_check(d1 < 5.0, "parmaklar açılınca kamera yakınlaşır")
+				dr = InputEventScreenDrag.new()
+				dr.index = 1; dr.position = Vector2(w * 0.7 + 30.0, 300.0)    # kapandı -> uzaklaş
+				rig.call("_unhandled_input", dr)
+				_check(float(rig.get("distance")) > 6.5 and float(rig.get("distance")) <= 10.0, "parmaklar kapanınca uzaklaşır (sınırlı)")
+				rig.call("reset_touch_state")
+				_check(not bool(rig.get("_pinching")) and int(rig.get("_cam_touch")) == -1, "dokunma durumu sıfırlandı")
+				# panel açıkken dokunuş kamerayı döndürmez
+				rig.call("reset_touch_state")
+				root.get_node("UI").call("open_dialog", "Test", "Merhaba", [{"id": "ok", "text": "Tamam"}], func(_i): pass)
+				var c := InputEventScreenTouch.new()
+				c.index = 2; c.pressed = true; c.position = Vector2(w * 0.8, 300.0)
+				rig.call("_unhandled_input", c)
+				_check(int(rig.get("_cam_touch")) == -1, "panel açıkken dokunuş kamerayı tutmaz")
+				root.get_node("UI").call("close_panels")
+				_check(is_equal_approx(camera_near(), 0.1) and is_equal_approx(camera_far(), 400.0), "near 0.1, far 400")
 				print("RESULT fails=", fails)
 				quit(1 if fails > 0 else 0)
 	return false
