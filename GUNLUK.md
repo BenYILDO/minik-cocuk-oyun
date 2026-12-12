@@ -296,6 +296,83 @@ Görevleri:
   7. Kuzeydoğu kıyısında Ada 3'e açılan yelkenli iskelesi
   8. Hepsini mevcut tarla yoluna bağlayan toprak yol halkası
 - Ardından inek, koyun ve tavuk için model çizimi istendi; dağınık görünen hayvanlar buna göre düzeltilecek.
+- Gemini ilk hayvan prompt'unu reddetti ("yardım edemiyorum"). Kısa prompt'la kabul etti:
+  `hayvanlar_ref_gemini.jpeg`, çok iyi. Kayık 3 seviye + römork çizimi: `kayik_ref_gemini.jpeg`, iyi.
+
+### 08:25 — Keşif bitti: bulunan önemli hatalar
+- **Etkileşim düğmesinin ölmesi (asıl sebep bulundu, tekrar üretildi):**
+  - Düğmeye basınca panel açılıyor ve dokunmatik kontroller gizleniyor.
+  - Gizli düğme parmağın kalktığını duymuyor, kendini hâlâ basılı sanıyor.
+  - Panel kapanınca ilk dokunuş boşa gidiyor.
+  - Joystick'le yürürken basıldıysa düğme **kalıcı olarak ölüyor** ve oyuncu kendi kendine yürüyor.
+  - Joystick'te de aynı hata var.
+- **Ahır:** "Gir" yazısı aslında bir satın alma menüsü. Kapının önünde kapalı bir kutu var, içi yok.
+- **Hayvanlar:** İnek ve koyunun bacakları gövdeye değmiyor, arada boşluk var.
+- **Ekonomi:**
+  - Ada 2'nin tek şartı "ev 5 = 3250 altın". Ada 2'ye 28 dakikada geçiliyor.
+  - Balkabağı tek başına ekonomiyi taşıyor. Ürün merdiveni yassı.
+  - Karpuz tohumu Ada 1'e sızıyor.
+  - Uyku sınırsız 300 sn büyüme atlatıyor.
+- **Ekran:**
+  - Bildirim kartları sağdaki Koş/Etkileşim düğmelerinin üstüne biniyor ve dokunuşu yutuyor.
+  - Kartlar açık paneli bile kapatıyor.
+- **Testler:** 31 testin hepsi geçiyor. Gerçek hata yok, sadece kapanışta zararsız uyarılar.
+- Ayrıntı: denetim raporları ajan çıktısında; özetleri bu günlükte.
+
+### 08:30 — Dalga 1 başladı (3 paket, her biri ayrı çalışma kopyasında, sonra Opus incelemesi)
+- **Girdi/etkileşim çekirdeği + bildirim yerleşimi (Opus):**
+  - Dokunmatik düğme ve joystick sıfırlansın.
+  - Kontrol kilidi "kim kilitledi" bilgisiyle tutulsun.
+  - Tek merkezli panel yığını.
+  - Bildirim kartları sol üstte, düğmelerden uzakta dursun.
+  - Eski oyuncuya rehber çıkmasın.
+- **Araba + kamera (Sonnet):**
+  - Joystick'i hangi yöne itersen araba o yöne gitsin (çocuk modu), sıkışınca kurtarma, güvenli iniş.
+  - Kamera daha yumuşak takip etsin, iki parmakla yakınlaştırma.
+- **Hayvan modelleri + girilebilir ahır (Sonnet):** Gemini çizimine göre bütün modeller, kapıdan
+  yürüyerek girilen ahır iç mekânı.
+
+### 08:40 — Tasarım belgeleri hazır (Opus)
+- **`game/docs/HIKAYE.md` — Hikâye:**
+  - Deniz Nine'nin martısı Pırpır bir mektup getirir.
+  - Adaların fenerleri sönmüştür; Nine harita parçalarını adalara saklamıştır.
+  - Her ada aynı kalıpla biter: feneri yak, harita parçasını al, kendi kayığınla sonraki adaya yelken aç.
+  - Kötü karakter yok, ceza yok.
+- **Ada 1 zinciri:**
+  - Ev 3 → kayıkhane (1000 altın) → 5 parça. Her parça başka bir sistemden gelir:
+    - Tahta: mısır takası
+    - İp: köylü isteği
+    - Çivi: parkta ebelemece
+    - Kürek: altın
+    - Boya: altın, renk seçilir
+  - Ardından kayığı yap → römork (350) → arabaya tak, iskeleye sür → denize indir (İskele Feneri yanar).
+  - Ev 4 ile **balkabağı açılır, son ürün budur**.
+  - Yelken bezi + 1500 altınla kayık seviye 2 (Yelkenli) → Ada 2.
+  - Hedef süre: en hızlı ~58 dk, tipik çocuk ~80–90 dk (bugün 28 dk).
+- **Ada 2:**
+  - Gemini planındaki kuzey bölgeleri koordinata çevrildi.
+  - 4 köylü: Rıza Dede, Selin, Ayten, Kaan.
+  - Balık sarma mini oyunu, yem çeşitleri, gece balıkları, akvaryum, albümde 20 tür.
+  - Tütsühane (füme balık), elma ve bal, 10 hikâye görevi.
+  - Ada 3 şartı: liman seviye 3 + fener yanmış + kayık seviye 3 (tersanede yapılır).
+- **Ada 3 "Kartopu Adası" (kış):**
+  - Neden kış: yaz → sonbahar → kış diye bir mevsim yolculuğu olur. Ucuz yoldan büyük görsel fark
+    yaratır ve telefonu yormaz.
+  - Tek yeni mekanik **"Pişir ve Sun" kafe**: eski adaların ürünlerinden tarifler.
+  - Fırın partisi oyun kapalıyken de pişer, bitince bildirim gelir.
+  - Yan eğlenceler: kızak, kardan adam, penguenler, buzda balık.
+- **`game/docs/MAGAZA_AKISI.md` — Mağaza (rol panelinden):**
+  - Oyun ve Ada 2 ücretsiz. Elmas günde ~5 kazanılır.
+  - Gerçek para ile satılanların hepsi ebeveyn kapısı arkasında:
+    - Aile Paketi 99,99 TL (reklamsız + bonus)
+    - Elmas paketleri 29,99 / 54,99 / 99,99 TL
+  - **Kural:** Altınla alınan o adada kalır, elmasla alınan her adaya seninle gelir.
+  - İlk elmas eşyaları: Kaptan Şapkası, Taç, Gökkuşağı Boya, Gökkuşağı Yelken, **Kedi "Pamuk"**,
+    **Efsane Araba "Yıldız Turbo"** (arabanın son yükseltmesi).
+  - Reklam sadece Android'de, isteğe bağlı ve ödüllü, günde en fazla 2.
+  - Şans kutusu, zaman hızlandırma ve abonelik yok.
+  - **Kararım:** Kullanıcı reklamsız satın alma + elmas istedi; buna uyuldu, ama çocuk mağaza kuralları
+    yüzünden zorla gösterilen reklam yok. Bu yüzden "reklamsız" Aile Paketi'nin bir parçası oldu.
 
 ## Nerede kaldık / sıradaki işler
 > Güncelleme: 10 Aralık 2026, ~15:50. Tüm iş `gelistirme-10-aralik` dalında, GitHub'a gönderildi.
