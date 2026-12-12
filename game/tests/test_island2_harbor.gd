@@ -110,6 +110,7 @@ func _run() -> void:
 	_check(hooked == "hooked" and s.state == "reel" and s.taps_left == s.taps_need, "tap on bite -> reel")
 	var res := ""
 	for i in 10:
+		s.aim()
 		res = s.tap()
 		if res == "caught":
 			break
@@ -198,7 +199,8 @@ func _run() -> void:
 	_check(_count_events("rod_upgrade") == 1, "event rod_upgrade")
 	h.call("upgrade_rod")
 	h.call("upgrade_rod")
-	_check(h.call("rod_level") == 4 and not h.call("upgrade_rod"), "rod max 4")
+	h.call("upgrade_rod")
+	_check(h.call("rod_level") == 5 and not h.call("upgrade_rod"), "rod max 5")
 	# milestones
 	for f in ["sardalya", "istavrit", "cipura", "levrek", "lufer", "yengec"]:
 		h.call("add_catch", f, "pier")
@@ -229,6 +231,7 @@ func _run() -> void:
 	_check(sess.state == "bite", "forced bite")
 	var caught0: int = h.call("album_count")
 	for i in 12:
+		sess.aim()
 		h.call("_on_action")
 		if sess.state == "caught":
 			break
@@ -244,7 +247,7 @@ func _run() -> void:
 	gs.load_game()
 	_check(gs.get_data("harbor") != null, "harbor data back from save file")
 	var h2: Node = await _load_map()
-	_check(h2.call("album_count") == album_n and h2.call("rod_level") == 4 and h2.call("harbor_level") == 2, "state restored (album, rod, level)")
+	_check(h2.call("album_count") == album_n and h2.call("rod_level") == 5 and h2.call("harbor_level") == 2, "state restored (album, rod, level)")
 	_check(not (h2.call("ship_at", 1) as Dictionary).is_empty(), "ship restored at berth 2")
 	_check(h2.call("milestone_state", 0) == "claimed", "claimed milestone restored")
 	await _unload()
@@ -255,7 +258,7 @@ func _run() -> void:
 	await _unload()
 	gs.set_data("harbor", {"rod": 99, "album": {"dragon": {"n": 3}, "hamsi": {"n": -2}}, "ships": [7, {"lines": []}, {"slot": 5, "kind": 99, "lines": [{"fish": "levrek", "n": 2}]}], "stars": -4, "milestones": "x"})
 	var h4: Node = await _load_map()
-	_check(h4.call("rod_level") == 4 and h4.call("album_count") == 1 and h4.call("stars") == 0, "garbage clamped / dropped")
+	_check(h4.call("rod_level") == 5 and h4.call("album_count") == 1 and h4.call("stars") == 0, "garbage clamped / dropped")
 	_check((h4.get("save")["ships"] as Array).size() == 1, "invalid ships dropped, valid kept")
 	await _unload()
 	# ---------------- island 1: nothing
