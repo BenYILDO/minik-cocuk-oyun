@@ -11,7 +11,6 @@ const Layout := preload("res://scripts/core/layout.gd")
 const QD := preload("res://scripts/features/quests/quest_data.gd")
 const Icons := preload("res://scripts/core/icons.gd")
 const GuideDraw := preload("res://scripts/features/guide/guide_draw.gd")
-const Pirpir := preload("res://scripts/features/story/pirpir_model.gd")
 const SD := preload("res://scripts/features/story/story_data.gd")
 const RD := preload("res://scripts/features/requests/request_data.gd")
 ## Story-chain targets per map: event -> world spot (HIKAYE 3.1, 4.7). Island boat spots: near the house / pier.
@@ -67,7 +66,6 @@ var _edge: Control
 var _edge_arrow: Control
 var _edge_icon: TextureRect
 var _edge_icon_name: String = ""
-var _pirpir: Dictionary = {}           # Pırpır the seagull rides the arrow (HIKAYE 1.2: the guide's face)
 
 
 func _ready() -> void:
@@ -524,8 +522,6 @@ func _animate(delta: float) -> void:
 		_arrow.rotation.y = lerp_angle(_arrow.rotation.y, want_yaw, 1.0 - exp(-12.0 * delta))
 	var bob := sin(_time * 4.0) * 0.16
 	var pulse := 1.0 + sin(_time * 4.0) * 0.05
-	if not _pirpir.is_empty():
-		Pirpir.flap(_pirpir, _time, 1.0)
 	if _player_indoors():
 		# indoor camera is close and low: small arrow at waist height, ahead of the player
 		var fwd := Vector3(dx, 0.0, dz).normalized() if _dist >= 0.05 else Vector3.ZERO
@@ -598,10 +594,6 @@ func _build_arrow() -> void:
 		hm.position = Vector3(0, 0, -0.3)
 		hm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_arrow.add_child(hm)
-	# Pırpır flies just above the arrow, looking the same way (-Z)
-	_pirpir = Pirpir.build(_arrow)
-	(_pirpir["root"] as Node3D).position = Vector3(0, 0.32, 0.25)
-	(_pirpir["root"] as Node3D).scale = Vector3.ONE * 1.15
 
 
 func _build_trail() -> void:

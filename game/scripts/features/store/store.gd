@@ -154,21 +154,20 @@ func restore_purchases() -> int:
 
 # ---------------------------------------------------------------- rewarded ad (Android only, optional)
 ## Watch a rewarded ad for +2 gems. Family Pack owners get it without an ad. Returns false if not allowed right now.
-## Needs the parent's permission the first time (ParentGate) - `ads_allowed` null = not asked yet.
+## Asks a simple yes/no the first time (no parent gate; that is for real money only) - `ads_allowed` null = not asked yet.
 func watch_ad(slot: String = "gem_well", done: Callable = Callable()) -> bool:
 	if not StoreData.ad_button_visible():
 		return false
 	var allowed: Variant = StoreData.parent()["ads_allowed"]
 	if allowed == null:
-		ParentGate.open("Çocuğunuz kısa ödüllü reklam izleyebilsin mi?", func() -> void:
-			UI.open_dialog("Reklam izni", "Çocuğunuz kısa ödüllü reklam izleyebilsin mi? (Reklamlar isteğe bağlıdır.)",
-				[{"id": "yes", "text": "Evet", "icon": "check"}, {"id": "no", "text": "Hayır", "color": UI.COL_RED}],
-				func(id: String) -> void:
-					StoreData.set_parent_value("ads_allowed", id == "yes")
-					if id == "yes":
-						_run_ad(slot, done)
-					elif done.is_valid():
-						done.call(false), null, "lock"))
+		UI.open_dialog("Reklam izni", "Kısa ödüllü reklam izleyebilsin mi? (Reklamlar isteğe bağlıdır.)",
+			[{"id": "yes", "text": "Evet", "icon": "check"}, {"id": "no", "text": "Hayır", "color": UI.COL_RED}],
+			func(id: String) -> void:
+				StoreData.set_parent_value("ads_allowed", id == "yes")
+				if id == "yes":
+					_run_ad(slot, done)
+				elif done.is_valid():
+					done.call(false), null, "lock")
 		return true
 	_run_ad(slot, done)
 	return true

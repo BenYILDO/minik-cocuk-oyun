@@ -1,6 +1,6 @@
 extends VBoxContainer
-## Store panel content: tab "gems" (diamond items, child-facing), "closet" (Dolap: wear / take off), "packs" (parent area:
-## real-money products, spending limit, ad permission, restore - behind the parent gate).
+## Store panel content: tab "gems" (diamond items, child-facing), "closet" (Dolap: wear / take off), "packs" (real-money products, spending limit,
+## ad permission, restore). Browsing is free; only buying a TL product asks the one-step parent question.
 ##   StorePanel.open(store_node, "gems")
 ## Picture first: every card has a big drawn picture (StoreArt), prices are gem pictures + numbers.
 
@@ -14,11 +14,6 @@ var _undo_banner: Control = null
 
 
 static func open(store_node: Node, tab_id: String = "gems") -> void:
-	if tab_id == "packs" and not ParentGate.is_valid():
-		ParentGate.open("Büyükler için: satın alma ve ayarlar",
-			func() -> void: open(store_node, "packs"),
-			func() -> void: open(store_node, "gems"))
-		return
 	var p := new()
 	p.store = store_node
 	p.tab = tab_id
@@ -75,10 +70,10 @@ func _build_tabs() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	add_child(row)
-	var defs := [["gems", "Elmaslar", "gem", UI.COL_BLUE], ["closet", "Dolap", "hanger", UI.COL_ORANGE], ["packs", "Büyükler", "", UI.COL_PURPLE]]
+	var defs := [["gems", "Elmaslar", "gem", UI.COL_BLUE], ["closet", "Dolap", "hanger", UI.COL_ORANGE], ["packs", "Paketler", "", UI.COL_PURPLE]]
 	for d in defs:
 		var id: String = d[0]
-		var b := UI.make_button(str(d[1]), d[3], Vector2(210, 76), 28, "lock" if id == "packs" else "")
+		var b := UI.make_button(str(d[1]), d[3], Vector2(210, 76), 28, "gift" if id == "packs" else "")
 		if id != "packs":
 			var art := StoreArt.make(str(d[2]), 44)
 			art.position = Vector2(10, 16)
@@ -213,10 +208,6 @@ func _gem_card(id: String) -> Control:
 		var l := UI.make_label("%d elmas kaldı" % left, 24, UI.COL_MUTED, true)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(l)
-		var show := UI.make_button("Büyüklere göster", UI.COL_PURPLE, Vector2(240, 56), 22, "lock")
-		show.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		show.pressed.connect(func() -> void: open(store, "packs"))
-		v.add_child(show)
 	return card
 
 
@@ -348,20 +339,15 @@ func _product_card(sku: String) -> Control:
 	return parts[0]
 
 
+## The ONLY place the parent gate is asked: real money. One small question, then the (fake) purchase.
 func _confirm_product(sku: String) -> void:
 	var pr: Dictionary = StoreData.PRODUCTS[sku]
-	var holder := CenterContainer.new()
-	holder.add_child(StoreArt.tile(str(pr["art"]), 120, Color(0.95, 0.5, 0.35)))
-	var msg := "%s\nTutar: %s\nBu ay: %s / %s" % [str(pr["name"]), StoreData.tl_text(float(pr["tl"])),
-		StoreData.tl_text(StoreData.month_spent()), StoreData.limit_text(StoreData.monthly_limit())]
-	UI.open_dialog("Satın alma onayı", msg,
-		[{"id": "yes", "text": "Onayla", "icon": "check"}, {"id": "no", "text": "Vazgeç", "color": UI.COL_RED}],
-		func(choice: String) -> void:
-			if choice == "yes":
-				store.call("purchase_product", sku, func(_st: String) -> void: open(store, "packs"))
-			else:
-				open(store, "packs"),
-		holder, "lock")
+	var why := "%s  -  %s" % [str(pr["name"]), StoreData.tl_text(float(pr["tl"]))]
+	ParentGate.open(why, func() -> void:
+		store.call("purchase_product", sku, func(_st: String) -> void:
+			ParentGate.reset()
+			open(store, "packs")),
+		func() -> void: open(store, "packs"))
 
 
 func _parent_corner() -> Control:
