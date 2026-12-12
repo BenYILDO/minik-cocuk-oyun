@@ -74,7 +74,9 @@ func _process(_d: float) -> bool:
 				return false
 			if rf > 40:
 				_sample()
-			if (landed and rf - land_f > 120) or rf >= int(runs[run][2]):
+			if landed and rf - land_f == 2:
+				Input.action_release("move_forward")   # inişten sonra gazı bırak: araç yerleşsin
+			if (landed and rf - land_f > 260) or rf >= int(runs[run][2]):
 				_finish_run()
 				run += 1
 				if run >= runs.size():

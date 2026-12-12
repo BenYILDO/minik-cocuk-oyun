@@ -6,7 +6,18 @@ extends CharacterBody3D
 ## (ramps / big jumps), each wheel visual follows its own hit and the sprung body squashes on landing.
 
 const CarModel := preload("res://scripts/features/car/car_model.gd")
-const TOP_SPEEDS := [9.0, 11.0, 13.0, 15.0, 18.0]
+const Layout := preload("res://scripts/core/layout.gd")
+## Sokaklar dar (yarı genişlik 3 m), meydan 30 m: hızlar çocuk için makul tutuldu.
+const TOP_SPEEDS := [8.0, 9.0, 10.0, 11.0, 12.0]
+const TURBO_MULT := 1.3
+const KIDS_TURN_MAX := 3.0     # rad/s, yavaşken (yerinde dönüş dahil)
+const KIDS_TURN_MIN := 1.5     # rad/s, tam hızda
+const KIDS_REV_ENTER := deg_to_rad(140.0)
+const KIDS_REV_EXIT := deg_to_rad(105.0)
+const KIDS_REV_MAX_T := 1.6    # kısa geri manevra süresi (sn)
+const STUCK_TIME := 2.0
+const RESCUE_PUSH_T := 0.9
+const RESCUE_AGAIN_WINDOW := 8.0
 const GRAVITY := 13.0          # a bit floaty on purpose (kids game): longer, readable arcs
 const LAUNCH_GAIN := 1.3       # ramp-lip vertical speed boost
 const LAUNCH_MAX_VY := 7.0     # cap so full-speed upgraded cars still land on valid ground
@@ -61,6 +72,19 @@ var _ground_valid: bool = false
 var _rays: Array[PhysicsRayQueryParameters3D] = []
 var _horn_cd: float = 0.0
 var _spawn_pos: Vector3 = Vector3.ZERO
+## Çocuk modu: joystick yönü = arabanın gitmek istediği yön (kameraya göre).
+var kids_mode: bool = true
+## Kamera, araba hedef yöne yeterince dönmeden (joystick yana itiliyken) arkasına geçmesin.
+var follow_allowed: bool = true
+var rescue_count: int = 0
+var teleport_count: int = 0
+var _rev: bool = false
+var _rev_t: float = 0.0
+var _rev_lock: bool = false
+var _stuck_t: float = 0.0
+var _rescue_t: float = 0.0
+var _since_rescue: float = 99.0
+var _drive_yaw_rate: float = 0.0
 static var _horn_stream: AudioStreamWAV
 
 
@@ -156,17 +180,29 @@ func _physics_process(dt: float) -> void:
 	var throttle := 0.0
 	var steer_in := 0.0
 	var want_boost := false
+	var kids := false
+	_drive_yaw_rate = 0.0
+	_since_rescue += dt
 	if driving:
 		var inp := GameState.get_move_input()
 		if not UI.is_panel_open():
-			throttle = -inp.y
-			steer_in = inp.x
+			if kids_mode:
+				kids = true
+				var kd := _kids_control(inp, dt)
+				throttle = kd.x
+				_drive_yaw_rate = kd.y
+			else:
+				throttle = -inp.y
+				steer_in = inp.x
 			want_boost = level >= 5 and Input.is_action_pressed("run") and throttle > 0.1
 			if Input.is_action_just_pressed("jump"):
 				honk()
+		else:
+			follow_allowed = true
+		throttle = _stuck_rescue(throttle, inp, dt)
 	boosting = want_boost
 	var top := top_speed()
-	var vmax := top * (1.45 if boosting else 1.0)
+	var vmax := top * (TURBO_MULT if boosting else 1.0)
 	var accel := 6.0 + level * 0.8
 	if boosting:
 		accel *= 2.2
@@ -188,12 +224,22 @@ func _physics_process(dt: float) -> void:
 	else:
 		speed = move_toward(speed, 0.0, (0.4 if air else (5.0 if driving else 14.0)) * dt)
 
-	steer = move_toward(steer, steer_in, 5.0 * dt)
-	var sf := clampf(absf(speed) / 3.0, 0.0, 1.0)
-	var rate := lerpf(2.3, 1.1, clampf(absf(speed) / (top * 1.4), 0.0, 1.0)) * sf
-	if air:
-		rate *= AIR_CONTROL
-	rotation.y -= steer * rate * signf(speed) * dt
+	if kids:
+		# Doğrudan yön: dönüş hızı yaw'a yazılır, yerinde de döner (alt sınır).
+		var yr := _drive_yaw_rate * (AIR_CONTROL if air else 1.0)
+		rotation.y = wrapf(rotation.y + yr * dt, -PI, PI)
+		var sv := 1.0 if speed >= -0.3 else -1.0
+		steer = move_toward(steer, clampf(-yr / KIDS_TURN_MAX, -1.0, 1.0) * sv, 8.0 * dt)
+	else:
+		steer = move_toward(steer, steer_in, 5.0 * dt)
+		var sf := clampf(absf(speed) / 3.0, 0.0, 1.0)
+		var rate := lerpf(2.3, 1.1, clampf(absf(speed) / (top * 1.4), 0.0, 1.0)) * sf
+		if air:
+			rate *= AIR_CONTROL
+		rotation.y -= steer * rate * signf(speed) * dt
+	# Devrilme olmaz: gövde sadece yaw yapar; bir şey bozarsa otomatik düzelt.
+	if absf(rotation.x) > 0.001 or absf(rotation.z) > 0.001:
+		rotation = Vector3(0.0, rotation.y, 0.0)
 
 	var fwd := -global_transform.basis.z
 	velocity.x = fwd.x * speed
@@ -245,6 +291,114 @@ func _physics_process(dt: float) -> void:
 	Sfx.set_engine(driving, absf(speed) / maxf(top, 0.1))
 	if global_position.y < -30.0:
 		place(_spawn_pos, rotation.y)
+
+
+## Çocuk sürüşü: joystick yönü (kameraya göre) = gitmek istenen yön.
+## Döner: x = gaz (-1..1), y = yaw hızı (rad/s). Geri vites otomatik: çok ters yöndeyse kısa geri manevra.
+func _kids_control(inp: Vector2, dt: float) -> Vector2:
+	var mag := minf(inp.length(), 1.0)
+	if mag < 0.12:
+		_rev = false
+		_rev_t = 0.0
+		_rev_lock = false
+		follow_allowed = true
+		return Vector2.ZERO
+	var dir := _cam_basis() * Vector3(inp.x, 0.0, inp.y)
+	var want := atan2(-dir.x, -dir.z)
+	var fd := angle_difference(rotation.y, want)
+	var ad := absf(fd)
+	if _rev:
+		_rev_t += dt
+		if ad < KIDS_REV_EXIT:
+			_rev = false
+		elif _rev_t > KIDS_REV_MAX_T:
+			_rev = false
+			_rev_lock = true     # yeter geri gitmek: ileri dönerek yön değiştir
+	else:
+		if ad < KIDS_REV_EXIT:
+			_rev_lock = false
+		elif ad > KIDS_REV_ENTER and not _rev_lock and absf(speed) < 4.0:
+			_rev = true
+			_rev_t = 0.0
+	var vr := clampf(absf(speed) / top_speed(), 0.0, 1.0)
+	var maxrate := lerpf(KIDS_TURN_MAX, KIDS_TURN_MIN, vr)
+	var low := clampf(absf(speed) / 2.0, 0.8, 1.0)
+	if _rev:
+		var fb := angle_difference(rotation.y, want + PI)
+		var thr := -mag * 0.7 * (1.0 - 0.5 * minf(absf(fb) / deg_to_rad(90.0), 1.0))
+		follow_allowed = false
+		return Vector2(thr, clampf(fb * 4.0, -maxrate, maxrate) * low)
+	var k := clampf(ad / deg_to_rad(100.0), 0.0, 1.0)
+	var thr2 := mag * (1.0 - smoothstep(0.3, 1.0, k))
+	follow_allowed = absf(inp.x) < 0.35 and inp.y < 0.0
+	return Vector2(thr2, clampf(fd * 5.0, -maxrate, maxrate) * low)
+
+
+func _cam_basis() -> Basis:
+	var rig := get_tree().get_first_node_in_group("camera_rig") if is_inside_tree() else null
+	if rig != null and rig.has_method("get_yaw_basis"):
+		return rig.call("get_yaw_basis") as Basis
+	return Basis.IDENTITY
+
+
+## Sıkışma kurtarma: gaz var ama araba ~2 sn kıpırdamadıysa hafif geri it; kısa sürede tekrar
+## olursa en yakın yola ışınla.
+func _stuck_rescue(throttle: float, inp: Vector2, dt: float) -> float:
+	if _rescue_t > 0.0:
+		_rescue_t -= dt
+		return -0.7
+	var real := Vector2(get_real_velocity().x, get_real_velocity().z).length()
+	if absf(throttle) > 0.3 and real < 0.4 and _grounded and inp.length() > 0.3:
+		_stuck_t += dt
+	else:
+		_stuck_t = maxf(0.0, _stuck_t - dt * 2.0)
+	if _stuck_t >= STUCK_TIME:
+		_stuck_t = 0.0
+		rescue(_since_rescue < RESCUE_AGAIN_WINDOW)
+		if _rescue_t > 0.0:
+			return -0.7
+	return throttle
+
+
+## Kurtarma: hafif geri itme; teleport=true ise en yakın yola ışınlama.
+func rescue(do_teleport: bool = false) -> void:
+	_since_rescue = 0.0
+	rescue_count += 1
+	if do_teleport:
+		teleport_to_road()
+	else:
+		_rescue_t = RESCUE_PUSH_T
+		speed = -2.5
+
+
+func teleport_to_road() -> void:
+	var p := Vector2(global_position.x, global_position.z)
+	var best := Vector2.ZERO
+	var best_dir := Vector2(0, -1)
+	var best_d := 1.0e9
+	for road in Layout.ROADS:
+		var pts: Array = road
+		for i in range(pts.size() - 1):
+			var a: Vector2 = pts[i]
+			var b: Vector2 = pts[i + 1]
+			var ab := b - a
+			var t := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 0.001), 0.0, 1.0)
+			var c := a + ab * t
+			var d := p.distance_squared_to(c)
+			if d < best_d:
+				best_d = d
+				best = c
+				best_dir = ab.normalized()
+	if best_d > 80.0 * 80.0:
+		best = Layout.PARKING
+		best_dir = Vector2(1, 0)
+	var fwd := Vector2(-sin(rotation.y), -cos(rotation.y))
+	if fwd.dot(best_dir) < 0.0:
+		best_dir = -best_dir
+	teleport_count += 1
+	var y := GameState.ground_y(best.x, best.y) + 0.3
+	place(Vector3(best.x, y, best.y), atan2(-best_dir.x, -best_dir.y))
+	_rescue_t = 0.0
 
 
 ## Casts the 4 wheel rays from the current pose. Sets _hits/_hit_ok/_ground_t/_ground_valid and _ground_n target.

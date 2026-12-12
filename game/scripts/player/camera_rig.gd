@@ -1,10 +1,11 @@
 extends Node3D
-## Third-person camera: right-mouse / touch orbit, wheel zoom, FOV kick, smooth auto-follow
-## behind the target's heading, sphere-cast collision (never inside walls/hills) and an
-## indoor mode. Public: target, distance, yaw, get_yaw_basis(), set_indoor(), is_user_rotating().
+## Üçüncü şahıs kamera: sağ fare / dokunma ile döndür, tekerlek + iki parmak (pinch) zoom,
+## yumuşak takip, tek sphere cast ile çarpışma (duvar/arazi içine girmez), ev içi ve araç modu
+## (araçta daha uzak, yüksek ve geniş açı; hızla açılır).
+## Public: target, distance, yaw, get_yaw_basis(), set_indoor(), is_user_rotating(), zoom_by().
 
 @export var target: Node3D
-@export var follow_speed: float = 12.0
+@export var follow_speed: float = 9.0
 @export var target_offset: Vector3 = Vector3(0, 1.2, 0)
 @export var mouse_sensitivity: float = 0.005
 @export var touch_sensitivity: float = 0.006
@@ -19,6 +20,15 @@ const INDOOR_PITCH := deg_to_rad(-16.0)
 const FOV_WALK := 65.0
 const FOV_RUN := 72.0
 const FOV_INDOOR := 78.0
+const FOV_VEHICLE := 69.0        # araçta durağan; hızla FOV_VEHICLE_FAST'e açılır
+const FOV_VEHICLE_FAST := 82.0
+const VEH_EXTRA_DIST := 2.2      # araç modunda ek uzaklık (+ hızla 1.6 m daha)
+const VEH_EXTRA_H := 0.8         # araç modunda hedef yüksekliği
+const VEH_PITCH := deg_to_rad(-26.0)
+const FOLLOW_SPEED_VEHICLE := 14.0
+const NEAR := 0.1
+const FAR := 400.0
+const ZOOM_STEP := 0.6
 
 const ARM_RADIUS := 0.3
 const MARGIN_OUT := 0.2
@@ -28,7 +38,7 @@ const TERRAIN_CLEARANCE := 0.4
 
 const MANUAL_PAUSE := 1.5        # seconds auto-follow waits after a manual rotation
 const FOLLOW_RATE := 2.6         # yaw exponential rate (~1 s settle)
-const FOLLOW_RATE_VEHICLE := 4.0
+const FOLLOW_RATE_VEHICLE := 2.6
 const FOLLOW_MAX_SPEED := 2.4    # rad/s cap, so it never whips around
 const FOLLOW_MIN_SPEED := 0.8    # m/s needed to follow
 const DEAD_ZONE := deg_to_rad(4.0)
@@ -38,17 +48,27 @@ const PITCH_RETURN_RATE := 1.2
 
 @onready var yaw_pivot: Node3D = $YawPivot
 @onready var pitch_pivot: Node3D = $YawPivot/PitchPivot
-@onready var spring_arm: SpringArm3D = $YawPivot/PitchPivot/SpringArm3D
-@onready var camera: Camera3D = $YawPivot/PitchPivot/SpringArm3D/Camera3D
+@onready var arm: Node3D = $YawPivot/PitchPivot/Arm
+@onready var camera: Camera3D = $YawPivot/PitchPivot/Arm/Camera3D
 
 var yaw: float = 0.0
 var pitch: float = DEFAULT_PITCH
 var distance: float = 6.0
 
 var _cam_len: float = 6.0
+var _arm_len: float = 6.0          # yumuşatılmış hedef kol uzunluğu
+var _arm_margin: float = MARGIN_OUT
+var _cast_q: PhysicsShapeQueryParameters3D
+var _frame_i: int = 0
+var _veh_blend: float = 0.0
 var _rmb_down: bool = false
 var _cam_touch: int = -1
+var _touches: Dictionary = {}      # index -> son konum (kamera bölgesinde başlayan parmaklar)
+var _pinching: bool = false
+var _pinch_d0: float = 1.0
+var _pinch_dist0: float = 6.0
 var _manual_t: float = 0.0
+var _extra_goal: float = 0.0
 var _pitch_extra: float = 0.0     # extra downward tilt (<= 0) used when the arm is blocked
 var _indoor: bool = false
 var _indoor_blend: float = 0.0
@@ -60,11 +80,13 @@ func _ready() -> void:
 	add_to_group("camera_rig")
 	var sph := SphereShape3D.new()
 	sph.radius = ARM_RADIUS
-	spring_arm.shape = sph
-	spring_arm.collision_mask = 1      # world only: terrain, buildings, trunks
-	spring_arm.margin = MARGIN_OUT
-	spring_arm.spring_length = distance
-	camera.near = 0.05
+	_cast_q = PhysicsShapeQueryParameters3D.new()
+	_cast_q.shape = sph
+	_cast_q.collision_mask = 1         # sadece dünya: arazi, bina, gövde
+	_cast_q.margin = 0.0
+	_arm_len = distance
+	camera.near = NEAR                 # tüm kalitelerde 0.1 (z-fighting azalsın)
+	camera.far = FAR
 	_cam_len = distance
 	_apply_rotation()
 	if target != null:
@@ -77,7 +99,7 @@ func get_yaw_basis() -> Basis:
 
 ## True while the user drags the camera and for MANUAL_PAUSE seconds afterwards.
 func is_user_rotating() -> bool:
-	return _rmb_down or _cam_touch != -1 or _manual_t > 0.0
+	return _rmb_down or _cam_touch != -1 or _pinching or _manual_t > 0.0
 
 
 ## Closer, lower, wider camera for inside the player's house.
@@ -90,34 +112,104 @@ func set_indoor(on: bool) -> void:
 		_apply_rotation()
 
 
+## Dokunuş/fare UI'ın altındaysa kamerayı döndürmesin.
+func _ui_blocks(pos: Vector2, touch: bool) -> bool:
+	if UI.is_panel_open():
+		return true
+	if touch:
+		return UI.blocks_touch(pos)
+	var hc := get_viewport().gui_get_hovered_control()
+	return hc != null and hc.mouse_filter != Control.MOUSE_FILTER_IGNORE
+
+
+## Dokunma/fare durumunu sıfırla (uygulama arka plana gidince çağrılır).
+func reset_touch_state() -> void:
+	_rmb_down = false
+	_cam_touch = -1
+	_touches.clear()
+	_pinching = false
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT \
+			or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		reset_touch_state()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_RIGHT:
+			if mb.pressed and _ui_blocks(mb.position, false):
+				return
 			_rmb_down = mb.pressed
 			if mb.pressed:
 				_manual_t = MANUAL_PAUSE
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_UP:
-			distance = clampf(distance - 0.5, min_distance, max_distance)
+			if not _ui_blocks(mb.position, false):
+				zoom_by(-ZOOM_STEP)
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			distance = clampf(distance + 0.5, min_distance, max_distance)
+			if not _ui_blocks(mb.position, false):
+				zoom_by(ZOOM_STEP)
 	elif event is InputEventMouseMotion:
 		if _rmb_down:
 			var mm := event as InputEventMouseMotion
 			_rotate_by(mm.relative, mouse_sensitivity)
 	elif event is InputEventScreenTouch:
-		var st := event as InputEventScreenTouch
-		if st.pressed:
-			var half_w: float = get_viewport().get_visible_rect().size.x * 0.5
-			if _cam_touch == -1 and st.position.x > half_w:
-				_cam_touch = st.index
-		elif st.index == _cam_touch:
+		_touch_event(event as InputEventScreenTouch)
+	elif event is InputEventScreenDrag:
+		_drag_event(event as InputEventScreenDrag)
+
+
+## Uzaklığı sınırlı aralıkta değiştir (tekerlek / pinch).
+func zoom_by(d: float) -> void:
+	distance = clampf(distance + d, min_distance, max_distance)
+
+
+func _touch_event(st: InputEventScreenTouch) -> void:
+	if st.pressed:
+		var half_w: float = get_viewport().get_visible_rect().size.x * 0.5
+		if st.position.x <= half_w or _ui_blocks(st.position, true):
+			return
+		_touches[st.index] = st.position
+		if _touches.size() == 1:
+			_cam_touch = st.index
+		elif _touches.size() == 2:
+			_cam_touch = -1          # iki parmak: döndürme değil, yakınlaştırma
+			_pinching = true
+			_pinch_d0 = maxf(_pinch_span(), 1.0)
+			_pinch_dist0 = distance
+	elif _touches.has(st.index):
+		_touches.erase(st.index)
+		if _touches.size() < 2:
+			_pinching = false
+		if st.index == _cam_touch or _touches.is_empty():
 			_cam_touch = -1
 			_manual_t = MANUAL_PAUSE
-	elif event is InputEventScreenDrag:
-		var sd := event as InputEventScreenDrag
-		if sd.index == _cam_touch:
-			_rotate_by(sd.relative, touch_sensitivity)
+		if _touches.size() == 1 and _cam_touch == -1:
+			_cam_touch = int(_touches.keys()[0])
+	elif st.index == _cam_touch:
+		_cam_touch = -1
+		_manual_t = MANUAL_PAUSE
+
+
+func _drag_event(sd: InputEventScreenDrag) -> void:
+	if _touches.has(sd.index):
+		_touches[sd.index] = sd.position
+	if _pinching and _touches.size() >= 2:
+		var span := maxf(_pinch_span(), 1.0)
+		# parmaklar açılınca yakınlaş (mesafe azalır), kapanınca uzaklaş
+		distance = clampf(_pinch_dist0 * _pinch_d0 / span, min_distance, max_distance)
+		_manual_t = MANUAL_PAUSE
+	elif sd.index == _cam_touch:
+		_rotate_by(sd.relative, touch_sensitivity)
+
+
+func _pinch_span() -> float:
+	var ks := _touches.keys()
+	if ks.size() < 2:
+		return 1.0
+	return (_touches[ks[0]] as Vector2).distance_to(_touches[ks[1]] as Vector2)
 
 
 func _rotate_by(rel: Vector2, sens: float) -> void:
@@ -158,6 +250,9 @@ func _target_heading() -> Vector4:
 	fwd = fwd.normalized()
 	if v.dot(fwd) < FOLLOW_MIN_SPEED:
 		return Vector4(0, 0, 0, 0)
+	var fa: Variant = body.get("follow_allowed")
+	if fa != null and not bool(fa):
+		return Vector4(0, 0, 0, 0)   # joystick yana itiliyken kamera arkaya geçmesin
 	return Vector4(fwd.x, spd, fwd.z, 1)
 
 
@@ -197,54 +292,70 @@ func _cast_arm(length: float, margin: float, extra: float = 0.0) -> float:
 	var origin := pitch_pivot.global_position
 	var p := clampf(pitch + extra, -deg_to_rad(80.0), MAX_PITCH)
 	var back := Basis(Vector3.UP, yaw) * Vector3(0.0, -sin(p), cos(p))
-	var q := PhysicsShapeQueryParameters3D.new()
-	q.shape = spring_arm.shape
-	q.transform = Transform3D(Basis.IDENTITY, origin)
-	q.motion = back * length
-	q.collision_mask = 1
-	q.margin = 0.0
-	var r := space.cast_motion(q)
+	_cast_q.transform = Transform3D(Basis.IDENTITY, origin)
+	_cast_q.motion = back * length
+	var r := space.cast_motion(_cast_q)
 	if r.size() < 2:
 		return length
 	return maxf(0.0, length * float(r[0]) - margin)
 
 
+func _is_vehicle() -> bool:
+	return target != null and is_instance_valid(target) and target.has_method("top_speed")
+
+
 func _process(delta: float) -> void:
+	_frame_i += 1
 	_auto_follow(delta)
 	_indoor_blend = move_toward(_indoor_blend, 1.0 if _indoor else 0.0, delta * 2.5)
 	var ib := smoothstep(0.0, 1.0, _indoor_blend)
 
+	# Araç modu: yumuşak geçiş (biniş/iniş ani kesilmesin).
+	var veh := _is_vehicle()
+	_veh_blend = move_toward(_veh_blend, 1.0 if veh else 0.0, delta * 1.6)
+	var vb := smoothstep(0.0, 1.0, _veh_blend)
+	var sp_ratio := 0.0
+	if veh:
+		var sv: Variant = target.get("speed")
+		var spd := absf(float(sv)) if sv != null else 0.0
+		sp_ratio = clampf(spd / maxf(float(target.call("top_speed")), 0.1), 0.0, 1.3)
+
 	if target != null and is_instance_valid(target):
-		var goal := target.global_position + target_offset
-		global_position = global_position.lerp(goal, 1.0 - exp(-follow_speed * delta))
+		var goal := target.global_position + target_offset + Vector3(0.0, VEH_EXTRA_H * vb, 0.0)
+		var fs := lerpf(follow_speed, FOLLOW_SPEED_VEHICLE, vb)
+		global_position = global_position.lerp(goal, 1.0 - exp(-fs * delta))
+	if veh and _manual_t <= 0.0 and not _rmb_down and _cam_touch == -1:
+		pitch = lerpf(pitch, VEH_PITCH, 1.0 - exp(-1.0 * delta))
 
-	var want_dist := lerpf(distance, minf(distance, INDOOR_DIST), ib)
-	spring_arm.spring_length = lerpf(spring_arm.spring_length, want_dist, 1.0 - exp(-8.0 * delta))
-	spring_arm.margin = lerpf(MARGIN_OUT, MARGIN_IN, ib)
+	var veh_extra := vb * (VEH_EXTRA_DIST + 1.6 * minf(sp_ratio, 1.0))
+	var want_dist := lerpf(distance + veh_extra, minf(distance, INDOOR_DIST), ib)
+	_arm_len = lerpf(_arm_len, want_dist, 1.0 - exp(-8.0 * delta))
+	_arm_margin = lerpf(MARGIN_OUT, MARGIN_IN, ib)
 
-	# Pull in instantly when blocked, ease back out slowly. The sphere cast is done here (not read
-	# from the SpringArm's last physics tick) so a fast drag can't put the camera in a wall.
-	# When something is right behind the target, tilt the camera up (more top-down) so it keeps
-	# some distance instead of sitting inside the character's head.
-	var alen := spring_arm.spring_length
-	var amar := spring_arm.margin
-	var tgt_extra := 0.0
-	var hit := _cast_arm(alen, amar)
-	var need := minf(alen, 2.6) * 0.8
-	if hit < need:
-		var best := hit
-		for e in [-0.2, -0.4, -0.6, -0.8, -1.0]:
-			var h2 := _cast_arm(alen, amar, e as float)
-			if h2 > best:
-				best = h2
-				tgt_extra = e as float
-			if h2 >= need:
-				break
-	_pitch_extra = minf(tgt_extra, lerpf(_pitch_extra, tgt_extra, 1.0 - exp(-2.0 * delta)))
+	# Tek sphere cast / kare. Pitch kademeli arama (arkada engel varsa kamerayı yukarı al) her 4 karede bir.
+	var alen := _arm_len
+	var amar := _arm_margin
+	if _frame_i % 4 == 0:
+		var need := minf(alen, 2.6) * 0.8
+		var tgt_extra := 0.0
+		var hit0 := _cast_arm(alen, amar)
+		if hit0 < need:
+			var best := hit0
+			for e in [-0.2, -0.4, -0.6, -0.8, -1.0]:
+				var h2 := _cast_arm(alen, amar, e as float)
+				if h2 > best:
+					best = h2
+					tgt_extra = e as float
+				if h2 >= need:
+					break
+		_extra_goal = tgt_extra
+	_pitch_extra = minf(_extra_goal, lerpf(_pitch_extra, _extra_goal, 1.0 - exp(-2.0 * delta)))
 	pitch_pivot.rotation.x = clampf(pitch + _pitch_extra, -deg_to_rad(80.0), MAX_PITCH)
-	hit = _cast_arm(alen, amar, _pitch_extra)
+	var hit := _cast_arm(alen, amar, _pitch_extra)
+	# Engel: yumuşak yaklaş ama duvarın en fazla 0.3 m içine kadar (marj var); boşalınca yavaş açıl.
+	_cam_len = minf(_cam_len, hit + 0.3)
 	if hit < _cam_len:
-		_cam_len = hit
+		_cam_len = lerpf(_cam_len, hit, 1.0 - exp(-18.0 * delta))
 	else:
 		_cam_len = lerpf(_cam_len, hit, 1.0 - exp(-2.5 * delta))
 	camera.position = Vector3(0.0, 0.0, _cam_len)
@@ -255,9 +366,12 @@ func _process(delta: float) -> void:
 	if cp.y < floor_y:
 		camera.global_position = Vector3(cp.x, floor_y, cp.z)
 
-	# FOV kick while running, wider indoors.
+	# FOV: koşunca açılır, içeride geniş, araçta hızla açılır.
 	var running := false
 	if target != null and is_instance_valid(target) and target.has_method("is_running"):
 		running = bool(target.call("is_running"))
 	var base_fov := lerpf(FOV_WALK, FOV_INDOOR, ib)
-	camera.fov = lerpf(camera.fov, (FOV_RUN if running else base_fov), 1.0 - exp(-5.0 * delta))
+	var fov_goal := FOV_RUN if running else base_fov
+	if vb > 0.01:
+		fov_goal = lerpf(fov_goal, lerpf(FOV_VEHICLE, FOV_VEHICLE_FAST, minf(sp_ratio, 1.0)), vb)
+	camera.fov = lerpf(camera.fov, fov_goal, 1.0 - exp(-5.0 * delta))
