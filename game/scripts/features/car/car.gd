@@ -6,6 +6,7 @@ const CarModel := preload("res://scripts/features/car/car_model.gd")
 const CarVehicle := preload("res://scripts/features/car/car_vehicle.gd")
 const Layout := preload("res://scripts/core/layout.gd")
 const SignBuilder := preload("res://scripts/core/sign_builder.gd")
+const StoreData := preload("res://scripts/features/store/store_data.gd")
 
 const DEALER_XZ := Layout.DEALER
 const PARK_XZ := Layout.PARKING
@@ -54,6 +55,18 @@ func _ready() -> void:
 		pos.y = GameState.ground_y(pos.x, pos.z) + 0.3
 		vehicle.place(pos, yaw)
 	_refresh_owned()
+	GameState.game_event.connect(_on_game_event)
+
+
+func _on_game_event(ev: String, _p: Dictionary) -> void:
+	if ev == "store_grant" or ev == "store_equip" or ev == "car_upgrade" or ev == "car_buy":
+		_refresh_legend()
+
+
+## Efsane seviye: Yıldız Turbo (elmasla alınan) sahipliği + 5. seviye araba = arabanın gerçek en hızlı kademesi.
+func _refresh_legend() -> void:
+	if vehicle != null:
+		vehicle.legend = StoreData.owned("car_legend") and GameState.get_level("car_level") >= 5
 
 
 func is_owned() -> bool:
@@ -61,6 +74,7 @@ func is_owned() -> bool:
 
 
 func _refresh_owned() -> void:
+	_refresh_legend()
 	var owned := is_owned()
 	vehicle.visible = owned
 	vehicle.process_mode = Node.PROCESS_MODE_INHERIT if owned else Node.PROCESS_MODE_DISABLED
@@ -302,6 +316,7 @@ func enter_car() -> void:
 	if _player == null:
 		return
 	_rig = get_tree().get_first_node_in_group("camera_rig") as Node3D
+	_refresh_legend()
 	driving = true
 	_enter_time = Time.get_ticks_msec() / 1000.0
 	_set_player_active(false)
