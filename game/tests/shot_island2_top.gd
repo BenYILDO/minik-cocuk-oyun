@@ -48,4 +48,27 @@ func _run(main: Node, out_dir: String, nm: String) -> void:
 		await process_frame
 	root.get_viewport().get_texture().get_image().save_png(out_dir.path_join(nm + ".png"))
 	print("SHOT ", nm)
+	# player-eye views of the north half: [name, camera position, look-at]
+	var w := main.find_child("World2", true, false)
+	if w != null and w.has_method("get_poi") and "--noeye" not in OS.get_cmdline_user_args():
+		cam.projection = Camera3D.PROJECTION_PERSPECTIVE
+		cam.fov = 70.0
+		var views: Array = [
+			["village", Vector3(-22, 0, -12), Vector3(-36, 1.5, -26)],
+			["fishhall", Vector3(-27, 0, -10), Vector3(-44, 1.5, -6)],
+			["smoke", Vector3(-16, 0, 8), Vector3(-25, 2, -2)],
+			["shipyard", Vector3(-53, 0, -33), Vector3(-47, 1.5, -42)],
+			["hill", Vector3(0, 0, -24), Vector3(0, 3, -44)],
+			["orchard", Vector3(24, 0, -22), Vector3(33, 2, -36)],
+			["dock", Vector3(44, 0, -26), Vector3(58, 0.5, -34)],
+		]
+		for v in views:
+			var cp: Vector3 = v[1]
+			cp.y = w.get_height_at(cp.x, cp.z) + 2.4
+			cam.global_position = cp
+			cam.look_at(v[2], Vector3.UP)
+			for i in 4:
+				await process_frame
+			root.get_viewport().get_texture().get_image().save_png(out_dir.path_join("ada2_" + str(v[0]) + ".png"))
+			print("SHOT ", v[0])
 	quit()

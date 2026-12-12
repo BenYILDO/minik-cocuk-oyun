@@ -13,7 +13,36 @@ const R := 65.0
 const WATER_Y := -0.4
 const BANK_H := 1.0
 const FARM := Vector2(0.0, 12.0)
-const HILL := Vector2(-30.0, -24.0)
+const HILL := Vector2(0.0, -44.0)   # Seyir Tepesi (lookout hill), moved north out of the fishermen's village
+const North := preload("res://scripts/world2/world2_north.gd")
+## North-half landmarks (x, 0, z) for other packages (villagers, harbor, quests). Ground y: get_poi(key).
+const POI := {
+	"village_square": Vector3(-34.0, 0.0, -24.0),
+	"fish_hall": Vector3(-44.0, 0.0, -6.0),
+	"smokehouse": Vector3(-25.0, 0.0, -2.0),
+	"shipyard": Vector3(-46.0, 0.0, -40.0),
+	"orchard": Vector3(32.0, 0.0, -36.0),
+	"viewpoint": Vector3(0.0, 0.0, -44.0),
+	"north_dock": Vector3(51.0, 0.0, -34.0),
+}
+## Dirt road ring (polylines, world x/z), joined to the farm path at (12, 12).
+const ROADS: Array = [
+	[Vector2(12, 12), Vector2(13, 2), Vector2(8, -8), Vector2(-2, -12), Vector2(-12, -14), Vector2(-20, -15), Vector2(-27, -19), Vector2(-34, -24)],
+	[Vector2(-2, -12), Vector2(-10, -8), Vector2(-19, -5), Vector2(-21, 1), Vector2(-25, 3)],
+	[Vector2(-34, -24), Vector2(-36, -14), Vector2(-38.5, -6)],
+	[Vector2(-38.5, -6), Vector2(-40, 6), Vector2(-42, 24), Vector2(-42, 47)],
+	[Vector2(-34, -24), Vector2(-37, -32), Vector2(-40.5, -34.5)],
+	[Vector2(-34, -24), Vector2(-28, -32), Vector2(-16, -38), Vector2(-5, -36), Vector2(0, -34)],
+	[Vector2(0, -34), Vector2(10, -31), Vector2(20, -27), Vector2(32, -27), Vector2(42, -29), Vector2(50, -34)],
+	[Vector2(32, -27), Vector2(36, -18), Vector2(40, -8)],
+]
+## Flattened ground: [center, inner radius, outer radius] (blends to BANK_H).
+const FLATS: Array = [
+	[Vector2(-34, -24), 9.0, 17.0], [Vector2(-44, -6), 9.0, 15.0], [Vector2(-25, -1), 5.0, 10.0],
+	[Vector2(-44, -39), 6.0, 11.0], [Vector2(51, -34), 3.0, 8.0],
+]
+## Dirt / sand discs: Vector3(x, z, radius)
+const YARDS: Array = [Vector3(-34, -24, 6.0), Vector3(-39.5, -6, 4.5), Vector3(-25, 1.5, 3.5), Vector3(-44, -38, 5.5), Vector3(0, -35, 3.5), Vector3(49, -34, 3.0)]
 const DOCK_Z0 := 52.5
 const DOCK_LEN := 11.0
 const SUN_EULER := Vector3(-42.0, 50.0, 0.0)
@@ -30,6 +59,9 @@ var heights := PackedFloat32Array()
 var noise := FastNoiseLite.new()
 var rng := RandomNumberGenerator.new()
 var keepouts: Array[Vector3] = []
+var poi: Dictionary = {}               # POI as Vector2(x, z) + extra anchors added by world2_north.gd
+var solids: Array[Rect2] = []          # axis-aligned footprints of north structures (tests / walkability)
+var _road_segs: Array = []
 var tree_pos: Array[Vector2] = []
 var sea: MeshInstance3D
 var sea_mat: StandardMaterial3D
@@ -52,6 +84,10 @@ func _ready() -> void:
 	keepouts.append(Vector3(-48.5, 41.5, 7.0))    # lighthouse point
 	keepouts.append(Vector3(-12.0, 44.0, 6.0))    # fish market
 	keepouts.append(Vector3(AnimalData.AREA_CENTER.x, AnimalData.AREA_CENTER.y, 17.0))   # barn + pasture (east of the farm)
+	for k in POI:
+		var v: Vector3 = POI[k]
+		poi[k] = Vector2(v.x, v.z)
+	_prepare_north()
 	# Main builds staged (one stage per frame, behind the loading screen) when meta "staged" is set.
 	if not has_meta("staged"):
 		for st in STAGES:
@@ -59,7 +95,7 @@ func _ready() -> void:
 
 
 ## Build steps in order; main.gd runs them one per frame while the loading screen animates.
-const STAGES: Array[String] = ["_build_heights", "_build_terrain", "_build_water", "_build_dock_and_spawn", "_build_trees", "_build_pumpkins", "_build_hay_and_rocks", "_build_leaves", "_build_sky", "_build_boundary"]
+const STAGES: Array[String] = ["_build_heights", "_build_terrain", "_build_water", "_build_dock_and_spawn", "_build_north", "_build_trees", "_build_pumpkins", "_build_hay_and_rocks", "_build_leaves", "_build_sky", "_build_boundary"]
 
 
 func _process(delta: float) -> void:
@@ -117,7 +153,9 @@ func _compute_height(x: float, z: float) -> float:
 	h = lerpf(h, BANK_H, 1.0 - smoothstep(4.0, 9.0, pos.distance_to(Vector2(0, 30))))
 	h = lerpf(h, BANK_H, 1.0 - smoothstep(AnimalData.AREA_FLAT_R, AnimalData.AREA_FLAT_R + 8.0, pos.distance_to(AnimalData.AREA_CENTER)))
 	h = lerpf(h, BANK_H, 1.0 - smoothstep(8.0, 16.0, _dist_seg(pos, HarborData.HARBOR_A, HarborData.HARBOR_B)))
-	h += 4.5 * (1.0 - smoothstep(3.0, 15.0, pos.distance_to(HILL)))
+	for f in FLATS:
+		h = lerpf(h, BANK_H, 1.0 - smoothstep(float(f[1]), float(f[2]), pos.distance_to(f[0])))
+	h += 4.0 * (1.0 - smoothstep(3.0, 13.0, pos.distance_to(HILL)))
 	var t := smoothstep(0.0, 1.0, clampf((1.0 - r) / 0.2, 0.0, 1.0))
 	return lerpf(-2.0, h, t)
 
@@ -156,6 +194,16 @@ func _vertex_color(x: float, z: float, h: float) -> Color:
 	var d5 := _dist_seg(p, Vector2(-14, 49), Vector2(-44, 51))
 	var d6 := _dist_seg(p, Vector2(-27, 49), Vector2(-27, 52))
 	c = c.lerp(COL_DIRT, (1.0 - smoothstep(1.4, 2.6, minf(d4, minf(d5, d6)))) * 0.9)
+	# north: road ring, yards, orchard grass
+	var rd := 99.0
+	for sg in _road_segs:
+		rd = minf(rd, _dist_seg(p, sg[0], sg[1]))
+	c = c.lerp(COL_DIRT, (1.0 - smoothstep(1.4, 2.6, rd)) * 0.9)
+	for yd in YARDS:
+		var yv: Vector3 = yd
+		c = c.lerp(COL_DIRT, (1.0 - smoothstep(yv.z * 0.6, yv.z, p.distance_to(Vector2(yv.x, yv.y)))) * 0.85)
+	var og := p.distance_to(Vector2(32, -36))
+	c = c.lerp(Color(0.55, 0.66, 0.26), (1.0 - smoothstep(7.0, 12.0, og)) * 0.8)
 	# sandy beach between the harbor and the passenger pier
 	c = c.lerp(COL_SAND, (1.0 - smoothstep(4.0, 8.0, Vector2(x, z).distance_to(Vector2(-6, 54)))) * 0.8)
 	return c
@@ -251,6 +299,49 @@ func _place(node: Node3D, x: float, z: float, yaw: float = 0.0, dy: float = 0.0)
 	add_child(node)
 
 
+# ---------------------------------------------------------------- north half (village, hall, smokehouse, shipyard, orchard, hill, pier)
+
+func _prepare_north() -> void:
+	_road_segs.clear()
+	for line in ROADS:
+		for i in range(line.size() - 1):
+			_road_segs.append([line[i], line[i + 1]])
+			# keep trees / bushes off the road
+			var a: Vector2 = line[i]
+			var b: Vector2 = line[i + 1]
+			var n := maxi(int(a.distance_to(b) / 3.0), 1)
+			for k in n + 1:
+				var q := a.lerp(b, float(k) / n)
+				keepouts.append(Vector3(q.x, q.y, 3.4))
+	for k in poi:
+		var q2: Vector2 = poi[k]
+		var r2 := 7.0
+		match k:
+			"village_square": r2 = 15.0
+			"fish_hall": r2 = 11.0
+			"shipyard": r2 = 12.0
+			"orchard": r2 = 13.0
+			"viewpoint": r2 = 17.0
+			"north_dock": r2 = 7.0
+		keepouts.append(Vector3(q2.x, q2.y, r2))
+	keepouts.append(Vector3(-8.0, 47.0, 7.0))        # east end of the harbor strip (_in_harbor)
+	keepouts.append(Vector3(-24.0, -26.0, 5.0))
+	keepouts.append(Vector3(-30.0, -34.0, 5.0))
+	keepouts.append(Vector3(-52.0, -48.0, 9.0))      # shipyard slipway
+	keepouts.append(Vector3(-31.0, 5.0, 6.0))        # net poles
+	keepouts.append(Vector3(42.0, -35.0, 5.0))       # beehives
+
+
+func _build_north() -> void:
+	North.new().build(self)
+
+
+## Ground-level world position of a north landmark (key in POI / poi).
+func get_poi(key: String) -> Vector3:
+	var v: Vector2 = poi[key]
+	return Vector3(v.x, get_height_at(v.x, v.y), v.y)
+
+
 # ---------------------------------------------------------------- dock + spawn
 
 func _build_dock_and_spawn() -> void:
@@ -287,6 +378,13 @@ func _spot_ok(x: float, z: float, max_r: float) -> bool:
 		if (p.x - x) * (p.x - x) + (p.y - z) * (p.y - z) < 20.0:
 			return false
 	return true
+
+
+func _keepout_hit(x: float, z: float) -> bool:
+	for k in keepouts:
+		if (x - k.x) * (x - k.x) + (z - k.y) * (z - k.y) < k.z * k.z:
+			return true
+	return false
 
 
 func _build_trees() -> void:
@@ -383,7 +481,7 @@ func _build_trees() -> void:
 # ---------------------------------------------------------------- pumpkins, hay, rocks
 
 func _build_pumpkins() -> void:
-	var centers: Array[Vector2] = [Vector2(30, 28), Vector2(-30, 34), Vector2(28, -22)]
+	var centers: Array[Vector2] = [Vector2(30, 28), Vector2(-30, 34), Vector2(44, 40)]
 	var pxf: Array[Transform3D] = []
 	var pcols: Array[Color] = []
 	var sxf: Array[Transform3D] = []
@@ -421,7 +519,7 @@ func _build_pumpkins() -> void:
 
 
 func _build_hay_and_rocks() -> void:
-	var hay: Array[Vector2] = [Vector2(24, 4), Vector2(26, 7), Vector2(-24, 6), Vector2(-26, 10), Vector2(-22, 2), Vector2(27, -9), Vector2(0, -34)]
+	var hay: Array[Vector2] = [Vector2(24, 4), Vector2(26, 7), Vector2(-24, 6), Vector2(-26, 10), Vector2(-22, 2), Vector2(27, -9), Vector2(-8, -28)]
 	for hp in hay:
 		_place(Props.make_hay(), hp.x, hp.y, rng.randf() * PI)
 	var rsph := SphereMesh.new()
@@ -441,7 +539,7 @@ func _build_hay_and_rocks() -> void:
 			continue
 		if Vector2(x, z).distance_to(FARM) < 20.0 or Vector2(x, z).distance_to(Vector2(0, 40)) < 8.0:
 			continue
-		if Vector2(x, z).distance_to(AnimalData.AREA_CENTER) < 19.0 or _in_harbor(x, z):
+		if Vector2(x, z).distance_to(AnimalData.AREA_CENTER) < 19.0 or _in_harbor(x, z) or _keepout_hit(x, z):
 			continue
 		var s := rng.randf_range(0.4, 1.1)
 		rxf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * 1.2, s * 0.7, s)), Vector3(x, h + 0.15, z)))
@@ -455,7 +553,7 @@ func _build_hay_and_rocks() -> void:
 func _build_leaves() -> void:
 	leaves = CPUParticles3D.new()
 	leaves.name = "FallingLeaves"
-	leaves.amount = 110
+	leaves.amount = 110 if Quality.density >= 0.999 else 40
 	leaves.lifetime = 9.0
 	leaves.preprocess = 9.0
 	var quad := QuadMesh.new()

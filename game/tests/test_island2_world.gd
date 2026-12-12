@@ -79,5 +79,36 @@ func _run() -> void:
 	# map name
 	var tr: Node = main.find_child("Travel", true, false)
 	_check(tr != null and str(tr.get("MAP_NAMES")["autumn"]) == "Sonbahar Limanı", "map renamed Sonbahar Limanı")
+	# ---- north half (village, hall, smokehouse, shipyard, orchard, hill, north pier)
+	for k in ["village_square", "fish_hall", "smokehouse", "shipyard", "orchard", "viewpoint", "north_dock"]:
+		_check(w.get("poi").has(k), "poi %s exposed" % k)
+	for i in 4:
+		var hm: Node = w.get_node_or_null("villager_home_%d" % i)
+		_check(hm != null, "marker villager_home_%d" % i)
+		if hm != null:
+			_check(w.call("get_height_at", hm.position.x, hm.position.z) > -0.2, "villager_home_%d on land" % i)
+	_check(w.get_node_or_null("BoatSpot3") != null, "BoatSpot3 marker")
+	_check(w.get_node_or_null("ViewpointTop") != null, "ViewpointTop marker")
+	for k in ["village_square", "fish_hall", "smokehouse", "shipyard", "orchard", "viewpoint"]:
+		var pv: Vector3 = w.call("get_poi", k)
+		_check(pv.y > -0.2, "poi %s stands on land (y %.2f)" % [k, pv.y])
+	var hill: Vector3 = w.call("get_poi", "viewpoint")
+	_check(hill.y > 3.0, "lookout hill is high (%.1f)" % hill.y)
+	var sp3: Node3D = w.get_node_or_null("BoatSpot3")
+	if sp3 != null:
+		_check(w.call("get_height_at", sp3.position.x, sp3.position.z) < -0.4, "BoatSpot3 is open water")
+	var north: Node = w.get_node_or_null("North")
+	_check(north != null and _count(north) < 60, "north node count small")
+	# no tree trunks inside any building footprint
+	var tc: Node = w.get_node_or_null("TreeColliders")
+	var inside := 0
+	if tc != null:
+		for c in tc.get_children():
+			if c is CollisionShape3D:
+				var q := Vector2(c.position.x, c.position.z)
+				for r in w.get("solids"):
+					if (r as Rect2).grow(0.5).has_point(q):
+						inside += 1
+	_check(inside == 0, "no tree collider inside north solids (%d)" % inside)
 	print("RESULT ", "FAIL" if failed else "OK")
 	quit(1 if failed else 0)
