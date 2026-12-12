@@ -1,0 +1,189 @@
+extends Node
+## Store feature (fake store, no real money): diamond shop, parent gate, test purchases, rewarded-ad slot, gem sources.
+## Group "store_feature". Loaded on every map (main.gd) so diamonds and bought items travel to every island.
+## Docs: docs/MAGAZA_AKISI.md. Real Google Play Billing / StoreKit later only replaces `purchase_backend`.
+##
+## Events emitted: store_grant{item}, store_equip{item}, gems_earned{amount,reason}, gems_spent{amount,item},
+##                 store_purchase{sku,tl}, store_ad{slot}
+## Events listened: tutorial_done, house_upgrade, car_buy, dog_buy, harbor_level, boat_built, album_new
+
+const StoreData := preload("res://scripts/features/store/store_data.gd")
+const StorePanel := preload("res://scripts/features/store/store_panel.gd")
+const ParentGate := preload("res://scripts/features/store/parent_gate.gd")
+const FakePurchase := preload("res://scripts/features/store/fake_purchase_backend.gd")
+const FakeAd := preload("res://scripts/features/store/fake_ad_backend.gd")
+
+var purchase_backend: RefCounted = null
+var ad_backend: RefCounted = null
+var _undo_id: String = ""
+var _undo_until: float = 0.0
+
+
+func _ready() -> void:
+	add_to_group("store_feature")
+	purchase_backend = FakePurchase.new()
+	ad_backend = FakeAd.new()
+	GameState.game_event.connect(_on_event)
+	# a player who already finished the guide gets the daily diamond on arrival
+	get_tree().create_timer(2.5).timeout.connect(_claim_daily)
+
+
+# ---------------------------------------------------------------- gem sources
+func _on_event(ev: String, p: Dictionary) -> void:
+	match ev:
+		"tutorial_done":
+			_give_milestone("tutorial")
+			get_tree().create_timer(3.0).timeout.connect(_claim_daily)
+		"house_upgrade":
+			_give_milestone("house_%d" % int(p.get("level", 0)))
+		"car_buy":
+			_give_milestone("car_buy")
+		"dog_buy":
+			_give_milestone("dog_buy")
+		"harbor_level":
+			_give_milestone("harbor_%d" % int(p.get("level", 0)))
+		"boat_built":
+			_give_milestone("boat_built")
+		"album_new":
+			_check_album()
+
+
+func _give_milestone(key: String) -> void:
+	if not StoreData.MILESTONES.has(key):
+		return
+	var n := StoreData.claim_milestone(key)
+	if n > 0:
+		_gem_toast(n)
+
+
+func _check_album() -> void:
+	var h := get_tree().get_first_node_in_group("harbor_feature")
+	if h == null or not h.has_method("album_count"):
+		return
+	var c := int(h.call("album_count"))
+	for k in [3, 6, 9, 12, 13]:
+		if c >= k:
+			_give_milestone("album_%d" % k)
+
+
+func _claim_daily() -> void:
+	if not GameState.get_flag("tutorial_done"):
+		return   # the diamond counter stays hidden until the guide is over
+	var n := StoreData.claim_daily_auto()
+	if n > 0:
+		_gem_toast(n)
+
+
+func _gem_toast(n: int) -> void:
+	UI.toast("+%d elmas!" % n, Color(0.6, 0.9, 1.0))
+	Sfx.play("coin")
+
+
+# ---------------------------------------------------------------- panel
+func open_panel(tab: String = "gems") -> void:
+	StorePanel.open(self, tab)
+
+
+# ---------------------------------------------------------------- diamond items (child-facing, no parent gate)
+## Spends gems. Returns StoreData.buy_with_gems result. On success a 5 s undo window starts.
+func buy_item(id: String) -> String:
+	var r := StoreData.buy_with_gems(id)
+	if r == "ok":
+		_undo_id = id
+		_undo_until = Time.get_ticks_msec() / 1000.0 + StoreData.UNDO_SEC
+		var nm := str(StoreData.item(id).get("name", ""))
+		UI.celebrate(nm, "Seninle geliyor!", "gift")
+	return r
+
+
+func undo_available() -> bool:
+	return _undo_id != "" and Time.get_ticks_msec() / 1000.0 <= _undo_until
+
+
+## "Vazgeç": gives the gems back (only inside the undo window).
+func undo_last() -> bool:
+	if not undo_available():
+		return false
+	var id := _undo_id
+	_undo_id = ""
+	return StoreData.refund_item(id)
+
+
+# ---------------------------------------------------------------- real-money products (fake)
+## Starts the purchase of `sku`. Needs a passed parent gate. cb(status) with
+## "ok" | "gate" | "disabled" | "limit" | "unknown" | "cancelled" | "failed" | "unavailable".
+func purchase_product(sku: String, cb: Callable = Callable()) -> String:
+	var res := _precheck(sku)
+	if res != "ok":
+		if cb.is_valid():
+			cb.call(res)
+		return res
+	purchase_backend.call("purchase", sku, func(r: Dictionary) -> void:
+		var status := str(r.get("status", "failed"))
+		if bool(r.get("ok", false)):
+			var nm := StoreData.apply_product(sku, str(r.get("receipt", "")), str(r.get("store", "fake")))
+			GameState.emit_event("store_purchase", {"sku": sku, "tl": float(StoreData.PRODUCTS[sku]["tl"])})
+			UI.celebrate("Teşekkürler!", nm, "gift")
+			status = "ok"
+		elif status == "failed":
+			UI.toast("Olmadı, hiçbir şey düşmedi.", Color(1.0, 0.8, 0.6))
+		if cb.is_valid():
+			cb.call(status))
+	return "pending"
+
+
+func _precheck(sku: String) -> String:
+	var pr: Dictionary = StoreData.PRODUCTS.get(sku, {})
+	if pr.is_empty():
+		return "unknown"
+	if not bool(purchase_backend.call("is_available")):
+		return "unavailable"
+	if not ParentGate.is_valid():
+		return "gate"
+	return StoreData.can_spend_tl(float(pr["tl"]))
+
+
+func restore_purchases() -> int:
+	var n := StoreData.restore_purchases()
+	if n > 0:
+		UI.toast("%d şey geri geldi." % n, Color(0.7, 1.0, 0.7))
+	else:
+		UI.toast("Geri yüklenecek bir şey yok.", Color.WHITE)
+	return n
+
+
+# ---------------------------------------------------------------- rewarded ad (Android only, optional)
+## Watch a rewarded ad for +2 gems. Family Pack owners get it without an ad. Returns false if not allowed right now.
+## Needs the parent's permission the first time (ParentGate) - `ads_allowed` null = not asked yet.
+func watch_ad(slot: String = "gem_well", done: Callable = Callable()) -> bool:
+	if not StoreData.ad_button_visible():
+		return false
+	var allowed: Variant = StoreData.parent()["ads_allowed"]
+	if allowed == null:
+		ParentGate.open("Çocuğunuz kısa ödüllü reklam izleyebilsin mi?", func() -> void:
+			UI.open_dialog("Reklam izni", "Çocuğunuz kısa ödüllü reklam izleyebilsin mi? (Reklamlar isteğe bağlıdır.)",
+				[{"id": "yes", "text": "Evet", "icon": "check"}, {"id": "no", "text": "Hayır", "color": UI.COL_RED}],
+				func(id: String) -> void:
+					StoreData.set_parent_value("ads_allowed", id == "yes")
+					if id == "yes":
+						_run_ad(slot, done)
+					elif done.is_valid():
+						done.call(false), null, "lock"))
+		return true
+	_run_ad(slot, done)
+	return true
+
+
+func _run_ad(slot: String, done: Callable) -> void:
+	ad_backend.call("show_rewarded", slot, func(rewarded: bool) -> void:
+		if rewarded:
+			StoreData.record_ad(slot)
+			var p := StoreData.premium()
+			p["gems_earned_total"] = int(p["gems_earned_total"]) + StoreData.AD_GEMS
+			p["hud"] = true
+			GameState.set_data("premium", p)
+			GameState.add_gems(StoreData.AD_GEMS, "ad")
+			GameState.emit_event("store_ad", {"slot": slot})
+			_gem_toast(StoreData.AD_GEMS)
+		if done.is_valid():
+			done.call(rewarded))

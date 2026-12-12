@@ -7,6 +7,7 @@ const Layout := preload("res://scripts/core/layout.gd")
 const GuideScript := preload("res://scripts/features/guide/guide.gd")
 const GuideDraw := preload("res://scripts/features/guide/guide_draw.gd")
 const SettingsPanel := preload("res://scripts/ui/settings_panel.gd")
+const StoreHud := preload("res://scripts/features/store/store_hud.gd")
 
 var _root: Control
 var _top_left: VBoxContainer
@@ -151,6 +152,7 @@ func _build_top_left() -> void:
 	_settings_btn.add_child(gear)
 	_settings_btn.pressed.connect(_on_settings_pressed)
 	top_row.add_child(_settings_btn)
+	top_row.add_child(StoreHud.new())   # diamond counter + store button (hidden until the first diamond)
 	vb.add_child(top_row)
 
 	_tracker = PanelContainer.new()
