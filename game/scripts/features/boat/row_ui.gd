@@ -61,7 +61,7 @@ func _ready() -> void:
 		_add_btn(row, "Vur!", 0, UI.COL_ORANGE)
 	var player := GameState.get_player()
 	if player != null and player.has_method("set_controls_enabled"):
-		player.call("set_controls_enabled", false)
+		player.call("set_controls_enabled", false, "boat_row")
 
 
 func _add_btn(row: HBoxContainer, text: String, side: int, col: Color) -> void:
@@ -109,7 +109,7 @@ func _exit_tree() -> void:
 		return
 	var player := GameState.get_player()
 	if player != null and is_instance_valid(player) and player.has_method("set_controls_enabled"):
-		player.call("set_controls_enabled", true)
+		player.call("set_controls_enabled", true, "boat_row")
 
 
 func progress() -> float:
@@ -124,6 +124,6 @@ func _finish() -> void:
 		b.disabled = true
 	var player := GameState.get_player()
 	if player != null and player.has_method("set_controls_enabled"):
-		player.call("set_controls_enabled", true)
+		player.call("set_controls_enabled", true, "boat_row")
 	finished.emit()
 	queue_free()
