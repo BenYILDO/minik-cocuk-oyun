@@ -124,6 +124,21 @@ static func build(visual: Node3D, spec: Dictionary) -> Dictionary:
 		var bc: Color = spec.get("mustache_col", hair)
 		var bd := _add(head, _sphere(0.15), bc, Vector3(0, -0.03, 0.12))
 		bd.scale = Vector3(1.0, 0.55, 0.8)
+	if spec.get("glasses", false):   # round glasses (Deniz Nine): two thin rings + bridge
+		var gc := Color(0.45, 0.3, 0.18)
+		for sx in [-1.0, 1.0]:
+			var ring := MeshInstance3D.new()
+			var tm := TorusMesh.new()
+			tm.inner_radius = 0.05
+			tm.outer_radius = 0.064
+			tm.rings = 10
+			tm.ring_segments = 4
+			ring.mesh = tm
+			ring.material_override = mat(gc)
+			ring.rotation.x = PI * 0.5
+			ring.position = Vector3(sx * 0.09, 0.115, 0.228)
+			head.add_child(ring)
+		_add(head, _box(0.06, 0.012, 0.012), gc, Vector3(0, 0.12, 0.235))
 	_build_hair(head, spec.get("hair_style", "short"), hair)
 	_build_hat(head, spec.get("hat", "none"), spec.get("hat_col", Color(0.9, 0.8, 0.4)), hair)
 	# --- arms

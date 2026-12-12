@@ -16,6 +16,7 @@ const ReqPanel := preload("res://scripts/features/requests/request_panel.gd")
 const Icons := preload("res://scripts/core/icons.gd")
 const CropData := preload("res://scripts/features/farm/crop_data.gd")
 const Layout := preload("res://scripts/core/layout.gd")
+const VDataRef := preload("res://scripts/features/villagers/villager_data.gd")
 
 const STATE_KEY := "requests"
 const HEARTS_KEY := "villager_hearts"
@@ -60,7 +61,7 @@ func _ready() -> void:
 
 # ================================================================ state
 func _load_state() -> void:
-	var raw: Variant = GameState.get_data(STATE_KEY, {})
+	var raw: Variant = GameState.get_data(state_key(), {})
 	_st = raw if typeof(raw) == TYPE_DICTIONARY else {}
 	if typeof(_st.get("list")) != TYPE_ARRAY:
 		_st["list"] = []
@@ -76,12 +77,14 @@ func _load_state() -> void:
 	_st["done_total"] = int(_st.get("done_total", 0))
 	if typeof(_st.get("cut")) != TYPE_DICTIONARY:
 		_st["cut"] = {}
+	if typeof(_st.get("story_done")) != TYPE_ARRAY:
+		_st["story_done"] = []
 
 
 ## Defaults for every request field (backward compatible with older / partial saves).
 func _fix(r: Dictionary) -> Dictionary:
 	var base := {"id": "r_%d" % rng.randi(), "state": "new", "help": false, "coins": 0, "item_id": "", "item_n": 0,
-		"crop": "", "n": 1, "progress": 0}
+		"crop": "", "n": 1, "progress": 0, "need": "", "story": ""}
 	for k in base:
 		if not r.has(k):
 			r[k] = base[k]
@@ -95,7 +98,7 @@ func _fix(r: Dictionary) -> Dictionary:
 
 
 func _save() -> void:
-	GameState.set_data(STATE_KEY, _st)
+	GameState.set_data(state_key(), _st)
 	requests_changed.emit()
 
 
@@ -112,6 +115,10 @@ func find(id: String) -> Dictionary:
 
 ## The request of this villager that is still open (new / active); {} if none.
 func request_for(vname: String) -> Dictionary:
+	for r in _st["list"]:   # story requests first
+		var sd: Dictionary = r
+		if str(sd["villager"]) == vname and str(sd["state"]) != "done" and str(sd.get("story", "")) != "":
+			return sd
 	for r in _st["list"]:
 		var d: Dictionary = r
 		if str(d["villager"]) == vname and str(d["state"]) != "done":
@@ -165,8 +172,12 @@ func make_ctx(exclude: Array = []) -> Dictionary:
 	var d: Variant = GameState.get_data("dog", null)
 	if typeof(d) == TYPE_DICTIONARY and int((d as Dictionary).get("bond_xp", 0)) >= 50:
 		bond = 2
-	return {"crops": CropData.unlocked_ids(), "dog": dog_owned(), "bond": bond, "exclude": exclude,
+	var ctx := {"crops": CropData.unlocked_ids(), "dog": dog_owned(), "bond": bond, "exclude": exclude,
 		"day": "%d" % int(_st["gday"])}
+	if map_id() != "island":
+		ctx["pool"] = villager_pool()
+		ctx["goods"] = available_goods()
+	return ctx
 
 
 ## A new request day: open ones are replaced by fresh ones (accepted ones stay until finished).
@@ -175,14 +186,16 @@ func new_day(announce: bool = true) -> void:
 	var keep: Array = []
 	var excl: Array = []
 	for r in _st["list"]:
-		if str((r as Dictionary)["state"]) == "active":
+		var rd: Dictionary = r
+		if str(rd["state"]) == "active" or (str(rd.get("story", "")) != "" and str(rd["state"]) != "done"):
 			keep.append(r)
-			excl.append(str((r as Dictionary)["villager"]))
+			excl.append(str(rd["villager"]))
 	var fresh := RD.generate(rng, make_ctx(excl), RD.DAILY_COUNT)
 	for fr in fresh:  # island-1 earnings multiplier (shown and paid amount stay the same)
 		fr["coins"] = GameState.island_earn(int(fr["coins"]))
 	_st["list"] = keep + fresh
 	_st["date"] = GameState.today_key()
+	ensure_story(false)
 	var cut: Dictionary = _st["cut"]
 	for k in cut.keys():
 		var mr := request_for_kind(str(k), "mow")
@@ -234,6 +247,7 @@ func _bind() -> void:
 		new_day(not (_st["list"] as Array).is_empty())
 	else:
 		_sync_lawns()
+	ensure_story()
 	_refresh_marks()
 
 
@@ -415,6 +429,9 @@ func _on_event(ev: String, p: Dictionary) -> void:
 
 func handle_event(ev: String, p: Dictionary) -> void:
 	match ev:
+		"quest_complete", "boathouse_build", "house_upgrade":
+			if _bound:
+				ensure_story()
 		"dog_ball_throw":
 			_bump("dog_ball", true)
 		"dog_trick":
@@ -461,7 +478,7 @@ func on_villager_talk(v: Node, _player_node: Node) -> bool:
 
 
 func _have(r: Dictionary) -> int:
-	return GameState.get_count("crop_" + str(r["crop"]))
+	return GameState.get_count(RD.need_key(r))
 
 
 func open_request_dialog(r: Dictionary) -> void:
@@ -474,16 +491,16 @@ func open_request_dialog(r: Dictionary) -> void:
 	if state == "new":
 		msg = RD.offer_text(r, dog_name())
 		if kind == "deliver" and _have(r) >= int(r["n"]):
-			opts = [{"id": "give", "text": "Ver", "icon": Icons.resolve("crop_" + str(r["crop"])), "color": UI.COL_GREEN}, later]
+			opts = [{"id": "give", "text": "Ver", "icon": Icons.resolve(RD.need_key(r)), "color": UI.COL_GREEN}, later]
 		else:
 			var yes_text := "Tamam, getiririm!" if kind == "deliver" else "Tamam, yardım ederim!"
 			opts = [{"id": "yes", "text": yes_text, "icon": "check", "color": UI.COL_GREEN}, later]
 	else:
 		match kind:
 			"deliver":
-				msg = "Hâlâ %d %s bekliyorum. Sende %d tane var." % [int(r["n"]), RD.crop_name(str(r["crop"])).to_lower(), _have(r)]
+				msg = "Hâlâ %d %s bekliyorum. Sende %d tane var." % [int(r["n"]), RD.need_name(r).to_lower(), _have(r)]
 				if _have(r) >= int(r["n"]):
-					opts = [{"id": "give", "text": "Ver", "icon": Icons.resolve("crop_" + str(r["crop"])), "color": UI.COL_GREEN}, later]
+					opts = [{"id": "give", "text": "Ver", "icon": Icons.resolve(RD.need_key(r)), "color": UI.COL_GREEN}, later]
 				else:
 					opts = [{"id": "ok", "text": "Tamam", "icon": "check", "color": UI.COL_GREEN}]
 			"mow":
@@ -533,7 +550,7 @@ func accept_request(id: String) -> bool:
 	_refresh_marks()
 	match kind:
 		"deliver":
-			UI.toast("Tamam! %d %s götüreceksin." % [int(r["n"]), RD.crop_name(str(r["crop"])).to_lower()], Color(0.7, 1.0, 0.7))
+			UI.toast("Tamam! %d %s götüreceksin." % [int(r["n"]), RD.need_name(r).to_lower()], Color(0.7, 1.0, 0.7))
 		"mow":
 			_sync_lawns()
 			_ensure_mower()
@@ -557,8 +574,8 @@ func deliver_request(id: String) -> bool:
 	if r.is_empty() or str(r["kind"]) != "deliver" or str(r["state"]) == "done":
 		return false
 	var n := int(r["n"])
-	if not GameState.remove_item("crop_" + str(r["crop"]), n):
-		UI.toast("Yeterli %s yok!" % RD.crop_name(str(r["crop"])).to_lower(), Color(1.0, 0.7, 0.4))
+	if not GameState.remove_item(RD.need_key(r), n):
+		UI.toast("Yeterli %s yok!" % RD.need_name(r).to_lower(), Color(1.0, 0.7, 0.4))
 		return false
 	r["progress"] = n
 	_complete(r)
@@ -600,7 +617,103 @@ func _complete(r: Dictionary) -> void:
 	_refresh_marks()
 	add_hearts(vn, gained)
 	GameState.emit_event("request_done", {"villager": vn, "kind": str(r["kind"]), "help": bool(r["help"])})
+	var part := str(r.get("story", ""))
+	if part != "":
+		var sdn: Array = _st["story_done"]
+		if not sdn.has(part):
+			sdn.append(part)
+		_save()
+		GameState.emit_event("boat_part_earned", {"part": part, "item": str(r["item_id"]), "n": int(r["item_n"])})
 	_check_all_done()
+
+
+# ================================================================ maps + story requests
+func map_id() -> String:
+	var vm := get_tree().get_first_node_in_group("villager_manager") if is_inside_tree() else null
+	if vm != null and vm.get("map_id") != null:
+		return str(vm.get("map_id"))
+	return str(GameState.get_data("current_map", "island"))
+
+
+## Saved per island so trips do not wipe the other island's requests.
+func state_key() -> String:
+	var m := map_id()
+	return STATE_KEY if m == "island" else STATE_KEY + "_" + m
+
+
+func villager_pool() -> Array:
+	var m := map_id()
+	if m == "island":
+		return RD.VILLAGERS
+	return VDataRef.request_villagers(m)
+
+
+## Goods the player can get on this island (requests never ask for something unreachable).
+func available_goods() -> Array:
+	var out: Array = []
+	var m := map_id()
+	if m == "autumn":
+		out = ["fish_hamsi", "fish_sardalya", "fish_istavrit"]
+		if GameState.get_count("fish_cipura") > 0:
+			out.append("fish_cipura")
+		if GameState.get_level("barn_level") >= 1:
+			out.append_array(["prod_egg", "prod_milk", "prod_wool"])
+	elif m == "winter":
+		out = ["firewood"]
+	for g in ["apple", "smoked_fish", "honey"]:
+		if GameState.get_count(g) > 0 or GameState.get_flag("seen_" + g):
+			out.append(g)
+	return out
+
+
+func _quests() -> Node:
+	return get_tree().get_first_node_in_group("quest_manager") if is_inside_tree() else null
+
+
+## Is the story request for `part` due now? (its quest gate is passed, the part is not earned yet)
+func story_due(part: String) -> bool:
+	if map_id() != "island" or not RD.STORY.has(part):
+		return false
+	if (_st["story_done"] as Array).has(part) or find("story_" + part).size() > 0:
+		return false
+	var s: Dictionary = RD.STORY[part]
+	if GameState.get_count(str(s["item"])) > 0:
+		return false
+	var b: Variant = GameState.get_data("boat", {})
+	var boat: Dictionary = b if typeof(b) == TYPE_DICTIONARY else {}
+	var lvl := int(boat.get("level", 0))
+	if part == "sail_cloth":
+		if lvl >= 2 or bool(boat.get("sail_cloth", false)):
+			return false
+	elif bool(boat.get("built", false)) or lvl >= 1:
+		return false
+	elif typeof(boat.get("parts")) == TYPE_DICTIONARY and int((boat["parts"] as Dictionary).get(part, 0)) > 0:
+		return false
+	var q := _quests()
+	if q == null or not q.has_method("is_completed"):
+		return false
+	return bool(q.call("is_completed", str(s["after"])))
+
+
+## Add due story requests at once (no waiting for the morning). Returns how many were added.
+func ensure_story(announce: bool = true) -> int:
+	var added := 0
+	for part in RD.STORY:
+		if story_due(str(part)):
+			var r := RD.make_story(str(part))
+			# the villager's daily request (not yet accepted) makes room for the story one
+			for o in (_st["list"] as Array).duplicate():
+				var od: Dictionary = o
+				if str(od["villager"]) == str(r["villager"]) and str(od["state"]) == "new" and str(od.get("story", "")) == "":
+					(_st["list"] as Array).erase(o)
+			(_st["list"] as Array).append(r)
+			added += 1
+	if added > 0:
+		_save()
+		_refresh_marks()
+		if announce:
+			UI.toast_icon("boat", "Kayık için yardım lazım! Köylülere bak.", Color(1.0, 0.9, 0.6))
+	return added
 
 
 func _check_all_done() -> void:

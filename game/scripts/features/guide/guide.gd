@@ -11,6 +11,22 @@ const Layout := preload("res://scripts/core/layout.gd")
 const QD := preload("res://scripts/features/quests/quest_data.gd")
 const Icons := preload("res://scripts/core/icons.gd")
 const GuideDraw := preload("res://scripts/features/guide/guide_draw.gd")
+const Pirpir := preload("res://scripts/features/story/pirpir_model.gd")
+const SD := preload("res://scripts/features/story/story_data.gd")
+const RD := preload("res://scripts/features/requests/request_data.gd")
+## Story-chain targets per map: event -> world spot (HIKAYE 3.1, 4.7). Island boat spots: near the house / pier.
+const STORY_SPOTS := {
+	"island": {"boathouse_build": Vector2(58.0, 18.0), "boat_built": Vector2(58.0, 18.0), "boat_hitch": Vector2(58.0, 18.0),
+		"boat_launch": Vector2(-70.0, 68.0), "boat_launched": Vector2(-70.0, 68.0), "boat_row": Vector2(-70.0, 68.0),
+		"boat_upgrade": Vector2(-70.0, 68.0), "boat_upgraded": Vector2(-70.0, 68.0)},
+	"autumn": {"lighthouse_lit": Vector2(-46.0, 40.0), "smoke_done": Vector2(-26.0, -4.0), "bait_use": Vector2(-38.0, 62.0),
+		"deep_fish": Vector2(-38.0, 62.0), "album_new": Vector2(-38.0, 62.0), "harbor_level": Vector2(-27.0, 47.5),
+		"ship_done": Vector2(-27.0, 47.5), "boat_upgrade": Vector2(-44.0, -40.0), "boat_upgraded": Vector2(-44.0, -40.0),
+		"travel": Vector2(54.0, -34.0)},
+	"winter": {"cook": Vector2(-8.0, 15.0), "cafe_serve": Vector2(-8.0, 15.0), "cafe_upgrade": Vector2(-8.0, 15.0),
+		"greenhouse_build": Vector2(-26.0, 22.0), "sled_run": Vector2(0.0, -28.0), "snowman_build": Vector2(24.0, 22.0),
+		"wood_deliver": Vector2(-26.0, -10.0), "lighthouse3_lit": Vector2(-34.0, -36.0), "travel": Vector2(0.0, 44.0)},
+}
 
 signal changed
 
@@ -51,6 +67,7 @@ var _edge: Control
 var _edge_arrow: Control
 var _edge_icon: TextureRect
 var _edge_icon_name: String = ""
+var _pirpir: Dictionary = {}           # Pırpır the seagull rides the arrow (HIKAYE 1.2: the guide's face)
 
 
 func _ready() -> void:
@@ -139,6 +156,9 @@ func set_debug_quest(q: Dictionary) -> void:
 func compute_target(q: Dictionary, from: Vector3) -> Dictionary:
 	var ev := str(q.get("event", ""))
 	var f: Dictionary = q.get("filter", {})
+	var st := _story_target(ev, f, from)
+	if not st.is_empty():
+		return st
 	var kind := ""
 	var pos := Vector3.ZERO
 	var ok := true
@@ -228,6 +248,47 @@ func compute_target(q: Dictionary, from: Vector3) -> Dictionary:
 	if str(GameState.get_data("current_map", "island")) != "island" and not kind in ["farm"]:
 		ok = false
 	return _res(pos, kind, ok)
+
+
+## Story chain targets (villagers by id, story places, boat / harbor / winter spots). {} = not a story event.
+func _story_target(ev: String, f: Dictionary, from: Vector3) -> Dictionary:
+	var m := str(GameState.get_data("current_map", "island"))
+	match ev:
+		"talk":
+			var vm := get_tree().get_first_node_in_group("villager_manager")
+			if vm != null:
+				for v in vm.get("villagers"):
+					var d: Dictionary = v.get("data")
+					if str(d.get("id", "")) == str(f.get("who", "")):
+						return _res((v as Node3D).global_position, "villager")
+			return {}
+		"reach":
+			var places: Dictionary = SD.PLACES.get(m, {})
+			if places.has(str(f.get("place", ""))):
+				return _res(_g(places[str(f["place"])][0]), "place")
+			return {}
+		"boat_part_earned", "boat_part":
+			var rm := get_tree().get_first_node_in_group("request_manager")
+			if rm != null:
+				var part := str(f.get("part", ""))
+				if part != "" and RD.STORY.has(part) and rm.has_method("villager_pos"):
+					var vp: Vector3 = rm.call("villager_pos", str(RD.STORY[part]["villager"]))
+					if vp != Vector3.ZERO:
+						return _res(vp, "villager")
+				if rm.has_method("nearest_request_pos"):
+					var nr: Dictionary = rm.call("nearest_request_pos", from)
+					if bool(nr["ok"]):
+						return _res(nr["pos"], "villager")
+			return {}
+	var boat := get_tree().get_first_node_in_group("boat_feature")
+	if boat != null and boat.has_method("guide_pos"):
+		var bp: Variant = boat.call("guide_pos", ev)
+		if bp is Vector3:
+			return _res(bp, "boat")
+	var spots: Dictionary = STORY_SPOTS.get(m, {})
+	if spots.has(ev) and not (m == "island" and ev == "travel"):
+		return _res(_g(spots[ev]), "boat" if ev.begins_with("boat") or ev == "travel" else "place")
+	return {}
 
 
 func refresh_now() -> void:
@@ -460,6 +521,8 @@ func _animate(delta: float) -> void:
 		_arrow.rotation.y = lerp_angle(_arrow.rotation.y, want_yaw, 1.0 - exp(-12.0 * delta))
 	var bob := sin(_time * 4.0) * 0.16
 	var pulse := 1.0 + sin(_time * 4.0) * 0.05
+	if not _pirpir.is_empty():
+		Pirpir.flap(_pirpir, _time, 1.0)
 	if _player_indoors():
 		# indoor camera is close and low: small arrow at waist height, ahead of the player
 		var fwd := Vector3(dx, 0.0, dz).normalized() if _dist >= 0.05 else Vector3.ZERO
@@ -532,6 +595,10 @@ func _build_arrow() -> void:
 		hm.position = Vector3(0, 0, -0.3)
 		hm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_arrow.add_child(hm)
+	# Pırpır flies just above the arrow, looking the same way (-Z)
+	_pirpir = Pirpir.build(_arrow)
+	(_pirpir["root"] as Node3D).position = Vector3(0, 0.32, 0.25)
+	(_pirpir["root"] as Node3D).scale = Vector3.ONE * 1.15
 
 
 func _build_trail() -> void:

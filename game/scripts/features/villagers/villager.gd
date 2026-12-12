@@ -482,6 +482,13 @@ func talk(player: Node) -> void:
 		var pp := (player as Node3D).global_position
 		_face(Vector2(pp.x - global_position.x, pp.z - global_position.z), 1.0, 100.0)
 	GameState.emit_event("villager_talk", {"name": vname})
+	GameState.emit_event("talk", {"who": str(data.get("id", vname)), "name": vname})
+	# story hook (Pırpır / letters): a villager may have a story line first
+	var stn := get_tree().get_first_node_in_group("story")
+	if stn != null and stn.has_method("on_villager_talk") and bool(stn.call("on_villager_talk", self)):
+		_bubble.visible = false
+		_bubble_t = 0.0
+		return
 	# villager requests (Köylü İstekleri) take over the conversation when this villager has one
 	var rm := get_tree().get_first_node_in_group("request_manager")
 	if rm != null and rm.has_method("on_villager_talk") and bool(rm.call("on_villager_talk", self, player)):
@@ -494,6 +501,7 @@ func talk(player: Node) -> void:
 
 func _next_line() -> String:
 	var personal: Array = data.get("personal", [])
+	var tips: Array = VData.tips_for(str(mgr.get("map_id")) if mgr != null and mgr.get("map_id") != null else "island")
 	var act_lines: Array = VData.ACTIVITY.get(_act, VData.ACTIVITY["idle"])
 	var seq := 6
 	var i := line_i % seq
@@ -501,10 +509,10 @@ func _next_line() -> String:
 	match i:
 		0: return VData.GREET[randi() % VData.GREET.size()] + " Ben " + vname + "."
 		1: return act_lines[randi() % act_lines.size()]
-		2: return VData.TIPS[randi() % VData.TIPS.size()]
-		3: return personal[0] if personal.size() > 0 else VData.TIPS[0]
-		4: return VData.TIPS[randi() % VData.TIPS.size()]
-		_: return personal[personal.size() - 1] if personal.size() > 0 else VData.TIPS[1]
+		2: return tips[randi() % tips.size()]
+		3: return personal[0] if personal.size() > 0 else tips[0]
+		4: return tips[randi() % tips.size()]
+		_: return personal[personal.size() - 1] if personal.size() > 0 else tips[1]
 
 
 func _maybe_gift() -> void:

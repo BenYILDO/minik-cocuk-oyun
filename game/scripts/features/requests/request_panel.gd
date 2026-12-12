@@ -45,9 +45,9 @@ static func dialog_extra(mgr: Node, r: Dictionary) -> Control:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 14)
 	if str(r["kind"]) == "deliver":
-		var have := GameState.get_count("crop_" + str(r["crop"]))
+		var have := GameState.get_count(RD.need_key(r))
 		var ok := have >= int(r["n"])
-		row.add_child(UI.make_chip(str(r["crop"]), "%d/%d" % [mini(have, int(r["n"])), int(r["n"])],
+		row.add_child(UI.make_chip(RD.icon(r), "%d/%d" % [mini(have, int(r["n"])), int(r["n"])],
 			UI.COL_GREEN if ok else UI.COL_ORANGE, 28, 40.0))
 	elif str(r["state"]) == "active":
 		var pr := int(r["progress"])
@@ -134,7 +134,7 @@ static func _card(mgr: Node, r: Dictionary) -> Control:
 	var pr := int(r["progress"])
 	var tg := int(r["n"])
 	if str(r["kind"]) == "deliver":
-		pr = mini(GameState.get_count("crop_" + str(r["crop"])), tg) if not done else tg
+		pr = mini(GameState.get_count(RD.need_key(r)), tg) if not done else tg
 	if str(r["kind"]) != "park_tag":
 		var pb := HBoxContainer.new()
 		pb.add_theme_constant_override("separation", 10)
@@ -182,7 +182,10 @@ static func build(mgr: Node) -> Control:
 	flow.add_theme_constant_override("h_separation", 12)
 	flow.add_theme_constant_override("v_separation", 10)
 	vb.add_child(flow)
-	for vn in RD.VILLAGERS:
+	var friends: Array = RD.VILLAGERS
+	if mgr.has_method("villager_pool"):
+		friends = mgr.call("villager_pool")
+	for vn in friends:
 		var c := UI.make_card(Color(1, 0.97, 0.97), Color(0.95, 0.75, 0.8))
 		c.custom_minimum_size.x = 372
 		var v := VBoxContainer.new()
