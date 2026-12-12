@@ -16,12 +16,14 @@ const FEATURES := {
 		"res://scenes/features/travel.tscn",
 		"res://scenes/features/villagers.tscn",
 		"res://scenes/features/requests.tscn",
+		"res://scenes/features/boat.tscn",
 	],
 	"autumn": [
 		"res://scenes/features/farm.tscn",
 		"res://scenes/features/animals.tscn",
 		"res://scenes/features/harbor.tscn",
 		"res://scenes/features/travel.tscn",
+		"res://scenes/features/boat.tscn",
 	],
 }
 ## Always-on UI/systems instanced last.

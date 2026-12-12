@@ -12,6 +12,7 @@ signal game_event(event_name: String, payload: Dictionary)
 signal interaction_prompt_changed(text: String)
 
 const SaveStoreLocal := preload("res://scripts/core/local_json_store.gd")
+const BoatData := preload("res://scripts/features/boat/boat_data.gd")
 const REAL_SAVE_PATH := "user://save.json"
 const SAVE_VERSION := 2
 const AUTOSAVE_INTERVAL := 20.0
@@ -231,6 +232,14 @@ func _migrate(blob: Dictionary) -> Dictionary:
 		out["data"] = {}
 	if not out.has("saved_at"):
 		out["saved_at"] = 0.0
+	# boat chain (HIKAYE 5.2): fill data.boat; a save with "autumn" unlocked counts as a launched level-2 boat
+	var dd: Dictionary = out["data"]
+	if dd.has("boat") or (dd.get("unlocked_maps", []) is Array and (dd.get("unlocked_maps", []) as Array).has("autumn")):
+		dd["boat"] = BoatData.normalize(dd.get("boat", null), dd.get("unlocked_maps", []))
+		if int(dd["boat"].get("level", 0)) >= 1 and bool(dd["boat"].get("launched", false)):
+			var fl: Dictionary = dd.get("flags", {}) if dd.get("flags", {}) is Dictionary else {}
+			fl["boat_launched"] = true
+			dd["flags"] = fl
 	# future: if v < 3: ... transform ...
 	out["save_version"] = maxi(v, SAVE_VERSION)
 	out.erase("version")
