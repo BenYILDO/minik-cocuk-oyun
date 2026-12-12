@@ -45,6 +45,8 @@ const DEAD_ZONE := deg_to_rad(4.0)
 const BACKPEDAL_START := deg_to_rad(110.0)   # beyond this the pull fades out ...
 const BACKPEDAL_END := deg_to_rad(150.0)     # ... and is zero (walking toward the camera)
 const PITCH_RETURN_RATE := 1.2
+const VEH_YAW_RATE := 5.0        # araç kamerası arka konuma yumuşak kilit
+const VEH_RETURN_RATE := 1.6     # elle çevirdikten sonra arkaya dönüş hızı
 
 @onready var yaw_pivot: Node3D = $YawPivot
 @onready var pitch_pivot: Node3D = $YawPivot/PitchPivot
@@ -74,6 +76,9 @@ var _indoor: bool = false
 var _indoor_blend: float = 0.0
 var _visual: Node3D = null
 var _visual_owner: Node3D = null
+var _veh_yaw: float = 0.0          # araç modu: aracın yumuşatılmış yönü (kamera hep arkasında)
+var _veh_off: float = 0.0          # araç modu: oyuncunun verdiği ek açı; bırakınca 0'a döner
+var _was_veh: bool = false
 
 
 func _ready() -> void:
@@ -128,6 +133,7 @@ func reset_touch_state() -> void:
 	_cam_touch = -1
 	_touches.clear()
 	_pinching = false
+	_manual_t = 0.0
 
 
 func _notification(what: int) -> void:
@@ -213,7 +219,11 @@ func _pinch_span() -> float:
 
 
 func _rotate_by(rel: Vector2, sens: float) -> void:
-	yaw = wrapf(yaw - rel.x * sens, -PI, PI)
+	if _is_vehicle():
+		_veh_off = wrapf(_veh_off - rel.x * sens, -PI, PI)
+		yaw = wrapf(_veh_yaw + _veh_off, -PI, PI)
+	else:
+		yaw = wrapf(yaw - rel.x * sens, -PI, PI)
 	pitch = clampf(pitch - rel.y * sens, MIN_PITCH, MAX_PITCH)
 	_manual_t = MANUAL_PAUSE
 	_apply_rotation()
@@ -250,9 +260,6 @@ func _target_heading() -> Vector4:
 	fwd = fwd.normalized()
 	if v.dot(fwd) < FOLLOW_MIN_SPEED:
 		return Vector4(0, 0, 0, 0)
-	var fa: Variant = body.get("follow_allowed")
-	if fa != null and not bool(fa):
-		return Vector4(0, 0, 0, 0)   # joystick yana itiliyken kamera arkaya geçmesin
 	return Vector4(fwd.x, spd, fwd.z, 1)
 
 
@@ -261,6 +268,8 @@ func _auto_follow(delta: float) -> void:
 		_manual_t = maxf(0.0, _manual_t - delta)
 	if is_user_rotating() or target == null or not is_instance_valid(target):
 		return
+	if _is_vehicle():
+		return                      # araç modu: _update_vehicle_yaw() sabit arkadan takip eder
 	var h := _target_heading()
 	if h.y <= 0.0:
 		return
@@ -300,6 +309,24 @@ func _cast_arm(length: float, margin: float, extra: float = 0.0) -> float:
 	return maxf(0.0, length * float(r[0]) - margin)
 
 
+## Araç modu: kamera aracın yönüne kilitli (hız/geri vites fark etmez), yumuşak. Oyuncu çevirirse
+## _veh_off kadar kayar; bıraktıktan MANUAL_PAUSE sonra yavaşça arkaya döner.
+func _update_vehicle_yaw(delta: float) -> void:
+	var heading := target.global_rotation.y
+	if not _was_veh:
+		_was_veh = true
+		_veh_yaw = yaw                     # biniş: mevcut açıdan yumuşak geçiş
+		_veh_off = 0.0
+	_veh_yaw = wrapf(_veh_yaw + angle_difference(_veh_yaw, heading) * (1.0 - exp(-VEH_YAW_RATE * delta)), -PI, PI)
+	var dragging := _rmb_down or _cam_touch != -1 or _pinching
+	if _manual_t <= 0.0 and not dragging:
+		_veh_off = wrapf(_veh_off * exp(-VEH_RETURN_RATE * delta), -PI, PI)
+		if absf(_veh_off) < 0.002:
+			_veh_off = 0.0
+	yaw = wrapf(_veh_yaw + _veh_off, -PI, PI)
+	_apply_rotation()
+
+
 func _is_vehicle() -> bool:
 	return target != null and is_instance_valid(target) and target.has_method("top_speed")
 
@@ -307,6 +334,11 @@ func _is_vehicle() -> bool:
 func _process(delta: float) -> void:
 	_frame_i += 1
 	_auto_follow(delta)
+	if _is_vehicle():
+		_update_vehicle_yaw(delta)
+	elif _was_veh:
+		_was_veh = false
+		_veh_off = 0.0
 	_indoor_blend = move_toward(_indoor_blend, 1.0 if _indoor else 0.0, delta * 2.5)
 	var ib := smoothstep(0.0, 1.0, _indoor_blend)
 

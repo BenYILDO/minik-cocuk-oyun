@@ -22,6 +22,7 @@ var is_touch: bool = false
 ## effective factor = BASE_SCALE * GameState.get_button_scale() (Küçük 0.8 / Orta 1.0 / Büyük 1.25).
 const BASE_SCALE := 0.72
 var _k: float = 1.0
+var car_touch: Control           # arabadayken ◀ ▶ + gaz/fren (CarTouch); joystick + zıpla/koş o zaman gizli
 
 
 class TouchButton extends Control:
@@ -129,6 +130,14 @@ class TouchButton extends Control:
 		var white := Color.WHITE
 		var edge := color.darkened(0.45)
 		match symbol:
+			"left", "right":
+				var dirx := -1.0 if symbol == "left" else 1.0
+				var tri := [Vector2(0.4 * dirx, 0.0), Vector2(-0.3 * dirx, -0.5), Vector2(-0.3 * dirx, 0.5)]
+				var tri_o := []
+				for p in tri:
+					tri_o.append((p as Vector2) * 1.16)
+				_poly(cc, r * 0.7, tri_o, edge)
+				_poly(cc, r * 0.7, tri, white)
 			"jump":
 				var pts := [Vector2(0, -0.5), Vector2(0.5, 0.02), Vector2(0.22, 0.02), Vector2(0.22, 0.5),
 					Vector2(-0.22, 0.5), Vector2(-0.22, 0.02), Vector2(-0.5, 0.02)]
@@ -157,9 +166,13 @@ class TouchButton extends Control:
 			_:
 				var font := ThemeDB.fallback_font
 				var fs := 30
-				var ts := font.get_string_size(label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
-				draw_string(font, Vector2(c.x - ts.x * 0.5, c.y + fs * 0.35), label_text,
-					HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
+				var lines := label_text.split("\n")
+				var y0 := c.y + fs * 0.35 - (lines.size() - 1) * fs * 0.55
+				for ln in lines:
+					var ts := font.get_string_size(ln, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+					draw_string(font, Vector2(c.x - ts.x * 0.5, y0), ln,
+						HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
+					y0 += fs * 1.1
 
 
 static func touch_mode() -> bool:
@@ -245,6 +258,10 @@ func _ready() -> void:
 	prompt_label.visible = false
 	controls_root.add_child(prompt_label)
 
+	car_touch = (load("res://scripts/features/car/car_touch.gd") as GDScript).new() as Control
+	controls_root.add_child(car_touch)
+	GameState.game_event.connect(_on_game_event)
+
 	hint_label = Label.new()
 	hint_label.name = "HintLabel"
 	hint_label.text = "WASD: yürü • Shift: koş • Space: zıpla • E: etkileşim • Sağ tık: kamera"
@@ -268,6 +285,9 @@ func _ready() -> void:
 	# One gate for everything that owns the screen: hide + reset while blocked.
 	UI.blocking_changed.connect(_on_blocking_changed)
 	_on_blocking_changed(UI.is_blocking())
+	var cf := get_tree().get_first_node_in_group("car_feature")
+	if cf != null and bool(cf.get("driving")):
+		_set_car_mode(true)
 
 
 func _notification(what: int) -> void:
@@ -275,6 +295,24 @@ func _notification(what: int) -> void:
 			or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		if joystick != null:
 			_release_all()
+
+
+func _on_game_event(ev: String, _payload: Dictionary) -> void:
+	if ev == "car_enter":
+		_set_car_mode(true)
+	elif ev == "car_exit":
+		_set_car_mode(false)
+
+
+## Arabadayken joystick (+ zıpla/koş) gizlenir, araba kontrolleri gelir; inince tersi.
+func _set_car_mode(on: bool) -> void:
+	_release_all()
+	joystick.visible = not on
+	jump_button.visible = not on
+	run_button.visible = not on
+	car_touch.call("set_active", on)
+	hint_label.text = "W/↑: gaz • S/↓: fren-geri • A/D ←/→: direksiyon • Boşluk: korna • E: in • Sağ tık: kamera" \
+		if on else "WASD: yürü • Shift: koş • Space: zıpla • E: etkileşim • Sağ tık: kamera"
 
 
 func _on_blocking_changed(blocked: bool) -> void:
@@ -400,5 +438,7 @@ func _release_all() -> void:
 		run_button.queue_redraw()
 	if joystick != null:
 		joystick.cancel_touch()
+	if car_touch != null:
+		car_touch.call("release_all")
 	for a in ["interact", "jump", "run"]:
 		Input.action_release(a)
