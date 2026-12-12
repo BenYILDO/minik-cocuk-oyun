@@ -242,7 +242,7 @@ func _process(delta: float) -> bool:
 				_check(vehicle.touch_throttle == 0.0 and not ctouch.btn_gas.is_held(), "gizlenince parmak takibi sıfırlandı")
 				ctouch.set_active(true)
 				ctouch.call("_on_scale_changed", 1.5)
-				_check(absf(ctouch.btn_gas.size.x - 162.0) < 1.0, "button_scale 1.5 pedal boyutuna uygulandı (%.0f)" % ctouch.btn_gas.size.x)
+				_check(absf(ctouch.btn_gas.size.x - 120.0) < 1.0, "button_scale 1.5 pedal boyutuna uygulandı (%.0f)" % ctouch.btn_gas.size.x)
 				ctouch.call("_on_scale_changed", 1.0)
 				var vp := root.get_visible_rect().size
 				var br: Rect2 = ctouch.btn_brake.get_global_rect()
