@@ -269,16 +269,19 @@ func _story_target(ev: String, f: Dictionary, from: Vector3) -> Dictionary:
 			return {}
 		"boat_part_earned", "boat_part":
 			var rm := get_tree().get_first_node_in_group("request_manager")
-			if rm != null:
-				var part := str(f.get("part", ""))
-				if part != "" and RD.STORY.has(part) and rm.has_method("villager_pos"):
-					var vp: Vector3 = rm.call("villager_pos", str(RD.STORY[part]["villager"]))
-					if vp != Vector3.ZERO:
-						return _res(vp, "villager")
-				if rm.has_method("nearest_request_pos"):
-					var nr: Dictionary = rm.call("nearest_request_pos", from)
-					if bool(nr["ok"]):
-						return _res(nr["pos"], "villager")
+			var part := str(f.get("part", ""))
+			if rm != null and part != "" and RD.STORY.has(part) and rm.has_method("villager_pos"):
+				var vp: Vector3 = rm.call("villager_pos", str(RD.STORY[part]["villager"]))
+				if vp != Vector3.ZERO:
+					return _res(vp, "villager")
+			# no specific part: the boat feature (boathouse board) first, then the nearest villager request
+			var bf := get_tree().get_first_node_in_group("boat_feature")
+			if part == "" and bf != null and bf.has_method("guide_pos") and bf.call("guide_pos", ev) is Vector3:
+				return _res(bf.call("guide_pos", ev), "boat")
+			if rm != null and rm.has_method("nearest_request_pos"):
+				var nr: Dictionary = rm.call("nearest_request_pos", from)
+				if bool(nr.get("ok", false)):
+					return _res(nr["pos"], "villager")
 			return {}
 	var boat := get_tree().get_first_node_in_group("boat_feature")
 	if boat != null and boat.has_method("guide_pos"):
@@ -410,7 +413,7 @@ func _current_quest() -> Dictionary:
 
 # ================================================================ update
 func _on_data_changed(key: String, _v: Variant) -> void:
-	if key == "quests" or key == "requests":
+	if key == "quests" or key.begins_with("requests"):
 		refresh_now()
 
 

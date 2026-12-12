@@ -54,7 +54,7 @@ const MAIN: Array = [
 	{"id": "m_boathouse", "title": "Kayıkhane", "desc": "Evinin yanına kayıkhane kur.", "icon": "hammer",
 		"event": "boathouse_build", "count": 1, "coins": 100, "st": ["boathouse", 1], "map": "island"},
 	{"id": "m_boat_parts", "title": "Kayık Parçaları", "desc": "5 parçayı topla: tahta, ip, çivi, kürek, boya.", "icon": "boat",
-		"event": "boat_part", "count": 5, "coins": 150, "st": ["boat_parts", 5], "map": "island"},
+		"event": "boat_part", "count": 5, "coins": 150, "st": ["boat_parts", 5], "st_only": true, "map": "island"},
 	{"id": "m_boat_build", "title": "Kayığı Yap", "desc": "Kayıkhanede çekiçle kayığını yap.", "icon": "hammer",
 		"event": "boat_built", "count": 1, "coins": 200, "st": ["boat_built", 1], "map": "island"},
 	{"id": "m_trailer", "title": "Römork", "desc": "Oto Galeri'den römork al, kayığı arabana tak.", "icon": "car",

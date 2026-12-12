@@ -115,7 +115,10 @@ func defs_for_map() -> Array:
 		for st in steps:
 			var sd: Dictionary = st
 			if str(sd["t"]) == "home" and (_homes.is_empty() or int(d["house"]) >= _homes.size()):
-				fixed.append({"t": "do", "n": str(first["n"]), "a": "stand", "d": float(sd.get("d", 15.0)), "yaw": float(first.get("yaw", 0.0))})
+				var stand := {"t": "do", "n": str(first["n"]), "a": "stand", "d": float(sd.get("d", 15.0)), "yaw": float(first.get("yaw", 0.0))}
+				if first.has("s"):
+					stand["s"] = first["s"]   # stand on the first spot, not wherever the previous step left _spot
+				fixed.append(stand)
 			else:
 				fixed.append(sd)
 		d["steps"] = fixed

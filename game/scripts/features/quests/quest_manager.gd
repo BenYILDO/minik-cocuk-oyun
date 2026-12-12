@@ -124,7 +124,7 @@ func _on_event(ev: String, p: Dictionary) -> void:
 		_save()
 	var changed := false
 	var mq := QD.get_main(int(_q["main_index"]))
-	if not mq.is_empty() and QD.matches(mq, ev, p):
+	if not mq.is_empty() and QD.matches(mq, ev, p) and not _state_only(mq):
 		var a := QD.amount(mq, p)
 		if a > 0:
 			_q["main_progress"] = int(_q["main_progress"]) + a
@@ -218,6 +218,14 @@ func is_state_done(q: Dictionary) -> bool:
 		if state_value(str(st2[0])) >= int(st2[1]):
 			return true
 	return false
+
+
+## "st_only" quests count only the saved state once the owning package writes it (e.g. boat_part fires per
+## piece: 6 wood pieces must not finish "5 parts"); without that state the events still count.
+func _state_only(q: Dictionary) -> bool:
+	if not bool(q.get("st_only", false)):
+		return false
+	return typeof(_boat().get("parts")) == TYPE_DICTIONARY
 
 
 func _boat() -> Dictionary:
