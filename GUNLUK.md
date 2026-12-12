@@ -472,6 +472,42 @@ Görevleri:
 - Kullanıcı limitlere dikkat çektiği için Dalga 3'ü başlatmadım. Dalga 3: kafe pişir-sun, kızak,
   kardan adam, penguen, Gemini çizimine göre martı/Nine modelleri.
 
+### 19:30 → 20:20 — Kullanıcı geri bildirimi: arayüz, araba, elmas (3 Sonnet ajanı)
+- **Kullanıcının şikâyetleri:**
+  - Okun üstünde anlamsız martı duruyor.
+  - Üst köşeler karışık: ayarlar, giysi ve elmas dağınık; görev kartının yanında boşluk var.
+  - Düğmeler çok büyük.
+  - Araba baktığın yöne gidiyor, kullanmak zor.
+  - "Büyüklere göster" gereksiz.
+  - Elmas anlamsız.
+- **Yapılanlar:**
+  - **Arayüz:**
+    - Martı oktan kaldırıldı; Pırpır sadece mektup getirirken görünüyor.
+    - Sol üstte altın ve elmas tek kapsülde; görev kartının gizle düğmesi kartın içinde.
+    - Sağ üstte Görevler, Çanta, Ödül, Mağaza ve Ayarlar aynı sırada.
+    - **Ayarlar → Düğme boyutu: Küçük / Orta / Büyük.** Orta, eskisinden ~%28 küçük.
+    - Ebeveyn sorusu sadece gerçek para paketinde var, tek adım (7 × 8 gibi).
+  - **Araba:**
+    - W ileri, S fren/geri, A/D direksiyon (kameradan bağımsız).
+    - Kamera arkada sabit; sağ tık ya da parmakla çevrilince dönüyor, 1,5 sn sonra arkaya geri geliyor.
+    - Telefonda arabadayken joystick yerine ◀ ▶ ve GAZ/FREN pedalları var. Pedalları birleştirirken ben
+      küçülttüm (66/80 px); ayardan büyütülebiliyor.
+    - Yıldız Turbo gerçekten en hızlı seviye (+%20).
+  - **Elmas:**
+    - Dostlar her adada seninle geliyor ve işe yarıyor:
+      - Kedi Pamuk (120): hazır ürünleri topluyor.
+      - Tavşan Fıstık (150): tarlayı %10 hızlandırıyor.
+      - Midilli Bulut (250): yürüme +%15.
+    - Altın aletler:
+      - Sulama Kabı: 3x3 parsel suluyor.
+      - Olta: nadir balık x1,5.
+      - Kova: tek dokunuşla bütün ahırı topluyor.
+    - Ekstra parsel ve ahır bölmesi. Ev süsü paketi.
+    - Mağaza sekmeleri: Dostlar / Altın Aletler / Süsler / Elmas Paketleri.
+    - İlk görevde 30 elmas hediye ve "Yeni!" ipucu.
+- **Birleştirme:** 2 küçük çakışma elle çözüldü (mağaza paneli ve dokunmatik kontroller).
+  43 testin hepsi geçiyor. APK derlendi (20:19). GitHub'a gönderildi, IPA bulutta derleniyor.
+
 ## Nerede kaldık / sıradaki işler
 > Güncelleme: 10 Aralık 2026, ~15:50. Tüm iş `gelistirme-10-aralik` dalında, GitHub'a gönderildi.
 
