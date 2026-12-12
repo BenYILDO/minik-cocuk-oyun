@@ -1,9 +1,9 @@
 extends VBoxContainer
-## Parent gate: "Kırk yedi yazın" (a random two-digit number written in words) + a big 0-9 keypad.
-## A child who cannot read cannot pass; a parent needs ~10 seconds. 3 wrong answers lock it for 30 s.
-##   ParentGate.open("Reklam izni", func(): ...)     # modal on its own
-##   embed an instance (signals passed / cancelled) inside another panel
-## After a pass the gate stays "open" for GATE_VALID_MS so the Packs tab / purchase flow does not ask twice.
+## Parent gate for REAL-MONEY purchases only (one step): a small multiplication question "7 × 8 = ?" + 0-9 keypad.
+## A small child cannot answer it; a parent needs a second. 3 wrong answers lock it for 30 s.
+##   ParentGate.open("Aile Paketi - 99,99 TL", func(): ...)     # modal on its own, asks EVERY time
+## Diamond shopping and browsing the store never ask. After a pass `is_valid()` is true for GATE_VALID_MS
+## (the purchase flow checks it right after the question).
 
 const StoreData := preload("res://scripts/features/store/store_data.gd")
 
@@ -13,7 +13,9 @@ signal cancelled
 static var passed_at_msec: int = -1000000
 
 var reason: String = ""
-var target: int = 0
+var a: int = 7
+var b: int = 8
+var target: int = 56
 var typed: String = ""
 var fails: int = 0
 var _disp: Label
@@ -37,11 +39,8 @@ static func reset() -> void:
 	passed_at_msec = -1000000
 
 
-## Modal parent gate; on_pass is called after the panel closed. Already-valid gates pass at once.
+## Modal parent gate; on_pass is called after the panel closed. Always asks (real money).
 static func open(why: String, on_pass: Callable, on_cancel: Callable = Callable()) -> void:
-	if is_valid():
-		on_pass.call()
-		return
 	var g: VBoxContainer = (load("res://scripts/features/store/parent_gate.gd") as GDScript).new()
 	g.set("reason", why)
 	g.connect("passed", func() -> void:
@@ -51,34 +50,35 @@ static func open(why: String, on_pass: Callable, on_cancel: Callable = Callable(
 		UI.close_panels()
 		if on_cancel.is_valid():
 			on_cancel.call())
-	UI.open_custom("Büyükler için", g, "lock")
+	UI.open_custom("Satın alma onayı", g, "lock")
 
 
 # ---------------------------------------------------------------- UI
 func _ready() -> void:
 	_rng.randomize()
-	add_theme_constant_override("separation", 12)
+	add_theme_constant_override("separation", 6)
 	_new_target()
 	if reason != "":
 		var r := UI.make_label(reason, 24, UI.COL_MUTED)
 		r.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		r.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		add_child(r)
-	_prompt = UI.make_label("", 44, Color(0.72, 0.36, 0.05), true)
+	_prompt = UI.make_label("", 48, Color(0.72, 0.36, 0.05), true)
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_prompt.custom_minimum_size.x = 420
+	_prompt.custom_minimum_size.x = 300
 	add_child(_prompt)
 	var disp_card := PanelContainer.new()
 	disp_card.add_theme_stylebox_override("panel", UI.make_style(Color.WHITE, 20, UI.COL_ORANGE, 4, 20, 6))
-	disp_card.custom_minimum_size = Vector2(260, 78)
+	disp_card.custom_minimum_size = Vector2(180, 56)
 	disp_card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_disp = UI.make_label("", 52, UI.COL_INK, true)
+	_disp = UI.make_label("", 38, UI.COL_INK, true)
 	_disp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	disp_card.add_child(_disp)
 	add_child(disp_card)
 	_msg = UI.make_label("", 24, UI.COL_RED, true)
 	_msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_msg.custom_minimum_size.y = 0
 	add_child(_msg)
 	var grid := GridContainer.new()
 	grid.columns = 3
@@ -91,7 +91,7 @@ func _ready() -> void:
 	grid.add_child(_key("Sil", UI.COL_ORANGE, erase))
 	grid.add_child(_key("0", UI.COL_BLUE, func() -> void: press(0)))
 	grid.add_child(_key("Tamam", UI.COL_GREEN, func() -> void: submit()))
-	var cancel := UI.make_button("Vazgeç", UI.COL_RED, Vector2(220, 64), 26)
+	var cancel := UI.make_button("Vazgeç", UI.COL_RED, Vector2(200, 48), 24)
 	cancel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	cancel.pressed.connect(func() -> void: cancelled.emit())
 	add_child(cancel)
@@ -100,21 +100,22 @@ func _ready() -> void:
 
 
 func _key(text: String, col: Color, cb: Callable) -> Button:
-	var b := UI.make_button(text, col, Vector2(120, 70), 32 if text.length() < 3 else 24)
+	var b := UI.make_button(text, col, Vector2(96, 50), 28 if text.length() < 3 else 24)
 	b.pressed.connect(cb)
 	_keys.append(b)
 	return b
 
 
 func _new_target() -> void:
-	target = _rng.randi_range(12, 98)
+	a = _rng.randi_range(3, 9)
+	b = _rng.randi_range(3, 9)
+	target = a * b
 	typed = ""
 
 
 func _refresh() -> void:
 	if _prompt != null:
-		var w := StoreData.number_words(target)
-		_prompt.text = w.substr(0, 1).to_upper() + w.substr(1) + " yazın"
+		_prompt.text = "%d × %d = ?" % [a, b]
 	if _disp != null:
 		_disp.text = typed if typed != "" else "_ _"
 

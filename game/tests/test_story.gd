@@ -141,7 +141,7 @@ func _run() -> void:
 	ui.call("close_panels")
 	var bird: Node3D = story.find_child("Pirpir", true, false)
 	_check(bird != null and bird.find_child("WingL", true, false) != null, "story Pırpır model (body + wings)")
-	_check(guide != null and guide.find_child("Pirpir", true, false) != null, "guide arrow carries Pırpır")
+	_check(guide == null or guide.find_child("Pirpir", true, false) == null, "guide arrow no longer carries Pırpır")
 	var board: Node3D = story.find_child("MapBoard", true, false)
 	_check(board != null and board.find_child("*", true, false) != null, "map board stands in front of the house")
 	story.call("open_map_panel")

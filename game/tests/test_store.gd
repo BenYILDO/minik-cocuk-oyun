@@ -82,10 +82,16 @@ func _run() -> void:
 	await _frames(2)
 	_check(ui.call("is_custom_open"), "closet tab")
 	ui.call("close_panels")
-	store.call("open_panel", "packs")   # no gate yet -> parent gate shows instead
+	store.call("open_panel", "packs")   # browsing is free: no gate, the panel itself opens
 	await _frames(3)
-	_check(ui.call("is_custom_open"), "packs tab asks the parent gate first")
+	_check(ui.call("is_custom_open"), "packs tab opens without a gate")
+	_check(not ParentGate.is_valid(), "browsing the store never passes/asks the gate")
 	ui.call("close_panels")
+	# button size setting (HUD + touch buttons + car pedals read it)
+	_check(is_equal_approx(float(gs.call("get_button_scale")), 1.0), "button scale defaults to 1.0")
+	gs.call("set_button_scale", 1.25)
+	_check(is_equal_approx(float((gs.get("data")["settings"] as Dictionary)["button_scale"]), 1.25), "button_scale saved in data.settings")
+	gs.call("set_button_scale", 1.0)
 
 	# 4. parent gate
 	var gate: VBoxContainer = (load("res://scripts/features/store/parent_gate.gd") as GDScript).new()

@@ -223,7 +223,7 @@ func _run() -> void:
 	if hud != null:
 		_check("bottom pill hidden on touch", not (hud.get("_prompt_pill") as Control).visible)
 		var gear: Control = hud.get("_settings_btn")
-		_check("settings gear >= 88 px", gear.size.x >= 88.0 and gear.size.y >= 88.0)
+		_check("settings gear >= 52 px (Küçük)", gear.size.x >= 52.0 and gear.size.y >= 52.0)
 	# the car writes the prompt directly: the player's cache follows, so its next write is not skipped
 	player.set("_prompt", "x")
 	gs.set_interaction_prompt("")

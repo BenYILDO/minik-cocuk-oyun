@@ -12,6 +12,8 @@ signal data_changed(key: String, value: Variant)
 signal game_event(event_name: String, payload: Dictionary)
 ## Player-facing interaction prompt (empty string = hide).
 signal interaction_prompt_changed(text: String)
+## On-screen button size multiplier changed (settings: Küçük 0.8 / Orta 1.0 / Büyük 1.25). Saved in data["settings"]["button_scale"].
+signal button_scale_changed(scale: float)
 
 const SaveStoreLocal := preload("res://scripts/core/local_json_store.gd")
 const BoatData := preload("res://scripts/features/boat/boat_data.gd")
@@ -157,6 +159,21 @@ func set_data(key: String, value: Variant) -> void:
 	data[key] = value
 	_dirty = true
 	data_changed.emit(key, value)
+
+
+## Button size multiplier (default 1.0 = "Orta"). Read from data["settings"]["button_scale"].
+func get_button_scale() -> float:
+	var st: Variant = data.get("settings", {})
+	if st is Dictionary:
+		return clampf(float((st as Dictionary).get("button_scale", 1.0)), 0.5, 2.0)
+	return 1.0
+
+
+func set_button_scale(v: float) -> void:
+	var st: Dictionary = data.get("settings", {}) if data.get("settings", {}) is Dictionary else {}
+	st["button_scale"] = v
+	set_data("settings", st)
+	button_scale_changed.emit(v)
 
 
 func get_flag(flag: String) -> bool:

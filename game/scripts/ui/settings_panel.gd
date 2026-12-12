@@ -3,6 +3,7 @@ extends VBoxContainer
 ## Built on the shared UI helpers; the quality choice is applied LIVE through Quality.apply_choice().
 
 const QUALITY_BUTTONS: Array = [["low", "Düşük"], ["medium", "Orta"], ["high", "Yüksek"]]
+const BUTTON_SCALES: Array = [["small", "Küçük", 0.8], ["medium", "Orta", 1.0], ["large", "Büyük", 1.25]]
 const OFF_COL := Color(0.62, 0.6, 0.74)
 const SECTION_COL := Color(0.72, 0.36, 0.05)
 
@@ -10,6 +11,7 @@ static var _knob: Texture2D
 
 var _grid: GridContainer
 var _quality_row: HBoxContainer
+var _scale_row: HBoxContainer
 var _warn: Label
 var _auto_btn: Button
 var _auto_note: Label
@@ -33,7 +35,7 @@ func _init() -> void:
 	_grid.add_theme_constant_override("v_separation", 10)
 	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_child(_grid)
-	for sec in [_build_quality(), _build_sound(), _build_notifications(), _build_feedback()]:
+	for sec in [_build_quality(), _build_sound(), _build_button_size(), _build_notifications(), _build_feedback()]:
 		(sec as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		(sec as Control).size_flags_vertical = Control.SIZE_FILL
 		_grid.add_child(sec)
@@ -132,6 +134,37 @@ func _choose(id: String) -> void:
 		return
 	Quality.apply_choice(id)
 	_refresh_quality()
+
+
+# ================================================================ button size
+func _build_button_size() -> Control:
+	var s := _section("Düğme boyutu")
+	var v: VBoxContainer = s[1]
+	_scale_row = HBoxContainer.new()
+	_scale_row.name = "ScaleRow"
+	_scale_row.add_theme_constant_override("separation", 12)
+	v.add_child(_scale_row)
+	_refresh_scale()
+	return s[0]
+
+
+func _refresh_scale() -> void:
+	for c in _scale_row.get_children():
+		_scale_row.remove_child(c)
+		c.queue_free()
+	var cur := GameState.get_button_scale()
+	for d in BUTTON_SCALES:
+		var selected := is_equal_approx(cur, float(d[2]))
+		var b := UI.make_button(str(d[1]), UI.COL_GREEN if selected else OFF_COL, Vector2(0, 64), 28, "check" if selected else "")
+		b.name = "Scale_" + str(d[0])
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(_choose_scale.bind(float(d[2])))
+		_scale_row.add_child(b)
+
+
+func _choose_scale(k: float) -> void:
+	GameState.set_button_scale(k)
+	_refresh_scale()
 
 
 # ================================================================ sound

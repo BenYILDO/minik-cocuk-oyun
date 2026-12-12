@@ -18,6 +18,10 @@ var prompt_label: Label          # short interaction text above the interact but
 var hint_label: Label
 var controls_root: Control
 var is_touch: bool = false
+## "Orta" (button_scale 1.0) draws the touch buttons at this fraction of the old layout (they were too big);
+## effective factor = BASE_SCALE * GameState.get_button_scale() (Küçük 0.8 / Orta 1.0 / Büyük 1.25).
+const BASE_SCALE := 0.72
+var _k: float = 1.0
 
 
 class TouchButton extends Control:
@@ -237,6 +241,7 @@ func _ready() -> void:
 	prompt_label.add_theme_color_override("font_outline_color", Color(0.08, 0.05, 0.18, 0.95))
 	prompt_label.add_theme_constant_override("outline_size", 8)
 	prompt_label.set_meta("base", [-390.0, -170.0, -320.0, -266.0])
+	prompt_label.set_meta("base0", [-390.0, -170.0, -320.0, -266.0])
 	prompt_label.visible = false
 	controls_root.add_child(prompt_label)
 
@@ -256,7 +261,8 @@ func _ready() -> void:
 	root.add_child(hint_label)
 
 	UI.safe_area_changed.connect(apply_safe_area)
-	apply_safe_area()
+	GameState.button_scale_changed.connect(func(_v: float) -> void: apply_button_scale())
+	apply_button_scale()
 	# a new scene (island travel reload) must not inherit held actions from the old one
 	_release_all()
 	# One gate for everything that owns the screen: hide + reset while blocked.
@@ -274,6 +280,27 @@ func _notification(what: int) -> void:
 func _on_blocking_changed(blocked: bool) -> void:
 	_release_all()
 	controls_root.visible = is_touch and not blocked
+
+
+## Resizes joystick + action buttons by BASE_SCALE * GameState.get_button_scale() (live; also called from settings).
+func apply_button_scale() -> void:
+	_k = BASE_SCALE * GameState.get_button_scale()
+	if joystick != null:
+		joystick.radius = 90.0 * _k
+		joystick.call("_on_resized")
+		joystick.queue_redraw()
+	for b in [jump_button, run_button, interact_button, prompt_label]:
+		if b == null:
+			continue
+		var b0: Array = b.get_meta("base0")
+		var l: float = b0[0] * _k
+		var r: float = b0[1] * _k
+		if b == prompt_label:
+			var cx := (l + r) * 0.5
+			l = cx - 110.0
+			r = cx + 110.0
+		b.set_meta("base", [l, r, b0[2] * _k, b0[3] * _k])
+	apply_safe_area()
 
 
 ## Moves joystick zone, action buttons and the keyboard hint out of notch / home-indicator areas.
@@ -304,6 +331,7 @@ func _make_button(text: String, col: Color, toggle: bool,
 	b.offset_top = top
 	b.offset_bottom = bottom
 	b.set_meta("base", [left, right, top, bottom])
+	b.set_meta("base0", [left, right, top, bottom])
 	return b
 
 
