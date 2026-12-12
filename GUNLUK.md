@@ -394,6 +394,12 @@ Görevleri:
   kuzeyde kızak tepesi; kuzeybatıda Nine'nin evi ve mavi-beyaz fener; kuzeydoğuda seyir terası.
   P3 ajanı bunu kullanıyor.
 
+### 08:35 — Gemini: karakter çizimi
+- Kedi Pamuk (turuncu-beyaz yavru), martı Pırpır (mavi atkı + mektup çantası), Deniz Nine (mavi bere,
+  sarı yağmurluk, baston) ve çocuk çiftçi (hasır şapka, tulum): `game/docs/img/karakterler_ref_gemini.jpeg`.
+  Çok iyi. Dalga 3'te kedi, martı ve Nine modelleri buna göre güzelleştirilecek.
+- Şu an 10 ajan aynı anda çalışıyor (Dalga 1: 3, Dalga 2: 7).
+
 ## Nerede kaldık / sıradaki işler
 > Güncelleme: 10 Aralık 2026, ~15:50. Tüm iş `gelistirme-10-aralik` dalında, GitHub'a gönderildi.
 
