@@ -4,6 +4,8 @@ extends Node
 ## JSON save covers everything. See docs/CONTRACT.md.
 
 signal coins_changed(coins: int)
+## Diamonds (premium currency; see docs/MAGAZA_AKISI.md). Profile-level: they travel to every island.
+signal gems_changed(gems: int)
 signal inventory_changed(item_id: String, count: int)
 signal data_changed(key: String, value: Variant)
 ## Generic gameplay event bus. Quests, achievements and tutorials listen to this.
@@ -22,6 +24,7 @@ const START_COINS := 50
 const ISLAND1_EARN_MULT := 0.75
 
 var coins: int = START_COINS
+var gems: int = 0
 var inventory: Dictionary = {}   # item_id -> int
 var data: Dictionary = {}        # feature_key -> any JSON-safe value
 var joystick: Node = null        # set by touch UI (KidJoystick, has `output: Vector2`)
@@ -92,6 +95,31 @@ func spend_coins(amount: int, reason: String = "") -> bool:
 	_dirty = true
 	coins_changed.emit(coins)
 	emit_event("coins_spent", {"amount": amount, "reason": reason})
+	return true
+
+
+# ---------------------------------------------------------------- gems (diamonds)
+func add_gems(amount: int, reason: String = "") -> void:
+	if amount <= 0:
+		return
+	gems += amount
+	_dirty = true
+	gems_changed.emit(gems)
+	emit_event("gems_earned", {"amount": amount, "reason": reason})
+
+
+func can_afford_gems(amount: int) -> bool:
+	return gems >= amount
+
+
+## Returns false (and changes nothing) if the player cannot afford it.
+func spend_gems(amount: int, reason: String = "") -> bool:
+	if amount < 0 or gems < amount:
+		return false
+	gems -= amount
+	_dirty = true
+	gems_changed.emit(gems)
+	emit_event("gems_spent", {"amount": amount, "item": reason})
 	return true
 
 
@@ -244,6 +272,7 @@ func save_game() -> void:
 	var blob := {
 		"save_version": SAVE_VERSION,
 		"coins": coins,
+		"gems": gems,
 		"inventory": inventory,
 		"data": data,
 		"saved_at": now(),
@@ -266,6 +295,7 @@ func load_game() -> void:
 		return
 	var blob := _migrate(parsed)
 	coins = int(blob.get("coins", START_COINS))
+	gems = maxi(0, int(blob.get("gems", 0)))
 	inventory = {}
 	var inv: Dictionary = blob.get("inventory", {})
 	for k in inv:
@@ -284,8 +314,10 @@ func export_save(path: String = "") -> bool:
 ## Wipes progress (used by tests / a settings "new game" button).
 func reset_game() -> void:
 	coins = START_COINS
+	gems = 0
 	inventory = {}
 	data = {}
 	_dirty = true
 	coins_changed.emit(coins)
+	gems_changed.emit(gems)
 	save_game()
