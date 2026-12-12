@@ -419,6 +419,59 @@ Görevleri:
 - **Ders:** Uzun otonom çalışmada bilgisayarın uykuya geçmemesi gerekiyor. Bir sonraki uzun oturumdan
   önce "uyanık tut" ayarı açılmalı.
 
+### 13:50 → 18:40 — 10 paket tamamlandı, incelendi, birleşti
+- Kritik 4 paketi (girdi, kayık, Ada 3 yolculuğu, hikâye/görevler) Opus inceledi. Hatalar düzeltildi:
+  - Balık arayüzü açılış dokunuşunu yutuyordu.
+  - Kürek oyunu sahne değişiminde temizlenmiyordu.
+  - Yolculuk kilidi yanlış kayıt anahtarına bakıyordu.
+  - Kayık parçası görevi kayıt durumunu görmüyordu.
+- Opus birleştirme ajanı 10 dalı `gelistirme-10-aralik` dalına birleştirdi (11 commit, son `af09c16`).
+- **Oyuna gelenler:**
+  - **Etkileşim düğmesi:**
+    - Panel kapanınca ölmüyor, joystick takılmıyor.
+    - Kilitler "kim kilitledi" bilgisiyle tutuluyor.
+    - Tek panel yığını var.
+    - Köylüler dükkânın önünde odağı çalmıyor.
+    - Eski oyuncuya rehber çıkmıyor.
+  - **Bildirimler:** Sol üstte, HUD'un altında, en fazla 2 kart. Panel açıkken bekliyorlar. Düğmeleri
+    kapatmıyorlar.
+  - **Araba:**
+    - Joystick'i hangi yöne itersen araba o yöne gidiyor.
+    - Hız düşürüldü (8–12 m/s), yerinde dönebiliyor, devrilirse düzeliyor.
+    - Sıkışınca kurtarılıyor. Güvenli yere iniliyor.
+  - **Kamera:** Daha yumuşak takip, araçta daha geniş açı, iki parmakla yakınlaştırma, UI'a dokununca
+    dönmüyor.
+  - **Hayvanlar:**
+    - İnek, koyun ve tavuk Gemini çizimine göre bütün modeller oldu.
+    - Ahırın içine yürüyerek giriliyor: bölmeler, saman, ahır panosu. İçerideyken çatı gizleniyor.
+  - **Ekonomi:**
+    - Ürün sırası havuç → domates → mısır → çilek → balkabağı. Balkabağı en son açılıyor (ev 4).
+    - Karpuz Ada 1'e sızmıyor. Uyku büyüme atlatması sınırlandı.
+  - **Kayık zinciri:** Kayıkhane, 5 parça, kayığı yap, römork, arabaya tak, iskelede denize indir, kürek
+    mini oyunu, 3 seviye.
+  - **Yolculuk:** 3 ada arası kayıkla gidiliyor.
+    - Ada 2 için kayık seviye 2 gerekiyor.
+    - Ada 3 için liman seviye 3 + fener + kayık seviye 3 gerekiyor.
+  - **Ada 2:** Kuzeyde köy, Balık Hali, tütsühane, tersane, elma bahçesi, seyir tepesi, Ada 3 iskelesi.
+  - **Balıkçılık:** Sarma mini oyunu (ceza yok), yemler, gece ve derin deniz balıkları, yeni pazar,
+    fener görevi.
+  - **Ada 3 "Kartopu Adası":** Harita kuruldu (kafe, fırın, sera, göl, kızak tepesi, Nine'nin evi).
+    Kafe ve kış etkinlikleri şimdilik yer tutucu.
+  - **Hikâye:** Pırpır, mektuplar, harita panosu. Ada 2 ve Ada 3 köylüleri. Ada 1'den Ada 3'e görev
+    zinciri.
+  - **Mağaza:**
+    - Elmas, ebeveyn kapısı, test satın alma (gerçek ödeme yok).
+    - Kedi Pamuk her adada peşinden geliyor. Yıldız Turbo araba süsü, kaptan şapkası, taç.
+    - Reklam sadece Android'de, isteğe bağlı.
+
+### 18:45 — Son kontrol
+- **42 testin hepsi geçti.** Tek uyarı: `test_e2e` headless modda ekran görüntüsü alamıyor. Bu eskiden
+  beri var, oyun hatası değil.
+- APK derlendi: `build/MinikDunya-debug.apk` (85 MB, bildirim eklentisi içinde). Telefona kurulmadı.
+- Dal GitHub'a gönderildi. iPhone IPA'sı bulut Mac'te otomatik derleniyor (Actions → "iOS unsigned IPA").
+- Kullanıcı limitlere dikkat çektiği için Dalga 3'ü başlatmadım. Dalga 3: kafe pişir-sun, kızak,
+  kardan adam, penguen, Gemini çizimine göre martı/Nine modelleri.
+
 ## Nerede kaldık / sıradaki işler
 > Güncelleme: 10 Aralık 2026, ~15:50. Tüm iş `gelistirme-10-aralik` dalında, GitHub'a gönderildi.
 
