@@ -1,0 +1,425 @@
+extends RefCounted
+## Store data + pure logic (no nodes). Static functions work on GameState, so tests and UI share one code path.
+## const StoreData := preload("res://scripts/features/store/store_data.gd")
+##
+## Save keys (GameState.data):
+##   premium    {owned:[ids], family_pack:bool, milestones:[keys], hud:bool, daily_gem_day:String,
+##               gems_earned_total, gems_spent_total, gems_bought_total, purchases:[{id,t,tl,store,receipt,kind}]}
+##   cosmetics  {hat, pet, car_paint, car_legend, sail : equipped item id or "", car_skin : "", "rainbow", "legend"}
+##   companions {pet_name:String, pets:int (cat strokes)}
+##   parent     {purchases_enabled, monthly_limit_tl, month_key, month_spent_tl, ads_allowed(null/bool), gate_fail_until}
+##   ads        {day, count, by_slot:{}}
+## Gems themselves live in GameState.gems (like coins).
+
+const SLOTS := ["hat", "pet", "car_paint", "car_legend", "sail"]
+const AD_DAILY_MAX := 2
+const AD_GEMS := 2
+const MONTHLY_LIMITS := [0, 100, 250, 500, -1]
+const DEFAULT_LIMIT := 250
+const GATE_FAIL_MAX := 3
+const GATE_LOCK_SEC := 30
+const GATE_VALID_MS := 90000   # after passing the parent gate the Packs tab stays open this long
+const UNDO_SEC := 5.0
+const FAMILY_BONUS_GEMS := 60
+
+## Diamond items (docs/MAGAZA_AKISI.md 2.3). slot = one equipped item per slot.
+const ITEMS := {
+	"hat_captain": {"name": "Kaptan Şapkası", "slot": "hat", "price": 30, "art": "hat_captain",
+		"desc": "Başına tak!", "col": Color(0.2, 0.4, 0.85)},
+	"hat_crown": {"name": "Minik Taç", "slot": "hat", "price": 60, "art": "hat_crown",
+		"desc": "Altın taç!", "col": Color(1.0, 0.75, 0.1)},
+	"car_paint_rainbow": {"name": "Gökkuşağı Boya", "slot": "car_paint", "price": 60, "art": "car_rainbow",
+		"desc": "Arabana renkler!", "col": Color(0.95, 0.4, 0.6)},
+	"sail_rainbow": {"name": "Gökkuşağı Yelken", "slot": "sail", "price": 60, "art": "sail_rainbow",
+		"desc": "Kayığına renkli yelken!", "col": Color(0.3, 0.7, 0.95)},
+	"pet_cat": {"name": "Kedi Pamuk", "slot": "pet", "price": 120, "art": "cat",
+		"desc": "Her adada seninle gelir!", "col": Color(0.98, 0.6, 0.3)},
+	"car_legend": {"name": "Yıldız Turbo", "slot": "car_legend", "price": 180, "art": "car_legend",
+		"desc": "Efsane araba! 5. seviye araba gerekir.", "col": Color(0.55, 0.35, 0.95), "req_car_level": 5},
+}
+const ITEM_ORDER := ["hat_captain", "hat_crown", "car_paint_rainbow", "sail_rainbow", "pet_cat", "car_legend"]
+
+## Real-money products (fake store for now). Prices in TL, 1 gem ~ 0.45 TL.
+const PRODUCTS := {
+	"minik.aile_paketi": {"name": "Aile Paketi", "kind": "non_consumable", "tl": 99.99, "gems": 0, "family": true,
+		"art": "family", "desc": "Reklam yok + 60 elmas + her gün 2 kat elmas", "grants": []},
+	"minik.elmas_60": {"name": "60 Elmas", "kind": "consumable", "tl": 29.99, "gems": 60, "art": "gems_1",
+		"desc": "60 elmas", "grants": []},
+	"minik.elmas_120": {"name": "120 Elmas", "kind": "consumable", "tl": 54.99, "gems": 120, "art": "gems_2",
+		"desc": "120 elmas", "grants": []},
+	"minik.elmas_240": {"name": "240 Elmas", "kind": "consumable", "tl": 99.99, "gems": 240, "art": "gems_3",
+		"desc": "240 elmas", "grants": []},
+	"minik.paket_kedi": {"name": "Kedi Paketi", "kind": "non_consumable", "tl": 54.99, "gems": 0, "art": "cat",
+		"desc": "Kedi Pamuk", "grants": ["pet_cat"]},
+	"minik.paket_kaptan": {"name": "Kaptan Paketi", "kind": "non_consumable", "tl": 49.99, "gems": 0, "art": "hat_captain",
+		"desc": "Kaptan Şapkası + Gökkuşağı Yelken", "grants": ["hat_captain", "sail_rainbow"]},
+	"minik.paket_efsane": {"name": "Efsane Araba Paketi", "kind": "non_consumable", "tl": 79.99, "gems": 0, "art": "car_legend",
+		"desc": "Yıldız Turbo + Gökkuşağı Boya (Turbo 5. seviye arabada açılır)",
+		"grants": ["car_legend", "car_paint_rainbow"]},
+}
+const PRODUCT_ORDER := ["minik.aile_paketi", "minik.elmas_60", "minik.elmas_120", "minik.elmas_240",
+	"minik.paket_kedi", "minik.paket_kaptan", "minik.paket_efsane"]
+
+## One-time gem rewards for milestones (key -> gems). Claimed through claim_milestone(); never twice.
+const MILESTONES := {
+	"tutorial": 10, "house_2": 3, "house_3": 3, "house_4": 3, "house_5": 3, "car_buy": 3, "dog_buy": 3,
+	"harbor_2": 3, "harbor_3": 3, "harbor_4": 3, "harbor_5": 3,
+	"album_3": 3, "album_6": 3, "album_9": 5, "album_12": 5, "album_13": 10, "boat_built": 10,
+}
+
+
+# ---------------------------------------------------------------- platform
+## "Android" / "iOS" / "Windows" ... Tests override it with Engine.set_meta("store_platform", "iOS").
+static func platform() -> String:
+	if Engine.has_meta("store_platform"):
+		return str(Engine.get_meta("store_platform"))
+	return OS.get_name()
+
+
+## The fake store only exists in debug builds and test runs; release builds say "Yakında".
+static func fake_store_enabled() -> bool:
+	if Engine.has_meta("store_force_release"):
+		return false
+	return OS.is_debug_build() or GameState.is_test_run
+
+
+# ---------------------------------------------------------------- state access
+static func _dict(key: String, defaults: Dictionary) -> Dictionary:
+	var d: Variant = GameState.get_data(key, null)
+	var out: Dictionary = d if typeof(d) == TYPE_DICTIONARY else {}
+	for k in defaults:
+		if not out.has(k):
+			var dv: Variant = defaults[k]
+			out[k] = dv.duplicate(true) if (typeof(dv) == TYPE_ARRAY or typeof(dv) == TYPE_DICTIONARY) else dv
+	return out
+
+
+static func premium() -> Dictionary:
+	return _dict("premium", {"owned": [], "family_pack": false, "milestones": [], "hud": false, "daily_gem_day": "",
+		"stamps": 0, "gems_earned_total": 0, "gems_spent_total": 0, "gems_bought_total": 0, "purchases": []})
+
+
+static func cosmetics() -> Dictionary:
+	return _dict("cosmetics", {"hat": "", "pet": "", "car_paint": "", "car_legend": "", "sail": "", "car_skin": ""})
+
+
+static func companions() -> Dictionary:
+	return _dict("companions", {"pet_name": "Pamuk", "pets": 0})
+
+
+static func parent() -> Dictionary:
+	var p := _dict("parent", {"purchases_enabled": true, "monthly_limit_tl": DEFAULT_LIMIT, "month_key": "",
+		"month_spent_tl": 0.0, "ads_allowed": null, "gate_fail_until": 0})
+	var mk := GameState.today_key().substr(0, 7)
+	if str(p["month_key"]) != mk:
+		p["month_key"] = mk
+		p["month_spent_tl"] = 0.0
+	return p
+
+
+static func ads() -> Dictionary:
+	var a := _dict("ads", {"day": "", "count": 0, "by_slot": {}})
+	if str(a["day"]) != GameState.today_key():
+		a["day"] = GameState.today_key()
+		a["count"] = 0
+		a["by_slot"] = {}
+	return a
+
+
+static func _save(key: String, d: Dictionary) -> void:
+	GameState.set_data(key, d)
+
+
+## The gem counter + store button appear after the first gem was ever earned (not before the guide ends).
+static func hud_unlocked() -> bool:
+	return GameState.gems > 0 or bool(premium().get("hud", false))
+
+
+static func unlock_hud() -> void:
+	var p := premium()
+	if not bool(p["hud"]):
+		p["hud"] = true
+		_save("premium", p)
+
+
+# ---------------------------------------------------------------- ownership / equipment
+static func item(id: String) -> Dictionary:
+	return ITEMS.get(id, {})
+
+
+static func owned(id: String) -> bool:
+	return (premium()["owned"] as Array).has(id)
+
+
+static func grant(id: String) -> bool:
+	if not ITEMS.has(id) or owned(id):
+		return false
+	var p := premium()
+	(p["owned"] as Array).append(id)
+	_save("premium", p)
+	GameState.emit_event("store_grant", {"item": id})
+	return true
+
+
+static func equipped(slot: String) -> String:
+	return str(cosmetics().get(slot, ""))
+
+
+static func is_equipped(id: String) -> bool:
+	var it := item(id)
+	return not it.is_empty() and equipped(str(it["slot"])) == id
+
+
+## Can the item be worn right now? (Yıldız Turbo needs a level 5 car.)
+static func usable(id: String) -> bool:
+	var it := item(id)
+	if it.is_empty() or not owned(id):
+		return false
+	return GameState.get_level("car_level") >= int(it.get("req_car_level", 0))
+
+
+static func equip(id: String) -> bool:
+	if not owned(id):
+		return false
+	var it := item(id)
+	var c := cosmetics()
+	c[str(it["slot"])] = id
+	_refresh_car_skin(c)
+	_save("cosmetics", c)
+	GameState.emit_event("store_equip", {"item": id})
+	return true
+
+
+static func unequip(slot: String) -> void:
+	var c := cosmetics()
+	c[slot] = ""
+	_refresh_car_skin(c)
+	_save("cosmetics", c)
+
+
+static func _refresh_car_skin(c: Dictionary) -> void:
+	if str(c.get("car_legend", "")) != "":
+		c["car_skin"] = "legend"
+	elif str(c.get("car_paint", "")) != "":
+		c["car_skin"] = "rainbow"
+	else:
+		c["car_skin"] = ""
+
+
+## Spend gems on an item. Returns "ok", "owned", "unknown", "locked" (needs a better car) or "no_gems".
+static func buy_with_gems(id: String) -> String:
+	var it := item(id)
+	if it.is_empty():
+		return "unknown"
+	if owned(id):
+		return "owned"
+	if GameState.get_level("car_level") < int(it.get("req_car_level", 0)):
+		return "locked"
+	if not GameState.spend_gems(int(it["price"]), id):
+		return "no_gems"
+	var p := premium()
+	p["gems_spent_total"] = int(p["gems_spent_total"]) + int(it["price"])
+	_save("premium", p)
+	grant(id)
+	equip(id)
+	return "ok"
+
+
+## Undo window after a gem purchase: gives the gems back and removes the item.
+static func refund_item(id: String) -> bool:
+	var it := item(id)
+	if it.is_empty() or not owned(id):
+		return false
+	var p := premium()
+	(p["owned"] as Array).erase(id)
+	p["gems_spent_total"] = maxi(0, int(p["gems_spent_total"]) - int(it["price"]))
+	_save("premium", p)
+	var slot := str(it["slot"])
+	if equipped(slot) == id:
+		unequip(slot)
+	GameState.add_gems(int(it["price"]), "refund")
+	return true
+
+
+# ---------------------------------------------------------------- gems earned
+## One-time milestone gems. Returns the amount given (0 if already claimed / unknown).
+static func claim_milestone(key: String, amount: int = -1) -> int:
+	var p := premium()
+	var got: Array = p["milestones"]
+	if got.has(key):
+		return 0
+	var n := amount if amount >= 0 else int(MILESTONES.get(key, 0))
+	if n <= 0:
+		return 0
+	got.append(key)
+	p["gems_earned_total"] = int(p["gems_earned_total"]) + n
+	p["hud"] = true
+	_save("premium", p)
+	GameState.add_gems(n, key)
+	return n
+
+
+static func family_pack() -> bool:
+	return bool(premium().get("family_pack", false))
+
+
+## Daily-login gems (day = 1..7 stamp of the daily card). Once per calendar day; Aile Paketi doubles it.
+static func claim_daily_gems(day: int) -> int:
+	var p := premium()
+	var today := GameState.today_key()
+	if str(p["daily_gem_day"]) == today:
+		return 0
+	var n := 1
+	if day == 3:
+		n = 3
+	elif day == 7:
+		n = 8
+	if bool(p["family_pack"]):
+		n *= 2
+	p["daily_gem_day"] = today
+	p["gems_earned_total"] = int(p["gems_earned_total"]) + n
+	p["hud"] = true
+	_save("premium", p)
+	GameState.add_gems(n, "daily")
+	return n
+
+
+## Daily login gems with an own, never-resetting stamp counter (missed days are simply not counted, nothing is lost).
+## Stamp 3 = 3 gems, stamp 7 = 8 gems, others 1; Aile Paketi doubles it. Returns the gems given (0 = already today).
+static func claim_daily_auto() -> int:
+	var p := premium()
+	if str(p["daily_gem_day"]) == GameState.today_key():
+		return 0
+	var stamp := int(p["stamps"]) + 1
+	p["stamps"] = stamp
+	_save("premium", p)
+	return claim_daily_gems(((stamp - 1) % 7) + 1)
+
+
+# ---------------------------------------------------------------- parent settings / spending
+static func monthly_limit() -> int:
+	return int(parent()["monthly_limit_tl"])
+
+
+static func month_spent() -> float:
+	return float(parent()["month_spent_tl"])
+
+
+static func purchases_enabled() -> bool:
+	return bool(parent()["purchases_enabled"])
+
+
+## "ok", "disabled" (parent switched purchases off) or "limit" (monthly limit reached).
+static func can_spend_tl(tl: float) -> String:
+	var p := parent()
+	if not bool(p["purchases_enabled"]):
+		return "disabled"
+	var lim := int(p["monthly_limit_tl"])
+	if lim >= 0 and float(p["month_spent_tl"]) + tl > float(lim) + 0.001:
+		return "limit"
+	return "ok"
+
+
+static func set_parent_value(key: String, value: Variant) -> void:
+	var p := parent()
+	p[key] = value
+	_save("parent", p)
+
+
+static func next_limit() -> int:
+	var i := MONTHLY_LIMITS.find(monthly_limit())
+	return int(MONTHLY_LIMITS[(i + 1) % MONTHLY_LIMITS.size()])
+
+
+static func tl_text(tl: float) -> String:
+	return ("%.2f" % tl).replace(".", ",") + " TL"
+
+
+static func limit_text(lim: int) -> String:
+	return "Sınırsız" if lim < 0 else ("%d TL" % lim)
+
+
+## Give the product after a successful payment and record it. Returns a short result text (for the toast).
+static func apply_product(sku: String, receipt: String, store_name: String) -> String:
+	var pr: Dictionary = PRODUCTS.get(sku, {})
+	if pr.is_empty():
+		return ""
+	var p := premium()
+	var log: Array = p["purchases"]
+	log.append({"id": sku, "t": int(GameState.now()), "tl": float(pr["tl"]), "store": store_name,
+		"receipt": receipt, "kind": str(pr["kind"])})
+	var gems := int(pr.get("gems", 0))
+	if bool(pr.get("family", false)) and not bool(p["family_pack"]):
+		p["family_pack"] = true
+		gems += FAMILY_BONUS_GEMS
+	if gems > 0:
+		p["gems_bought_total"] = int(p["gems_bought_total"]) + gems
+	p["hud"] = true
+	_save("premium", p)
+	if gems > 0:
+		GameState.add_gems(gems, "purchase")
+	for g in pr.get("grants", []):
+		if grant(str(g)):
+			equip(str(g))   # Yıldız Turbo is applied only once the car reaches level 5 (see usable())
+	var pa := parent()
+	pa["month_spent_tl"] = float(pa["month_spent_tl"]) + float(pr["tl"])
+	_save("parent", pa)
+	return str(pr["name"])
+
+
+## Re-apply non-consumable products from the purchase log (new phone / lost save). Gems are never re-given.
+static func restore_purchases() -> int:
+	var n := 0
+	var p := premium()
+	for e in p["purchases"]:
+		var d: Dictionary = e
+		var pr: Dictionary = PRODUCTS.get(str(d.get("id", "")), {})
+		if pr.is_empty() or str(pr["kind"]) != "non_consumable":
+			continue
+		if bool(pr.get("family", false)) and not bool(p["family_pack"]):
+			p["family_pack"] = true
+			n += 1
+		for g in pr.get("grants", []):
+			if grant(str(g)):
+				n += 1
+	_save("premium", p)
+	return n
+
+
+# ---------------------------------------------------------------- ads (Android only, optional, rewarded)
+static func ads_left() -> int:
+	return maxi(0, AD_DAILY_MAX - int(ads()["count"]))
+
+
+## Can the "watch an ad for +2 gems" button be shown? Never on iOS, never with the Family Pack, max 2 a day,
+## and never if a parent said no.
+static func ad_button_visible() -> bool:
+	if platform() != "Android" or family_pack():
+		return false
+	var a: Variant = parent()["ads_allowed"]
+	if a != null and not bool(a):
+		return false
+	return ads_left() > 0
+
+
+static func record_ad(slot: String) -> void:
+	var a := ads()
+	a["count"] = int(a["count"]) + 1
+	var by: Dictionary = a["by_slot"]
+	by[slot] = int(by.get(slot, 0)) + 1
+	_save("ads", a)
+
+
+# ---------------------------------------------------------------- Turkish number words (parent gate)
+const _ONES := ["", "bir", "iki", "üç", "dört", "beş", "altı", "yedi", "sekiz", "dokuz"]
+const _TENS := ["", "on", "yirmi", "otuz", "kırk", "elli", "altmış", "yetmiş", "seksen", "doksan"]
+
+
+static func number_words(n: int) -> String:
+	n = clampi(n, 1, 99)
+	var t := n / 10
+	var o := n % 10
+	var s := str(_TENS[t])
+	if o > 0:
+		s += (" " if s != "" else "") + str(_ONES[o])
+	return s

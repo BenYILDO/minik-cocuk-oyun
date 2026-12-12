@@ -3,10 +3,15 @@ extends CanvasLayer
 
 const QD := preload("res://scripts/features/quests/quest_data.gd")
 const Icons := preload("res://scripts/core/icons.gd")
+const Layout := preload("res://scripts/core/layout.gd")
 const GuideScript := preload("res://scripts/features/guide/guide.gd")
 const GuideDraw := preload("res://scripts/features/guide/guide_draw.gd")
+const SettingsPanel := preload("res://scripts/ui/settings_panel.gd")
+const StoreHud := preload("res://scripts/features/store/store_hud.gd")
 
 var _root: Control
+var _top_left: VBoxContainer
+var _top_right: HBoxContainer
 var _coin_label: Label
 var _coin_icon: Control
 var _coin_pill: PanelContainer
@@ -34,6 +39,8 @@ var _guide_arrow: Control
 var _guide_dist: Label
 var _guide_btn: Button
 var _guide_eye: Control
+var _call_btn: Control
+var _settings_btn: Button
 var _tick_acc: float = 0.0
 var _tr: Dictionary = {}
 var _extra: float = 0.0          # live meters walked since the last "walk" event (smooth progress)
@@ -44,7 +51,8 @@ var _last_qid: String = ""
 
 func _ready() -> void:
 	layer = 5
-	_is_touch = DisplayServer.is_touchscreen_available() or OS.has_feature("mobile")
+	_is_touch = DisplayServer.is_touchscreen_available() or OS.has_feature("mobile") \
+		or OS.get_environment("MINIK_TOUCH") == "1"
 	var theme := Theme.new()
 	theme.default_font_size = 24
 	_root = Control.new()
@@ -57,6 +65,8 @@ func _ready() -> void:
 	_build_top_left()
 	_build_top_right()
 	_build_prompt()
+	UI.safe_area_changed.connect(_apply_safe_area)
+	_apply_safe_area()
 
 	_shown_coins = GameState.coins
 	_coin_label.text = str(GameState.coins)
@@ -81,10 +91,25 @@ func _no_mouse(c: Control) -> void:
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
+## Keeps HUD out of notch / rounded corners / home indicator (UI.safe_insets: l, t, r, b).
+func _apply_safe_area() -> void:
+	var s: Vector4 = UI.safe_insets
+	if _top_left != null:
+		_top_left.offset_left = 16.0 + s.x
+		_top_left.offset_top = 12.0 + s.y
+	if _top_right != null:
+		_top_right.offset_right = -(16.0 + s.z)
+		_top_right.offset_top = 10.0 + s.y
+	if _prompt_pill != null:
+		_prompt_pill.offset_bottom = -(90.0 + s.w)
+	_publish_rects.call_deferred()
+
+
 func _build_top_left() -> void:
 	var vb := VBoxContainer.new()
 	_no_mouse(vb)
 	vb.offset_left = 16.0
+	_top_left = vb
 	vb.offset_top = 12.0
 	vb.add_theme_constant_override("separation", 10)
 	_root.add_child(vb)
@@ -105,7 +130,30 @@ func _build_top_left() -> void:
 	_coin_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	h.add_child(_coin_label)
 	_coin_pill.resized.connect(func() -> void: _coin_pill.pivot_offset = Vector2(30, _coin_pill.size.y * 0.5))
-	vb.add_child(_coin_pill)
+	# coin pill + small settings gear next to it (keeps the top-right button row uncrowded)
+	var top_row := HBoxContainer.new()
+	_no_mouse(top_row)
+	top_row.add_theme_constant_override("separation", 12)
+	top_row.add_child(_coin_pill)
+	# 88 px: smallest tap target for kid fingers (Layout.UI_TOUCH_MIN, 720p reference)
+	_settings_btn = UI.make_button("", UI.COL_PURPLE, Vector2(Layout.UI_TOUCH_MIN, Layout.UI_TOUCH_MIN), 24)
+	_settings_btn.name = "SettingsButton"
+	_settings_btn.tooltip_text = "Ayarlar"
+	_settings_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var gear := GuideDraw.new()
+	gear.set("kind", "gear")
+	gear.set("color", UI.COL_PURPLE)
+	gear.set("outline", UI.COL_PURPLE.darkened(0.45))
+	gear.set_anchors_preset(Control.PRESET_FULL_RECT)
+	gear.offset_left = 14
+	gear.offset_right = -14
+	gear.offset_top = 12
+	gear.offset_bottom = -18
+	_settings_btn.add_child(gear)
+	_settings_btn.pressed.connect(_on_settings_pressed)
+	top_row.add_child(_settings_btn)
+	top_row.add_child(StoreHud.new())   # diamond counter + store button (hidden until the first diamond)
+	vb.add_child(top_row)
 
 	_tracker = PanelContainer.new()
 	_no_mouse(_tracker)
@@ -151,15 +199,15 @@ func _build_top_left() -> void:
 	_guide_dist.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_guide_row.add_child(_guide_dist)
 	tv.add_child(_guide_row)
-	_guide_btn = UI.make_button("", UI.COL_BLUE, Vector2(64, 64), 20)
+	_guide_btn = UI.make_button("", UI.COL_BLUE, Vector2(Layout.UI_TOUCH_MIN, Layout.UI_TOUCH_MIN), 20)
 	_guide_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_guide_btn.tooltip_text = "Yol göster"
 	_guide_eye = GuideDraw.new()
 	_guide_eye.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_guide_eye.offset_left = 8
-	_guide_eye.offset_right = -8
-	_guide_eye.offset_top = 6
-	_guide_eye.offset_bottom = -12
+	_guide_eye.offset_left = 16
+	_guide_eye.offset_right = -16
+	_guide_eye.offset_top = 14
+	_guide_eye.offset_bottom = -20
 	_guide_btn.add_child(_guide_eye)
 	_guide_btn.pressed.connect(_on_guide_toggle)
 	th.add_child(_guide_btn)
@@ -210,6 +258,7 @@ func _build_top_right() -> void:
 	hb.anchor_right = 1.0
 	hb.offset_right = -16.0
 	hb.offset_top = 10.0
+	_top_right = hb
 	hb.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	hb.add_theme_constant_override("separation", 12)
 	_root.add_child(hb)
@@ -223,6 +272,11 @@ func _build_top_right() -> void:
 	hb.add_child(b3)
 	_daily_dot = _make_dot()
 	(b3.get_meta("holder") as Control).add_child(_daily_dot)
+	# "Çağır": call the dog (also key C). Only visible once the player owns the dog.
+	_call_btn = _icon_button("dog", "Çağır (C)" if not _is_touch else "Çağır", UI.COL_PURPLE, _on_call_dog)
+	_call_btn.visible = false
+	hb.add_child(_call_btn)
+	hb.move_child(_call_btn, 0)
 
 
 func _build_prompt() -> void:
@@ -288,6 +342,17 @@ func _set_shown_coins(v: float) -> void:
 	_coin_label.text = str(roundi(v))
 
 
+## Tells UI where the two top HUD clusters are, so toasts / notice cards are placed around them.
+func _publish_rects() -> void:
+	if _top_left == null or _top_right == null or not UI.has_method("set_hud_rects"):
+		return
+	var l := Rect2(_top_left.global_position, _top_left.get_combined_minimum_size())
+	var rr := _top_right.get_global_rect()
+	var rm := _top_right.get_combined_minimum_size()
+	var r := Rect2(rr.end.x - rm.x, rr.position.y, rm.x, rm.y)
+	UI.set_hud_rects(l, r)
+
+
 # ================================================================ prompt
 func _on_prompt(text: String) -> void:
 	var t := text.strip_edges()
@@ -301,7 +366,8 @@ func _on_prompt(text: String) -> void:
 	if ic != _prompt_icon_name:
 		_prompt_icon_name = ic
 		_set_holder_icon(_prompt_icon_holder, ic, 60)
-	_prompt_pill.visible = t != ""
+	# touch: the interact button shows icon + short text itself; the bottom pill is for keyboard only
+	_prompt_pill.visible = t != "" and not _is_touch
 
 
 # ================================================================ quests / daily
@@ -315,6 +381,32 @@ func _on_quests_pressed() -> void:
 		m.call("open_quests_panel")
 	else:
 		UI.toast("Görevler yükleniyor...")
+
+
+func _dog_feature() -> Node:
+	return get_tree().get_first_node_in_group("dog_feature")
+
+
+func _dog_owned() -> bool:
+	var f := _dog_feature()
+	return f != null and bool(f.call("owned")) and f.get("dog") != null
+
+
+func _on_call_dog() -> void:
+	if _dog_owned():
+		_dog_feature().call("call_dog")
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	var k := event as InputEventKey
+	if k != null and k.pressed and not k.echo and k.physical_keycode == KEY_C 			and not (k.ctrl_pressed or k.alt_pressed or k.meta_pressed) and not UI.is_panel_open():
+		_on_call_dog()
+
+
+func _on_settings_pressed() -> void:
+	if UI.is_panel_open():
+		return
+	SettingsPanel.open()
 
 
 func _on_daily_pressed() -> void:
@@ -337,7 +429,7 @@ func _update_dots() -> void:
 	if m.has_method("has_claimable_daily_login"):
 		_daily_dot.visible = bool(m.call("has_claimable_daily_login"))
 	if m.has_method("has_claimable_daily_quest"):
-		_quest_dot.visible = bool(m.call("has_claimable_daily_quest"))
+		_quest_dot.visible = bool(m.call("has_claimable_daily_quest")) 			or (m.has_method("has_new_requests") and bool(m.call("has_new_requests")))
 
 
 func _refresh_tracker() -> void:
@@ -389,6 +481,8 @@ func _process(delta: float) -> void:
 	if _tick_acc < 0.1:
 		return
 	_tick_acc = 0.0
+	_publish_rects()
+	_call_btn.visible = _dog_owned()
 	_update_guide_ui()
 	if str(_tr.get("event", "")) == "walk" and not bool(_tr.get("done", false)):
 		var pl := get_tree().get_first_node_in_group("player") as Node3D

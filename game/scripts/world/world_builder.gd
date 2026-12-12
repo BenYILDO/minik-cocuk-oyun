@@ -63,24 +63,14 @@ func _ready() -> void:
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	noise.frequency = 0.018
 	noise.fractal_octaves = 3
-	_build_river_curve()
-	_plan_bridges()
-	_plan_paths()
-	_setup_zones()
-	_rasterize_distance_fields()
-	_build_heights()
-	_build_terrain()
-	_build_water()
-	_build_village()
-	_build_bridges()
-	_build_pier_and_farms()
-	_build_terrace_walls()
-	_build_trees()
-	_build_pond()
-	_build_scatter()
-	_build_windmill()
-	_build_sky()
-	_build_boundary()
+	# Main builds staged (one stage per frame, behind the loading screen) when meta "staged" is set.
+	if not has_meta("staged"):
+		for st in STAGES:
+			call(st)
+
+
+## Build steps in order; main.gd runs them one per frame while the loading screen animates.
+const STAGES: Array[String] = ["_build_river_curve", "_plan_bridges", "_plan_paths", "_setup_zones", "_rasterize_distance_fields", "_build_heights", "_build_terrain", "_build_water", "_build_village", "_build_bridges", "_build_pier_and_farms", "_build_terrace_walls", "_build_trees", "_build_pond", "_build_scatter", "_build_windmill", "_build_sky", "_build_boundary"]
 
 
 func _process(delta: float) -> void:
@@ -533,30 +523,54 @@ func _build_village() -> void:
 	add_child(spawn_marker)
 
 
-## 30 x 30 m paved square: 2 m tiles (checker) + a curb frame, laid 4 cm above the flattened ground.
+## 30 x 30 m paved square: 2 m checker tiles baked into ONE plain vertex-coloured mesh (top faces only, no
+## multimesh/instance colours, so it renders the same on every GPU) laid 7 cm above the flattened ground. The
+## generous gap matters on LOW (phone): with a 24-bit depth buffer and near=0.05 a 4 cm lift z-fought with the
+## terrain and the paving showed up as plain grass.
 func _build_square_paving() -> void:
 	var half := Layout.SQUARE_HALF
 	var n := int(half)
-	var tile := BoxMesh.new()
-	tile.size = Vector3(1.97, 0.05, 1.97)
-	var xf: Array[Transform3D] = []
-	var cols: Array[Color] = []
+	var y := BANK_H + 0.07
 	var a := Color(0.78, 0.73, 0.65)
 	var b := Color(0.7, 0.65, 0.57)
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var vcols := PackedColorArray()
 	for j in n:
 		for i in n:
-			var cx := Layout.SQUARE_C.x - half + (i + 0.5) * 2.0
-			var cz := Layout.SQUARE_C.y - half + (j + 0.5) * 2.0
-			xf.append(Transform3D(Basis.IDENTITY, Vector3(cx, BANK_H + 0.02, cz)))
-			cols.append(a if (i + j) % 2 == 0 else b)
-	add_child(Props.make_multimesh(tile, Props.mat(Color.WHITE, "", 1.0, true), xf, cols))
+			var x0 := Layout.SQUARE_C.x - half + i * 2.0
+			var z0 := Layout.SQUARE_C.y - half + j * 2.0
+			var c := a if (i + j) % 2 == 0 else b
+			# front face seen from above = clockwise (see _build_terrain)
+			var p00 := Vector3(x0, y, z0)
+			var p10 := Vector3(x0 + 2.0, y, z0)
+			var p01 := Vector3(x0, y, z0 + 2.0)
+			var p11 := Vector3(x0 + 2.0, y, z0 + 2.0)
+			for v in [p00, p10, p01, p10, p11, p01]:
+				verts.append(v)
+				norms.append(Vector3.UP)
+				vcols.append(c)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_COLOR] = vcols
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mi := MeshInstance3D.new()
+	mi.name = "SquarePaving"
+	mi.mesh = mesh
+	mi.material_override = Props.mat(Color.WHITE, "", 1.0, true)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.set_meta("qvis_skip", true)      # never distance-culled: the square is the hub of the game
+	add_child(mi)
 	var curb := Props.mat(Color(0.88, 0.84, 0.76))
 	var holder := Node3D.new()
 	holder.name = "SquareCurb"
 	add_child(holder)
 	for s in [-1.0, 1.0]:
-		Props.add_box(holder, Vector3(2.0 * half + 0.6, 0.1, 0.3), curb, Vector3(Layout.SQUARE_C.x, BANK_H + 0.03, Layout.SQUARE_C.y + s * (half + 0.15)))
-		Props.add_box(holder, Vector3(0.3, 0.1, 2.0 * half), curb, Vector3(Layout.SQUARE_C.x + s * (half + 0.15), BANK_H + 0.03, Layout.SQUARE_C.y))
+		Props.add_box(holder, Vector3(2.0 * half + 0.6, 0.14, 0.3), curb, Vector3(Layout.SQUARE_C.x, BANK_H + 0.04, Layout.SQUARE_C.y + s * (half + 0.15)))
+		Props.add_box(holder, Vector3(0.3, 0.14, 2.0 * half), curb, Vector3(Layout.SQUARE_C.x + s * (half + 0.15), BANK_H + 0.04, Layout.SQUARE_C.y))
 
 
 ## Asphalt pad + painted slot lines in front of the car dealer (lines lie flat on the pad).
@@ -720,20 +734,20 @@ func _build_trees() -> void:
 	trunk.radial_segments = 6
 	trunk.rings = 1
 	var empty_cols: Array[Color] = []
-	add_child(Props.make_multimesh(trunk, Props.mat(Color(0.55, 0.38, 0.24), "bark"), _trunk_xf, empty_cols))
+	add_child(Props.make_multimesh_chunked(trunk, Props.mat(Color(0.55, 0.38, 0.24), "bark"), _trunk_xf, empty_cols))
 	var sph := SphereMesh.new()
 	sph.radius = 1.0
 	sph.height = 2.0
 	sph.radial_segments = 8
 	sph.rings = 4
-	add_child(Props.make_multimesh(sph, Props.mat(Color.WHITE, "leaves", 0.9, true), _round_xf, _round_cols))
+	add_child(Props.make_multimesh_chunked(sph, Props.mat(Color.WHITE, "leaves", 0.9, true), _round_xf, _round_cols))
 	var cone := CylinderMesh.new()
 	cone.top_radius = 0.0
 	cone.bottom_radius = 1.0
 	cone.height = 2.0
 	cone.radial_segments = 8
 	cone.rings = 1
-	add_child(Props.make_multimesh(cone, Props.mat(Color.WHITE, "leaves", 0.9, true), _pine_xf, _pine_cols))
+	add_child(Props.make_multimesh_chunked(cone, Props.mat(Color.WHITE, "leaves", 0.9, true), _pine_xf, _pine_cols))
 
 
 # =============================================================== pond
@@ -766,7 +780,7 @@ func _build_pond() -> void:
 		var sc := rng.randf_range(0.7, 1.3)
 		pxf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, 1, sc)), Vector3(POND_POS.x + cos(a) * r, RIVER_Y + 0.04, POND_POS.y + sin(a) * r)))
 		pcols.append(Color(0.3, 0.72, 0.35).lerp(Color(0.5, 0.85, 0.4), rng.randf()))
-	add_child(Props.make_multimesh(pad, Props.mat(Color.WHITE, "", 0.9, true), pxf, pcols))
+	add_child(Props.make_multimesh_chunked(pad, Props.mat(Color.WHITE, "", 0.9, true), pxf, pcols))
 	var lotus := SphereMesh.new()
 	lotus.radius = 0.22
 	lotus.height = 0.3
@@ -779,7 +793,7 @@ func _build_pond() -> void:
 		var r2 := rng.randf_range(1.0, POND_R - 2.5)
 		lxf.append(Transform3D(Basis.IDENTITY, Vector3(POND_POS.x + cos(a2) * r2, RIVER_Y + 0.12, POND_POS.y + sin(a2) * r2)))
 		lcols.append(Color(1.0, 0.65, 0.8))
-	add_child(Props.make_multimesh(lotus, Props.mat(Color.WHITE, "", 0.9, true), lxf, lcols))
+	add_child(Props.make_multimesh_chunked(lotus, Props.mat(Color.WHITE, "", 0.9, true), lxf, lcols))
 
 
 # =============================================================== bushes, flowers, rocks
@@ -804,7 +818,7 @@ func _build_scatter() -> void:
 		var s := rng.randf_range(0.7, 1.3)
 		bxf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * 0.75, s)), Vector3(x, get_height_at(x, z) + 0.3 * s, z)))
 		bcols.append(greens[rng.randi_range(0, 2)])
-	add_child(Props.make_multimesh(bsph, Props.mat(Color.WHITE, "leaves", 0.9, true), bxf, bcols))
+	add_child(Props.make_multimesh_chunked(bsph, Props.mat(Color.WHITE, "leaves", 0.9, true), bxf, bcols, true))
 	# flowers
 	var head := SphereMesh.new()
 	head.radius = 0.16
@@ -836,8 +850,8 @@ func _build_scatter() -> void:
 			hxf.append(Transform3D(Basis.IDENTITY, Vector3(x2, h + 0.46, z2)))
 			hcols.append(base_col if rng.randf() < 0.7 else fpal[rng.randi_range(0, 6)])
 	var empty_cols: Array[Color] = []
-	add_child(Props.make_multimesh(stem, Props.mat(Color(0.3, 0.65, 0.3)), sxf, empty_cols))
-	add_child(Props.make_multimesh(head, Props.mat(Color.WHITE, "", 0.8, true), hxf, hcols))
+	add_child(Props.make_multimesh_chunked(stem, Props.mat(Color(0.3, 0.65, 0.3)), sxf, empty_cols, true))
+	add_child(Props.make_multimesh_chunked(head, Props.mat(Color.WHITE, "", 0.8, true), hxf, hcols, true))
 	# rocks (inland small + big beach rocks), collision on bigger ones
 	var rsph := SphereMesh.new()
 	rsph.radius = 1.0
@@ -899,7 +913,7 @@ func _build_scatter() -> void:
 			cs.shape = shp
 			cs.position = Vector3(x3, h3 + 0.1, z3)
 			rock_body.add_child(cs)
-	add_child(Props.make_multimesh(rsph, Props.mat(Color.WHITE, "", 1.0, true), rxf, rcols))
+	add_child(Props.make_multimesh_chunked(rsph, Props.mat(Color.WHITE, "", 1.0, true), rxf, rcols))
 
 
 # =============================================================== windmill

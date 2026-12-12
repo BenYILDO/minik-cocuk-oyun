@@ -1,0 +1,205 @@
+extends SceneTree
+## Run: godot --headless --path . --script res://tests/test_store.gd -- --profile=magaza
+## Fake store: gems, items, parent gate, test purchases, restore, ads, daily stamps, milestones, release lock.
+
+var StoreData: GDScript
+var ParentGate: GDScript
+
+var failed := false
+var gs: Node
+var ui: Node
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _check(ok: bool, msg: String) -> void:
+	print(("PASS " if ok else "FAIL ") + msg)
+	if not ok:
+		failed = true
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await process_frame
+
+
+func _run() -> void:
+	StoreData = load("res://scripts/features/store/store_data.gd")
+	ParentGate = load("res://scripts/features/store/parent_gate.gd")
+	gs = root.get_node("GameState")
+	ui = root.get_node("UI")
+	var main: Node = (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	root.add_child(main)
+	await _frames(5)
+	gs.call("reset_game")
+	ui.call("close_panels")
+	ParentGate.reset()
+	var store: Node = get_first_node_in_group("store_feature")
+	_check(store != null, "store feature loaded")
+	if store == null:
+		quit(1)
+		return
+	var pb: RefCounted = store.get("purchase_backend")
+	var ab: RefCounted = store.get("ad_backend")
+	pb.set("auto_result", "ok")
+	ab.set("instant", true)
+
+	# 1. new game: no gems, HUD hidden; guide end gives +10 and shows the counter
+	_check(gs.get("gems") == 0, "new game: 0 gems")
+	_check(not StoreData.hud_unlocked(), "gem counter hidden at the start")
+	gs.call("emit_event", "tutorial_done", {"skipped": false})
+	_check(gs.get("gems") == 10, "guide end: +10 gems (%d)" % int(gs.get("gems")))
+	_check(StoreData.hud_unlocked(), "gem counter visible after first gems")
+	gs.call("emit_event", "tutorial_done", {"skipped": false})
+	_check(gs.get("gems") == 10, "milestone is not given twice")
+	gs.call("emit_event", "house_upgrade", {"level": 2})
+	_check(gs.get("gems") == 13, "house level 2: +3")
+
+	# 2. items with gems
+	_check(StoreData.buy_with_gems("pet_cat") == "no_gems", "cat unaffordable with 13 gems")
+	_check(not StoreData.owned("pet_cat"), "unaffordable item is not given")
+	gs.call("add_gems", 100, "test")
+	_check(store.call("buy_item", "hat_captain") == "ok", "buy captain hat")
+	_check(gs.get("gems") == 83, "hat costs 30 (%d)" % int(gs.get("gems")))
+	_check(StoreData.owned("hat_captain") and StoreData.is_equipped("hat_captain"), "hat owned + worn")
+	_check(store.call("buy_item", "hat_captain") == "owned", "no double purchase")
+	_check(bool(store.call("undo_available")) and bool(store.call("undo_last")), "5 s undo works")
+	_check(gs.get("gems") == 113 and not StoreData.owned("hat_captain"), "undo returns the gems + removes the item")
+	_check(StoreData.buy_with_gems("car_legend") == "locked", "Yıldız Turbo needs car level 5")
+	gs.call("set_level", "car_level", 5)
+	gs.call("add_gems", 100, "test")
+	_check(StoreData.buy_with_gems("car_legend") == "ok", "Yıldız Turbo after car level 5")
+	StoreData.unequip("car_legend")
+	_check(StoreData.equipped("car_legend") == "", "unequip")
+
+	# 3. panel opens (all three tabs) without errors
+	store.call("open_panel", "gems")
+	await _frames(3)
+	_check(ui.call("is_custom_open"), "store panel opens")
+	store.call("open_panel", "closet")
+	await _frames(2)
+	_check(ui.call("is_custom_open"), "closet tab")
+	ui.call("close_panels")
+	store.call("open_panel", "packs")   # no gate yet -> parent gate shows instead
+	await _frames(3)
+	_check(ui.call("is_custom_open"), "packs tab asks the parent gate first")
+	ui.call("close_panels")
+
+	# 4. parent gate
+	var gate: VBoxContainer = (load("res://scripts/features/store/parent_gate.gd") as GDScript).new()
+	root.add_child(gate)
+	await _frames(2)
+	var wrong := (int(gate.get("target")) % 99) + 1
+	for ch in str(wrong):
+		gate.call("press", int(ch))
+	_check(not bool(gate.call("submit")), "wrong number does not pass")
+	for round in 2:
+		for ch in "1":
+			gate.call("press", int(ch))
+		gate.call("submit")
+	_check(bool(gate.call("is_locked")), "3 wrong answers lock the gate")
+	gate.queue_free()
+	await _frames(1)
+	StoreData.set_parent_value("gate_fail_until", 0)
+	var g2: VBoxContainer = (load("res://scripts/features/store/parent_gate.gd") as GDScript).new()
+	root.add_child(g2)
+	await _frames(2)
+	for ch in str(int(g2.get("target"))):
+		g2.call("press", int(ch))
+	_check(bool(g2.call("submit")), "right number passes")
+	_check(ParentGate.is_valid(), "gate stays open for a while")
+	g2.queue_free()
+	ParentGate.reset()
+
+	# 5. purchases
+	_check(store.call("purchase_product", "minik.elmas_60") == "gate", "no purchase without passing the gate")
+	ParentGate.mark_passed()
+	var g0 := int(gs.get("gems"))
+	_check(store.call("purchase_product", "minik.elmas_60") == "pending", "purchase starts after the gate")
+	_check(gs.get("gems") == g0 + 60, "60 gems bought")
+	_check(is_equal_approx(StoreData.month_spent(), 29.99), "month spending recorded (%.2f)" % StoreData.month_spent())
+	_check((StoreData.premium()["purchases"] as Array).size() == 1, "purchase logged")
+	pb.set("auto_result", "failed")
+	_check(store.call("purchase_product", "minik.elmas_120") == "pending" and gs.get("gems") == g0 + 60, "failed payment gives nothing")
+	pb.set("auto_result", "cancelled")
+	store.call("purchase_product", "minik.elmas_120")
+	_check(gs.get("gems") == g0 + 60, "cancelled payment gives nothing")
+	pb.set("auto_result", "ok")
+	StoreData.set_parent_value("monthly_limit_tl", 0)
+	_check(store.call("purchase_product", "minik.elmas_60") == "limit", "limit 0: purchase refused")
+	StoreData.set_parent_value("monthly_limit_tl", 250)
+	StoreData.set_parent_value("purchases_enabled", false)
+	_check(store.call("purchase_product", "minik.elmas_60") == "disabled", "purchases switched off")
+	StoreData.set_parent_value("purchases_enabled", true)
+	# 5b. restore
+	store.call("purchase_product", "minik.paket_kedi")
+	_check(StoreData.owned("pet_cat"), "cat pack gives the cat")
+	var prem: Dictionary = StoreData.premium()
+	prem["owned"] = []
+	gs.call("set_data", "premium", prem)
+	gs.call("set_data", "cosmetics", {})
+	_check(not StoreData.owned("pet_cat"), "(save lost the items)")
+	var gems_before := int(gs.get("gems"))
+	store.call("restore_purchases")
+	_check(StoreData.owned("pet_cat"), "restore brings the cat pack back")
+	_check(gs.get("gems") == gems_before, "restore never re-gives consumable gems")
+	# 5c. family pack
+	store.call("purchase_product", "minik.aile_paketi")
+	_check(StoreData.family_pack() and gs.get("gems") == gems_before + 60, "family pack: flag + 60 gems")
+
+	# 6. ads
+	var prem2: Dictionary = StoreData.premium()
+	prem2["family_pack"] = false
+	gs.call("set_data", "premium", prem2)
+	gs.call("set_data", "ads", {})
+	Engine.set_meta("store_platform", "iOS")
+	_check(not StoreData.ad_button_visible(), "iOS: no ad button ever")
+	Engine.set_meta("store_platform", "Android")
+	StoreData.set_parent_value("ads_allowed", true)
+	_check(StoreData.ad_button_visible(), "Android: ad button visible")
+	var g1 := int(gs.get("gems"))
+	_check(bool(store.call("watch_ad", "gem_well")), "ad 1 runs")
+	_check(bool(store.call("watch_ad", "daily_x2")), "ad 2 runs")
+	_check(gs.get("gems") == g1 + 4, "2 ads = +4 gems")
+	_check(not bool(store.call("watch_ad", "gem_well")) and not StoreData.ad_button_visible(), "3rd ad refused, button gone")
+	gs.call("set_data", "ads", {})
+	StoreData.set_parent_value("ads_allowed", false)
+	_check(not StoreData.ad_button_visible(), "parent said no: no ads")
+	StoreData.set_parent_value("ads_allowed", true)
+	var prem3: Dictionary = StoreData.premium()
+	prem3["family_pack"] = true
+	gs.call("set_data", "premium", prem3)
+	_check(not StoreData.ad_button_visible(), "family pack: ad button hidden")
+	Engine.remove_meta("store_platform")
+
+	# 7. daily stamps never reset
+	var p4: Dictionary = StoreData.premium()
+	p4["daily_gem_day"] = ""
+	p4["stamps"] = 0
+	p4["family_pack"] = false
+	gs.call("set_data", "premium", p4)
+	var days: Array = []
+	for i in 7:
+		var pp: Dictionary = StoreData.premium()
+		pp["daily_gem_day"] = "gecmis-%d" % i   # a different (older) day each time = days skipped in between
+		gs.call("set_data", "premium", pp)
+		days.append(StoreData.claim_daily_auto())
+	_check(days == [1, 1, 3, 1, 1, 1, 8], "7 stamps in a row, skipped days cost nothing: %s" % str(days))
+	_check(StoreData.claim_daily_auto() == 0, "only once per real day")
+	_check(int(StoreData.premium()["stamps"]) >= 7, "stamp counter keeps counting")
+
+	# 8. release build: fake store disabled
+	Engine.set_meta("store_force_release", true)
+	_check(store.call("purchase_product", "minik.elmas_60") == "unavailable", "release build: fake store off")
+	Engine.remove_meta("store_force_release")
+
+	# 9. save round trip
+	gs.call("save_game")
+	var g_saved := int(gs.get("gems"))
+	gs.call("load_game")
+	_check(gs.get("gems") == g_saved, "gems survive save/load")
+
+	print("RESULT: ", "FAILED" if failed else "ALL PASS")
+	quit(1 if failed else 0)

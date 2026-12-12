@@ -4,6 +4,8 @@ extends Node
 ## JSON save covers everything. See docs/CONTRACT.md.
 
 signal coins_changed(coins: int)
+## Diamonds (premium currency; see docs/MAGAZA_AKISI.md). Profile-level: they travel to every island.
+signal gems_changed(gems: int)
 signal inventory_changed(item_id: String, count: int)
 signal data_changed(key: String, value: Variant)
 ## Generic gameplay event bus. Quests, achievements and tutorials listen to this.
@@ -11,15 +13,28 @@ signal game_event(event_name: String, payload: Dictionary)
 ## Player-facing interaction prompt (empty string = hide).
 signal interaction_prompt_changed(text: String)
 
-const SAVE_PATH := "user://save.json"
-const SAVE_VERSION := 1
+const SaveStoreLocal := preload("res://scripts/core/local_json_store.gd")
+const BoatData := preload("res://scripts/features/boat/boat_data.gd")
+const REAL_SAVE_PATH := "user://save.json"
+const SAVE_VERSION := 2
 const AUTOSAVE_INTERVAL := 20.0
 const START_COINS := 50
+## ECONOMY TUNING (single place): everything the player EARNS while on island 1 ("Ana Ada") is
+## multiplied by this: crop/product sales, main + daily quest rewards, the sleep bonus.
+## Island 2 and real-time rewards (daily login, loyalty stars) are not affected. Lower = slower.
+const ISLAND1_EARN_MULT := 0.75
 
 var coins: int = START_COINS
+var gems: int = 0
 var inventory: Dictionary = {}   # item_id -> int
 var data: Dictionary = {}        # feature_key -> any JSON-safe value
 var joystick: Node = null        # set by touch UI (KidJoystick, has `output: Vector2`)
+
+## Active save file. Real game = user://save.json; tests/profiles = user://profiles/<name>/save.json
+var save_path: String = REAL_SAVE_PATH
+var profile: String = ""          # "" = real player save
+var is_test_run: bool = false     # started with --script (headless tests / shot scripts)
+var _store = null
 
 var _autosave_t: float = 0.0
 var _dirty: bool = false
@@ -27,7 +42,11 @@ var _dirty: bool = false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	load_game()
+	_resolve_profile()
+	_store = SaveStoreLocal.new(save_path)
+	# Test runs always start from a fresh state; real game loads the player's save.
+	if not is_test_run:
+		load_game()
 
 
 func _process(delta: float) -> void:
@@ -45,6 +64,14 @@ func _notification(what: int) -> void:
 
 
 # ---------------------------------------------------------------- coins
+## Gold amount `n` as it is actually earned right now (island-1 multiplier; at least 1 for n > 0).
+## Use for the shown AND the paid amount, so UI text and balance agree.
+func island_earn(n: int) -> int:
+	if n <= 0 or str(data.get("current_map", "island")) != "island":
+		return n
+	return maxi(1, roundi(float(n) * ISLAND1_EARN_MULT))
+
+
 func add_coins(amount: int, reason: String = "") -> void:
 	if amount == 0:
 		return
@@ -62,11 +89,38 @@ func can_afford(amount: int) -> bool:
 ## Returns false (and changes nothing) if the player cannot afford it.
 func spend_coins(amount: int, reason: String = "") -> bool:
 	if amount < 0 or coins < amount:
+		if amount > 0:
+			emit_event("not_enough_coins", {"amount": amount, "reason": reason})
 		return false
 	coins -= amount
 	_dirty = true
 	coins_changed.emit(coins)
 	emit_event("coins_spent", {"amount": amount, "reason": reason})
+	return true
+
+
+# ---------------------------------------------------------------- gems (diamonds)
+func add_gems(amount: int, reason: String = "") -> void:
+	if amount <= 0:
+		return
+	gems += amount
+	_dirty = true
+	gems_changed.emit(gems)
+	emit_event("gems_earned", {"amount": amount, "reason": reason})
+
+
+func can_afford_gems(amount: int) -> bool:
+	return gems >= amount
+
+
+## Returns false (and changes nothing) if the player cannot afford it.
+func spend_gems(amount: int, reason: String = "") -> bool:
+	if amount < 0 or gems < amount:
+		return false
+	gems -= amount
+	_dirty = true
+	gems_changed.emit(gems)
+	emit_event("gems_spent", {"amount": amount, "item": reason})
 	return true
 
 
@@ -171,36 +225,161 @@ func today_key() -> String:
 
 
 # ---------------------------------------------------------------- save / load
+## Picks the save file. Priority: `-- --profile=x` user arg, env MINIK_SAVE_PROFILE,
+## else "test" when launched with --script, else the real save.
+func _resolve_profile() -> void:
+	var args := OS.get_cmdline_args()
+	is_test_run = args.has("--script") or args.has("-s")
+	profile = ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--profile="):
+			profile = a.substr(10).strip_edges()
+	if profile == "":
+		profile = OS.get_environment("MINIK_SAVE_PROFILE").strip_edges()
+	if profile == "" and is_test_run:
+		profile = "test"
+	profile = profile.validate_filename().replace(" ", "_")
+	if profile == "" or profile == "default":
+		save_path = REAL_SAVE_PATH
+	else:
+		save_path = "user://profiles/%s/save.json" % profile
+
+
+func get_store():
+	return _store
+
+
+func _migrate(blob: Dictionary) -> Dictionary:
+	var out := blob.duplicate(true)
+	var v := int(out.get("save_version", out.get("version", 0)))
+	if not out.has("coins"):
+		out["coins"] = START_COINS
+	if typeof(out.get("inventory")) != TYPE_DICTIONARY:
+		out["inventory"] = {}
+	if typeof(out.get("data")) != TYPE_DICTIONARY:
+		out["data"] = {}
+	if not out.has("saved_at"):
+		out["saved_at"] = 0.0
+	# A save that already shows real progress (made before the tutorial existed, or the flag got lost)
+	# never shows the first-launch tutorial again.
+	var dd: Dictionary = out["data"]
+	var fl: Variant = dd.get("flags", {})
+	if typeof(fl) != TYPE_DICTIONARY:
+		fl = {}
+	if not bool((fl as Dictionary).get("tutorial_done", false)) \
+			and is_veteran_save(int(out["coins"]), out["inventory"], dd):
+		(fl as Dictionary)["tutorial_done"] = true
+		dd["flags"] = fl
+	# boat chain (HIKAYE 5.2): fill data.boat; a save with "autumn" unlocked counts as a launched level-2 boat
+	if dd.has("boat") or (dd.get("unlocked_maps", []) is Array and (dd.get("unlocked_maps", []) as Array).has("autumn")):
+		dd["boat"] = BoatData.normalize(dd.get("boat", null), dd.get("unlocked_maps", []))
+		if int(dd["boat"].get("level", 0)) >= 1 and bool(dd["boat"].get("launched", false)):
+			var bfl: Dictionary = dd.get("flags", {}) if dd.get("flags", {}) is Dictionary else {}
+			bfl["boat_launched"] = true
+			dd["flags"] = bfl
+	# future: if v < 3: ... transform ...
+	_migrate_islands(out["data"])
+	out["save_version"] = maxi(v, SAVE_VERSION)
+	out.erase("version")
+	return out
+
+
+## True when the save shows progress a brand-new player cannot have: something built / upgraded, quests
+## done, another island opened, or (when no tutorial is half-way) coins changed, items or crops owned.
+static func is_veteran_save(p_coins: int, p_inventory: Dictionary, p_data: Dictionary) -> bool:
+	for k in ["house_level", "car_level", "barn_level", "doghouse_level", "field2_owned"]:
+		if int(p_data.get(k, 0)) > 0:
+			return true
+	var q: Variant = p_data.get("quests", {})
+	if typeof(q) == TYPE_DICTIONARY:
+		var done: Variant = (q as Dictionary).get("completed", [])
+		if typeof(done) == TYPE_ARRAY and (done as Array).size() >= 6:   # the tutorial alone can finish ~5 (walk, jump, seed, plant, water)
+			return true
+	var maps: Variant = p_data.get("unlocked_maps", [])
+	if typeof(maps) == TYPE_ARRAY and (maps as Array).size() > 1:
+		return true
+	if p_data.has("tutorial_step"):
+		return false   # the tutorial itself is running: coins / seeds from its steps don't count
+	if p_coins != START_COINS:
+		return true
+	for id in p_inventory:
+		if int(p_inventory[id]) > 0:
+			return true
+	var farm: Variant = p_data.get("farm", {})
+	if typeof(farm) == TYPE_DICTIONARY:
+		for key in ["plots", "plots2"]:
+			var arr: Variant = (farm as Dictionary).get(key, [])
+			if typeof(arr) == TYPE_ARRAY:
+				for pd in arr:
+					if typeof(pd) == TYPE_DICTIONARY and str((pd as Dictionary).get("crop", "")) != "":
+						return true
+	return false
+
+
+## Current state shows real progress (see is_veteran_save).
+func has_progress() -> bool:
+	return is_veteran_save(coins, inventory, data)
+
+
+## Islands opened by an old save stay open: a player who already reached island 2 ("autumn" in unlocked_maps,
+## opened by house level 5 before the boat chain) gets a launched sailboat (boat.level 2) and map piece 1;
+## "winter" in unlocked_maps means the cabin boat (level 3). Data-driven, safe to run on every load.
+func _migrate_islands(d: Dictionary) -> void:
+	var maps: Variant = d.get("unlocked_maps", [])
+	if typeof(maps) != TYPE_ARRAY:
+		d["unlocked_maps"] = []
+		return
+	var need := 3 if (maps as Array).has("winter") else (2 if (maps as Array).has("autumn") else 0)
+	if need == 0:
+		return
+	var b: Variant = d.get("boat", {})
+	var boat: Dictionary = b if typeof(b) == TYPE_DICTIONARY else {}
+	if int(boat.get("level", 0)) < need:
+		boat["level"] = need
+		boat["built"] = true
+		boat["launched"] = true
+		d["boat"] = boat
+	# map piece 1 comes with island 2 (also when the boat chain migration above already set the level)
+	var s: Variant = d.get("story", {})
+	var story: Dictionary = s if typeof(s) == TYPE_DICTIONARY else {}
+	var pieces: Array = story.get("pieces", []) if typeof(story.get("pieces")) == TYPE_ARRAY else []
+	if not pieces.has(1):
+		pieces.append(1)
+		story["pieces"] = pieces
+		d["story"] = story
+
+
 func save_game() -> void:
+	if is_test_run and save_path == REAL_SAVE_PATH:
+		push_warning("GameState: refusing to write the real save from a test run")
+		return
 	var blob := {
-		"version": SAVE_VERSION,
+		"save_version": SAVE_VERSION,
 		"coins": coins,
+		"gems": gems,
 		"inventory": inventory,
 		"data": data,
 		"saved_at": now(),
 	}
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if f == null:
+	if _store == null:
+		_store = SaveStoreLocal.new(save_path)
+	if _store.save_doc(blob):
+		_dirty = false
+	else:
 		push_warning("GameState: cannot write save")
-		return
-	f.store_string(JSON.stringify(blob))
-	f.close()
-	_dirty = false
 
 
 func load_game() -> void:
-	if not FileAccess.file_exists(SAVE_PATH):
+	if _store == null:
+		_resolve_profile()
+		_store = SaveStoreLocal.new(save_path)
+	var parsed: Dictionary = _store.load_doc()
+	print("GameState: save loaded from ", _store.last_source, " (", save_path, ")")
+	if parsed.is_empty():
 		return
-	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
-	if f == null:
-		return
-	var parsed: Variant = JSON.parse_string(f.get_as_text())
-	f.close()
-	if typeof(parsed) != TYPE_DICTIONARY:
-		push_warning("GameState: save file corrupt, starting fresh")
-		return
-	var blob: Dictionary = parsed
+	var blob := _migrate(parsed)
 	coins = int(blob.get("coins", START_COINS))
+	gems = maxi(0, int(blob.get("gems", 0)))
 	inventory = {}
 	var inv: Dictionary = blob.get("inventory", {})
 	for k in inv:
@@ -208,11 +387,21 @@ func load_game() -> void:
 	data = blob.get("data", {})
 
 
+## Dev helper: copy the current save to e.g. "user://exports/save_<timestamp>.json".
+func export_save(path: String = "") -> bool:
+	if path == "":
+		path = "user://exports/save_%d.json" % int(now())
+	save_game()
+	return _store.export_to(path)
+
+
 ## Wipes progress (used by tests / a settings "new game" button).
 func reset_game() -> void:
 	coins = START_COINS
+	gems = 0
 	inventory = {}
 	data = {}
 	_dirty = true
 	coins_changed.emit(coins)
+	gems_changed.emit(gems)
 	save_game()

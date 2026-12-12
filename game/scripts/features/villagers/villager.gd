@@ -33,6 +33,8 @@ var line_i: int = 0
 var data: Dictionary = {}
 var mgr: Node = null
 var seated: bool = false
+## True while a mini game (tag) moves this villager from outside; the routine is paused.
+var external_control: bool = false
 
 var _phase: int = Phase.NONE
 var _path: PackedVector3Array = PackedVector3Array()
@@ -272,7 +274,7 @@ func _physics_process(delta: float) -> void:
 	var d2 := INF
 	if pl != null and is_instance_valid(pl):
 		d2 = Vector2(pl.global_position.x - global_position.x, pl.global_position.z - global_position.z).length_squared()
-	_far = d2 > FAR_DIST_SQ
+	_far = d2 > Quality.villager_far * Quality.villager_far
 	var dt := delta
 	if _far:
 		_acc += delta
@@ -291,6 +293,9 @@ func _physics_process(delta: float) -> void:
 			_bubble.visible = false
 	if _wave_t > 0.0:
 		_wave_t -= dt
+	if external_control:
+		activity = "playing"
+		return
 	if _talk_t > 0.0:
 		_talk_t -= dt
 		activity = "talking"
@@ -444,6 +449,19 @@ func _face(dir: Vector2, dt: float, rate: float) -> void:
 	visual.rotation.y = lerp_angle(visual.rotation.y, atan2(dir.x, dir.y), 1.0 - exp(-rate * dt))
 
 
+## Leave external control (tag game): pick the routine up again from the current step.
+func resume_routine() -> void:
+	external_control = false
+	visual.scale = Vector3.ONE * body_scale
+	seated = false
+	_begin_step()
+
+
+## Happy little wave (activity progress feedback).
+func cheer() -> void:
+	_wave_t = 1.6
+
+
 # ------------------------------------------------------------------ interaction
 func _on_interact(player: Node) -> void:
 	if inside:
@@ -464,12 +482,26 @@ func talk(player: Node) -> void:
 		var pp := (player as Node3D).global_position
 		_face(Vector2(pp.x - global_position.x, pp.z - global_position.z), 1.0, 100.0)
 	GameState.emit_event("villager_talk", {"name": vname})
+	GameState.emit_event("talk", {"who": str(data.get("id", vname)), "name": vname})
+	# story hook (Pırpır / letters): a villager may have a story line first
+	var stn := get_tree().get_first_node_in_group("story")
+	if stn != null and stn.has_method("on_villager_talk") and bool(stn.call("on_villager_talk", self)):
+		_bubble.visible = false
+		_bubble_t = 0.0
+		return
+	# villager requests (Köylü İstekleri) take over the conversation when this villager has one
+	var rm := get_tree().get_first_node_in_group("request_manager")
+	if rm != null and rm.has_method("on_villager_talk") and bool(rm.call("on_villager_talk", self, player)):
+		_bubble.visible = false
+		_bubble_t = 0.0
+		return
 	UI.toast("%s: %s" % [vname, line], Color(1.0, 0.92, 0.7))
 	_maybe_gift()
 
 
 func _next_line() -> String:
 	var personal: Array = data.get("personal", [])
+	var tips: Array = VData.tips_for(str(mgr.get("map_id")) if mgr != null and mgr.get("map_id") != null else "island")
 	var act_lines: Array = VData.ACTIVITY.get(_act, VData.ACTIVITY["idle"])
 	var seq := 6
 	var i := line_i % seq
@@ -477,10 +509,10 @@ func _next_line() -> String:
 	match i:
 		0: return VData.GREET[randi() % VData.GREET.size()] + " Ben " + vname + "."
 		1: return act_lines[randi() % act_lines.size()]
-		2: return VData.TIPS[randi() % VData.TIPS.size()]
-		3: return personal[0] if personal.size() > 0 else VData.TIPS[0]
-		4: return VData.TIPS[randi() % VData.TIPS.size()]
-		_: return personal[personal.size() - 1] if personal.size() > 0 else VData.TIPS[1]
+		2: return tips[randi() % tips.size()]
+		3: return personal[0] if personal.size() > 0 else tips[0]
+		4: return tips[randi() % tips.size()]
+		_: return personal[personal.size() - 1] if personal.size() > 0 else tips[1]
 
 
 func _maybe_gift() -> void:
@@ -493,7 +525,7 @@ func _maybe_gift() -> void:
 	vd[vname] = today
 	GameState.set_data("villagers", vd)
 	if randf() < 0.65:
-		var n := randi_range(5, 15)
+		var n := GameState.island_earn(randi_range(5, 15))
 		GameState.add_coins(n, "villager_gift")
 		UI.toast("%s sana %d altın hediye etti!" % [vname, n], Color(1.0, 0.85, 0.2))
 	else:

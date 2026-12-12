@@ -152,8 +152,10 @@ func _run() -> void:
 	# talking
 	var player: Node3D = gs.call("get_player")
 	var tv: Node = null
+	# a villager with a request opens the request dialog instead of chat/gift (intended), so pick one without
+	var rm := get_first_node_in_group("request_manager")
 	for v in vs:
-		if not bool(v.get("inside")):
+		if not bool(v.get("inside")) and (rm == null or (rm.call("request_for", str(v.get("vname"))) as Dictionary).is_empty()):
 			tv = v
 			break
 	if tv == null:

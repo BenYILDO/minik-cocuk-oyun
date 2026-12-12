@@ -1,7 +1,11 @@
 extends CharacterBody3D
 ## Kid player: tuned movement feel, swimming, prop pushing, interaction picking and
 ## a procedural animation system. Public API: set_controls_enabled, set_body_visible,
-## teleport, is_swimming, is_running, bounce, is_carrying, get_carried.
+## teleport, is_swimming, is_running, bounce, is_carrying, get_carried,
+## lock(owner_key) / unlock(owner_key) / is_locked() / get_locks().
+## Control lock: a SET of owner keys ("car", "fishing", "house_activity", "travel", "loading" ...): the
+## player moves only when the set is empty AND UI.is_blocking() is false, so one system finishing can
+## never release another system's lock. set_controls_enabled(on, key="legacy") is the old API.
 ## Carry mechanic: E picks up a light RigidBody3D prop (layer 3), E again places it, jump throws it.
 
 const WALK_SPEED := 3.5
@@ -40,6 +44,10 @@ const THROW_MAX_V := 12.0
 const PROMPT_PICK := "Kaldır"
 const PROMPT_CARRY := "Bırak (E) • Fırlat (Space)"
 const PUSH_EVENT_GAP_MS := 1000
+## Walking villagers yield to fixed spots (shops, stalls) this many metres when picking the target, so a
+## customer standing at the counter never steals the shop's prompt.
+const VILLAGER_YIELD := 1.0
+const LEGACY_LOCK := "legacy"
 
 const COL_SHIRT := Color(1.0, 0.55, 0.15)
 const COL_SKIN := Color(1.0, 0.8, 0.62)
@@ -67,7 +75,8 @@ var _was_on_floor: bool = true
 var _prev_vy: float = 0.0
 var _land_timer: float = 0.0
 var _jumping: bool = false
-var _controls_enabled: bool = true
+var _controls_enabled: bool = true   # mirror of _locks.is_empty() (read-only, kept for old callers)
+var _locks: Dictionary = {}          # owner_key -> true
 var _body_active: bool = true
 var _swimming: bool = false
 var _swim_cd: float = 0.0
@@ -75,6 +84,7 @@ var _surface_y: float = SEA_Y
 var _push_timer: float = 0.0
 var _last_push_ms: int = -100000
 var _on_slide: bool = false
+var _slide_cd: float = 0.0
 var _running: bool = false
 var _walk_acc: float = 0.0
 var _visual_off: float = 0.0
@@ -142,16 +152,47 @@ func _ready() -> void:
 	_build_detector()
 	_build_marker()
 	_build_particles()
+	# Others (the car) may write the shared prompt directly: keep our cache equal to what is on screen,
+	# otherwise _set_prompt() skips a needed update and a stale "Arabadan in" / empty prompt sticks.
+	GameState.interaction_prompt_changed.connect(_on_global_prompt)
 
 
 # ================================================================= public API
-func set_controls_enabled(on: bool) -> void:
-	_controls_enabled = on
-	if not on:
-		_drop_held()
-		_set_prompt("")
-		_target = null
-		_carry_target = null
+## Old API: false = lock with `owner_key`, true = release that key (default key "legacy").
+func set_controls_enabled(on: bool, owner_key: String = LEGACY_LOCK) -> void:
+	if on:
+		unlock(owner_key)
+	else:
+		lock(owner_key)
+
+
+## Freezes movement + interaction until every owner has called unlock(owner_key).
+func lock(owner_key: String) -> void:
+	_locks[owner_key] = true
+	_controls_enabled = false
+	_drop_held()
+	_set_prompt("")
+	_target = null
+	_carry_target = null
+
+
+func unlock(owner_key: String) -> void:
+	_locks.erase(owner_key)
+	_controls_enabled = _locks.is_empty()
+
+
+func is_locked() -> bool:
+	return not _locks.is_empty()
+
+
+func get_locks() -> Array:
+	return _locks.keys()
+
+
+## Emergency reset (e.g. after a map reload): drops every lock.
+func clear_locks() -> void:
+	_locks.clear()
+	_controls_enabled = true
 
 
 func set_body_visible(on: bool) -> void:
@@ -428,7 +469,12 @@ func _get_input_vector() -> Vector2:
 
 
 func _is_frozen() -> bool:
-	return not _controls_enabled or UI.is_panel_open()
+	return not _locks.is_empty() or UI.is_blocking()
+
+
+## True when gameplay input reaches the player (no lock owner, no panel / overlay).
+func can_act() -> bool:
+	return not _is_frozen() and _body_active
 
 
 func _water_level(x: float, z: float) -> float:
@@ -600,6 +646,7 @@ func _physics_process(delta: float) -> void:
 		_visual_off = clampf(_visual_off - (global_position.y - y_before), -0.45, 0.0)
 
 	# Slide collisions: push props, detect slide surface
+	var was_on_slide := _on_slide
 	_on_slide = false
 	_push_timer = maxf(0.0, _push_timer - delta)
 	var pre_speed := pre_v.length()
@@ -611,12 +658,17 @@ func _physics_process(delta: float) -> void:
 				_push_body(col as RigidBody3D, pre_v / pre_speed, pre_speed)
 		elif col is Node and c.get_normal().y > 0.5 and (col as Node).is_in_group("slide"):
 			_on_slide = true
+	if _on_slide and not was_on_slide and _slide_cd <= 0.0:
+		_slide_cd = 2.0
+		GameState.emit_event("slide_ride", {})
+	_slide_cd = maxf(0.0, _slide_cd - delta)
 
 	# Landing detection + dust
 	on_floor = is_on_floor()
 	if on_floor and not _was_on_floor and _prev_vy < -3.0 and not _swimming:
 		_land_timer = LAND_TIME
 		_burst(_dust_land)
+		Sfx.play("land", null, clampf((-_prev_vy - 6.0) * 0.5, -4.0, 3.0))
 	_was_on_floor = on_floor
 
 	var hv := Vector2(velocity.x, velocity.z)
@@ -626,6 +678,7 @@ func _physics_process(delta: float) -> void:
 	# Walked distance event
 	if on_floor and not _swimming and hv.length() > 0.3:
 		_walk_acc += hv.length() * delta
+		Sfx.step_distance(hv.length() * delta, 1.7 if not _running else 2.3)
 		while _walk_acc >= 10.0:
 			_walk_acc -= 10.0
 			GameState.emit_event("walk", {"meters": 10})
@@ -852,6 +905,21 @@ func _set_prompt(text: String) -> void:
 		GameState.set_interaction_prompt(text)
 
 
+func _on_global_prompt(text: String) -> void:
+	_prompt = text
+
+
+## Current interaction target (null = none). Used by tests / the tutorial.
+func get_target() -> Area3D:
+	return _target
+
+
+## Moving villagers lose ties against fixed things (shops, stalls, pumps).
+func _yield_penalty(it: Area3D) -> float:
+	var p := it.get_parent()
+	return VILLAGER_YIELD if p != null and p.is_in_group("villagers") else 0.0
+
+
 func _scan_interactables(frozen: bool) -> void:
 	var best: Area3D = null
 	var best_score := INF
@@ -870,7 +938,7 @@ func _scan_interactables(frozen: bool) -> void:
 			if not bool(it.get("enabled")):
 				continue
 			var d := Vector2(it.global_position.x - gp.x, it.global_position.z - gp.z).length()
-			var score := d - _prio(it) * 0.75
+			var score := d - _prio(it) * 0.75 + _yield_penalty(it)
 			if score < best_score:
 				best_score = score
 				best = it

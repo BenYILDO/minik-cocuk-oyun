@@ -10,9 +10,11 @@ const SignBuilder := preload("res://scripts/core/sign_builder.gd")
 const DEALER_XZ := Layout.DEALER
 const PARK_XZ := Layout.PARKING
 const PARK_YAW := Layout.PARKING_YAW
-const BUY_PRICE := 300
+const BUY_PRICE := 800
+## Trailer for carrying the boat (HIKAYE 2.5). Ownership lives in data "boat".trailer_owned (boat feature reads it).
+const TRAILER_PRICE := 350
 const UPGRADES := {
-	2: {"price": 200, "name": "Seviye 2: Boya + hız", "desc": "Parlak yeni boya, daha hızlı!"},
+	2: {"price": 450, "name": "Seviye 2: Boya + hız", "desc": "Parlak yeni boya, daha hızlı!"},
 	3: {"price": 400, "name": "Seviye 3: Yeni tekerlekler", "desc": "Büyük parlak jantlar."},
 	4: {"price": 700, "name": "Seviye 4: Spoiler + farlar", "desc": "Işıklar ve kanat!"},
 	5: {"price": 1100, "name": "Seviye 5: Turbo + neon", "desc": "Alevler ve neon ışık! (Shift = turbo)"},
@@ -25,7 +27,6 @@ var _player: Node3D
 var _rig: Node3D
 var _display: Node3D
 var _platform: Node3D
-var _old_distance: float = 6.0
 var _enter_time: float = 0.0
 var _save_t: float = 0.0
 var _prompt_t: float = 0.0
@@ -171,6 +172,7 @@ func _shop_items() -> Array:
 	if lvl < 1:
 		items.append({"id": "buy", "name": "Araba al", "desc": "Kendi küçük arabanı al!", "price": BUY_PRICE,
 				"color": Color(0.9, 0.2, 0.2), "button": "Al"})
+		items.append(_trailer_item())
 		return items
 	for n in [2, 3, 4, 5]:
 		var u: Dictionary = UPGRADES[n]
@@ -186,9 +188,29 @@ func _shop_items() -> Array:
 		else:
 			it["button"] = "Yükselt"
 		items.append(it)
+	items.append(_trailer_item())
 	items.append({"id": "bring", "name": "Arabamı buraya getir", "desc": "Araban park yerine gelsin.", "price": 0,
 			"color": Color(0.3, 0.75, 0.4), "button": "Getir"})
 	return items
+
+
+func trailer_owned() -> bool:
+	var b: Variant = GameState.get_data("boat", {})
+	return typeof(b) == TYPE_DICTIONARY and bool((b as Dictionary).get("trailer_owned", false))
+
+
+func _trailer_item() -> Dictionary:
+	var it := {"id": "trailer", "name": "Römork", "desc": "Kayığı arabana takıp taşırsın!", "price": TRAILER_PRICE,
+			"color": Color(0.55, 0.6, 0.7), "icon": "boat", "button": "Al"}
+	if trailer_owned():
+		it["disabled"] = true
+		it["badge"] = "Sahipsin"
+		it["button"] = "Sahipsin"
+	elif GameState.get_level("car_level") < 1:
+		it["disabled"] = true
+		it["badge"] = "Kilitli"
+		it["desc"] = "Önce araba al"
+	return it
 
 
 func _on_dealer_interacted(_p: Node) -> void:
@@ -213,6 +235,18 @@ func on_shop_select(id: String) -> void:
 		GameState.emit_event("buy", {"item": "car", "price": BUY_PRICE})
 		GameState.emit_event("car_buy", {})
 		UI.toast("Yeni araban hazır! Park yerinde.", Color(0.5, 1, 0.5))
+	elif id == "trailer":
+		if lvl < 1 or trailer_owned():
+			return
+		if not GameState.spend_coins(TRAILER_PRICE, "trailer"):
+			UI.toast("Yetersiz altın!", Color(1, 0.4, 0.3))
+			return
+		var b: Dictionary = (GameState.get_data("boat", {}) as Dictionary).duplicate(true)
+		b["trailer_owned"] = true
+		GameState.set_data("boat", b)
+		GameState.emit_event("buy", {"item": "trailer", "price": TRAILER_PRICE})
+		GameState.emit_event("trailer_buy", {})
+		UI.toast("Römork senin!", Color(0.5, 1, 0.5))
 	elif id.begins_with("up"):
 		var n := int(id.substr(2))
 		if not UPGRADES.has(n) or lvl != n - 1:
@@ -277,9 +311,7 @@ func enter_car() -> void:
 		_player.global_position = vehicle.global_position + Vector3(0, 0.5, 0)
 	vehicle.set_driving(true)
 	if _rig != null:
-		_old_distance = float(_rig.get("distance"))
 		_rig.set("target", vehicle)
-		_rig.set("distance", maxf(_old_distance, 8.0))
 	GameState.set_interaction_prompt("Arabadan in (E)")
 	GameState.emit_event("car_enter", {})
 
@@ -289,9 +321,7 @@ func exit_car() -> void:
 		return
 	driving = false
 	vehicle.set_driving(false)
-	var left := -vehicle.global_transform.basis.x
-	var pos := vehicle.global_position + left * 2.4
-	pos.y = GameState.ground_y(pos.x, pos.z) + 0.2
+	var pos := find_exit_point()
 	_set_player_active(true)
 	if _player != null:
 		if _player.has_method("teleport"):
@@ -300,18 +330,55 @@ func exit_car() -> void:
 			_player.global_position = pos
 	if _rig != null:
 		_rig.set("target", _player)
-		_rig.set("distance", _old_distance)
 	GameState.set_interaction_prompt("")
 	GameState.emit_event("car_exit", {})
 	_save_car()
 	GameState.save_game()
 
 
+## Güvenli iniş noktası: sol, sağ, sonra arka; her adayda çarpışma + su kontrolü.
+## Hiçbiri uygun değilse araç üstü (hafif yukarıda) döner.
+func find_exit_point() -> Vector3:
+	var b := vehicle.global_transform.basis
+	var c := vehicle.global_position
+	var cands: Array[Vector3] = [-b.x * 2.4, b.x * 2.4, -b.x * 3.2, b.x * 3.2, b.z * 3.6, -b.z * 3.6]
+	for off in cands:
+		var pos := c + off
+		pos.y = GameState.ground_y(pos.x, pos.z) + 0.2
+		if _exit_ok(pos):
+			return pos
+	return c + Vector3(0, 1.6, 0)
+
+
+func _exit_ok(pos: Vector3) -> bool:
+	var gy := GameState.ground_y(pos.x, pos.z)
+	if gy < -0.3:
+		return false   # su / çok alçak
+	if absf(gy - vehicle.global_position.y) > 1.8:
+		return false   # uçurum ya da dik yamaç
+	var space := vehicle.get_world_3d().direct_space_state
+	var shp := CapsuleShape3D.new()
+	shp.radius = 0.4
+	shp.height = 1.4
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = shp
+	q.transform = Transform3D(Basis.IDENTITY, pos + Vector3(0, 0.95, 0))
+	q.collision_mask = 1 | 4 | 16
+	q.exclude = [vehicle.get_rid()]
+	if not space.intersect_shape(q, 1).is_empty():
+		return false
+	# araba ile aradaki yol açık mı (duvarın öte yanına inme)
+	var from := vehicle.global_position + Vector3(0, 1.0, 0)
+	var rq := PhysicsRayQueryParameters3D.create(from, pos + Vector3(0, 1.0, 0), 1 | 4)
+	rq.exclude = [vehicle.get_rid()]
+	return space.intersect_ray(rq).is_empty()
+
+
 func _set_player_active(on: bool) -> void:
 	if _player == null:
 		return
 	if _player.has_method("set_controls_enabled"):
-		_player.call("set_controls_enabled", on)
+		_player.call("set_controls_enabled", on, "car")
 	else:
 		_player.set_physics_process(on)
 	if _player.has_method("set_body_visible"):
@@ -344,7 +411,9 @@ func _physics_process(dt: float) -> void:
 	if _prompt_t > 0.2:
 		_prompt_t = 0.0
 		GameState.set_interaction_prompt("Arabadan in (E)")
-	# camera follow behind the car is handled by camera_rig.gd (auto-follow)
+	# Oyuncu gövdesi arabayla senkron (görünmez): hayvan/çiftlik/kuş sesi doğru konumu görsün.
+	if _player != null and is_instance_valid(_player):
+		_player.global_position = vehicle.global_position + Vector3(0, 0.5, 0)
 	_save_t += dt
 	if _save_t > 3.0:
 		_save_t = 0.0

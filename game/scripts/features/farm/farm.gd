@@ -6,6 +6,10 @@ const CropData := preload("res://scripts/features/farm/crop_data.gd")
 const Plot := preload("res://scripts/features/farm/plot.gd")
 const Stalls := preload("res://scripts/features/farm/stalls.gd")
 const Layout := preload("res://scripts/core/layout.gd")
+const AnimalData := preload("res://scripts/features/animals/animal_data.gd")
+const HouseParts := preload("res://scripts/features/house/house_parts.gd")
+const SignBuilder := preload("res://scripts/core/sign_builder.gd")
+const Props := preload("res://scripts/world/props.gd")
 
 const SPACING := 2.6
 const START_UNLOCKED := 6
@@ -14,6 +18,12 @@ var autumn: bool = false
 var save_key: String = "farm"
 var unlocked: int = START_UNLOCKED
 var plots: Array = []
+## First expansion: second field behind the start field (island only). Bought as a whole.
+var field2_owned: bool = false
+var plots2: Array = []
+var _f2_locked_root: Node3D = null
+var _f2_fence: Node3D = null
+var _f2_ia: Interactable = null
 var can_full: bool = false
 var _tick: float = 0.0
 var _plot_count: int = 12
@@ -29,6 +39,7 @@ var _market_ia: Interactable
 func _ready() -> void:
 	add_to_group("farm")
 	GameState.game_event.connect(_on_game_event)
+	CropData.take_new_unlocks(true)   # record what is already unlocked (old saves) without announcing
 	autumn = str(GameState.get_data("current_map", "island")) == "autumn"
 	if autumn:
 		save_key = "farm_autumn"
@@ -75,33 +86,56 @@ func _ready() -> void:
 		p.rotation.y = yaw
 		add_child(p)
 		plots.append(p)
+	if not autumn:
+		field2_owned = bool(saved.get("field2", false))
+		if field2_owned:
+			GameState.set_level("field2_owned", 1)
+		var saved2: Array = saved.get("plots2", []) if typeof(saved.get("plots2", [])) == TYPE_ARRAY else []
+		_build_field2(saved2)
 	_build_stalls()
+
+
+func all_plots() -> Array:
+	return plots + plots2
 
 
 func _process(delta: float) -> void:
 	_tick += delta
 	if _tick >= 0.5:
 		_tick = 0.0
-		for p in plots:
+		for p in all_plots():
 			(p as Node).call("refresh")
 	var pl: Node3D = GameState.get_player()
 	var cam := get_viewport().get_camera_3d()
 	var ppos := pl.global_position if pl != null else Vector3.ZERO
 	var cpos := cam.global_position if cam != null else ppos
-	for p in plots:
+	for p in all_plots():
 		(p as Node).call("update_view", ppos, cpos, cam != null)
 
 
 func _on_game_event(event_name: String, payload: Dictionary) -> void:
 	if event_name == "time_skip":
 		skip_time(float(payload.get("seconds", 0.0)))
+	elif event_name in ["house_upgrade", "field_buy", "car_buy", "quest_complete"]:
+		_announce_unlocks()
+
+
+## Toast + celebrate for each seed that just became buyable (once per crop, tracked in the save).
+func _announce_unlocks() -> void:
+	for id in CropData.take_new_unlocks():
+		var nm := CropData.crop_name(str(id))
+		UI.toast("Yeni tohum açıldı: %s!" % nm, Color(0.7, 1.0, 0.7))
+		GameState.emit_event("crop_unlocked", {"crop": str(id)})
+		# the purchase / quest banner that caused this one lasts 2.5 s: show ours right after it
+		get_tree().create_timer(2.7).timeout.connect(func() -> void:
+			UI.celebrate("Yeni tohum açıldı!", "%s tohumu artık Tohum Dükkanı'nda" % nm, str(id)))
 
 
 ## Sleep: fast-forward every growing plot (growth still pauses while a plot needs water).
 func skip_time(seconds: float) -> void:
 	if seconds <= 0.0:
 		return
-	for p in plots:
+	for p in all_plots():
 		(p as Node).call("fast_forward", seconds)
 	save_data()
 
@@ -158,7 +192,153 @@ func save_data() -> void:
 	var arr: Array = []
 	for p in plots:
 		arr.append((p as Node).get("data"))
-	GameState.set_data(save_key, {"unlocked": unlocked, "plots": arr})
+	var arr2: Array = []
+	for p in plots2:
+		arr2.append((p as Node).get("data"))
+	GameState.set_data(save_key, {"unlocked": unlocked, "plots": arr, "field2": field2_owned, "plots2": arr2})
+
+
+# ---------------------------------------------------------------- field 2 (first expansion)
+func _field2_gy(p: Vector2) -> float:
+	var c := Layout.FIELD2_CENTER
+	return GameState.ground_y(c.x + p.x, c.y + p.y)
+
+
+func _build_field2(saved2: Array) -> void:
+	var c := Layout.FIELD2_CENTER
+	for i in 6:
+		var x := c.x + ((i % 3) - 1) * SPACING
+		var z := c.y + ((i / 3) - 0.5) * SPACING
+		var gy := -INF
+		for o in [Vector2(0, 0), Vector2(1.1, 1.1), Vector2(-1.1, 1.1), Vector2(1.1, -1.1), Vector2(-1.1, -1.1)]:
+			gy = maxf(gy, GameState.ground_y(x + (o as Vector2).x, z + (o as Vector2).y))
+		var pd: Dictionary = {}
+		if i < saved2.size() and typeof(saved2[i]) == TYPE_DICTIONARY:
+			pd = (saved2[i] as Dictionary).duplicate()
+		var p := Plot.new()
+		p.setup(self, 100 + i, not field2_owned, CropData.FIELD2_PRICE, pd, true)
+		p.position = Vector3(x, gy, z)
+		add_child(p)
+		plots2.append(p)
+	_f2_ia = _make_ia(self, "", Vector3(c.x, GameState.ground_y(c.x, c.y) + 0.8, c.y), 4.2)
+	_f2_ia.interacted.connect(func(_p: Node) -> void: request_field2())
+	_refresh_field2_visuals()
+
+
+## Swaps the "for sale" markers (stakes, tape, sign) for the finished fence.
+func _refresh_field2_visuals() -> void:
+	if _f2_locked_root != null:
+		_f2_locked_root.queue_free()
+		_f2_locked_root = null
+	if _f2_fence != null:
+		_f2_fence.queue_free()
+		_f2_fence = null
+	var c := Layout.FIELD2_CENTER
+	var base := Vector3(c.x, 0, c.y)
+	var gy := Callable(self, "_field2_gy")
+	if field2_owned:
+		_f2_fence = Node3D.new()
+		_f2_fence.name = "Field2Fence"
+		_f2_fence.position = base
+		add_child(_f2_fence)
+		_build_field2_fence(_f2_fence, gy)
+		if _f2_ia != null:
+			_f2_ia.enabled = false
+		return
+	_f2_locked_root = Node3D.new()
+	_f2_locked_root.name = "Field2ForSale"
+	_f2_locked_root.position = base
+	add_child(_f2_locked_root)
+	var h := Layout.FIELD2_HALF
+	var corners := [Vector2(-h.x, -h.y), Vector2(h.x, -h.y), Vector2(h.x, h.y), Vector2(-h.x, h.y)]
+	for i in 4:
+		HouseParts._stake(_f2_locked_root, corners[i], gy)
+		HouseParts._ground_tape(_f2_locked_root, corners[i], corners[(i + 1) % 4], gy)
+	# "for sale" sign on two posts at the east edge, turned toward the street / start field
+	var sp := Vector2(h.x + 0.6, -0.6)
+	var sg: float = gy.call(sp)
+	var wood := Props.mat(Plot.WOOD)
+	for dz in [-1.1, 1.1]:
+		Props.add_box(_f2_locked_root, Vector3(0.14, 1.9, 0.14), wood, Vector3(sp.x, sg + 0.95, sp.y + dz))
+	var sign_root := Node3D.new()
+	sign_root.position = Vector3(sp.x, sg, sp.y)
+	sign_root.rotation.y = PI * 0.5
+	_f2_locked_root.add_child(sign_root)
+	var top := SignBuilder.make_board("Satılık Tarla", 3.0, 0.85, {"icon": "sprout", "icon_bg": Color(1, 1, 1),
+		"board": Color(1.0, 0.95, 0.8), "border": Color(0.75, 0.2, 0.15), "text": Color(0.7, 0.12, 0.08),
+		"font_size": 96})
+	top.position = Vector3(0, 1.75, 0)
+	sign_root.add_child(top)
+	var bot := SignBuilder.make_board(str(CropData.FIELD2_PRICE), 1.5, 0.62, {"icon": "coin",
+		"board": Color(0.12, 0.5, 0.25), "border": Color(0.06, 0.25, 0.12), "text": Color(1, 1, 1)})
+	bot.position = Vector3(0, 1.05, 0.04)
+	sign_root.add_child(bot)
+	if _f2_ia != null:
+		_f2_ia.enabled = true
+		_f2_ia.set_prompt("Satılık Tarla (%d)" % CropData.FIELD2_PRICE)
+
+
+## Low post-and-rail fence in the plots' wood colour; west / east / south closed, wide gate on the north.
+func _build_field2_fence(root: Node3D, gy: Callable) -> void:
+	var m := Props.mat(Plot.WOOD)
+	var h := Layout.FIELD2_HALF
+	var segs: Array = [
+		[Vector2(-h.x, h.y), Vector2(h.x, h.y)],
+		[Vector2(-h.x, -h.y), Vector2(-h.x, h.y)],
+		[Vector2(h.x, -h.y), Vector2(h.x, h.y)],
+		[Vector2(-h.x, -h.y), Vector2(-1.6, -h.y)],
+		[Vector2(1.6, -h.y), Vector2(h.x, -h.y)],
+	]
+	for s in segs:
+		var a: Vector2 = s[0]
+		var b: Vector2 = s[1]
+		var len := a.distance_to(b)
+		var n := maxi(int(round(len / 1.6)), 1)
+		var mid := (a + b) * 0.5
+		var along_x := absf(a.y - b.y) < 0.01
+		var y0: float = gy.call(mid)
+		for i in n + 1:
+			var p := a.lerp(b, float(i) / float(n))
+			Props.add_box(root, Vector3(0.16, 0.9, 0.16), m, Vector3(p.x, float(gy.call(p)) + 0.4, p.y))
+		for ry in [0.35, 0.68]:
+			var sz := Vector3(len, 0.09, 0.06) if along_x else Vector3(0.06, 0.09, len)
+			Props.add_box(root, sz, m, Vector3(mid.x, y0 + ry, mid.y))
+
+
+func request_field2() -> void:
+	if field2_owned:
+		return
+	var price := CropData.FIELD2_PRICE
+	if not GameState.can_afford(price):
+		GameState.emit_event("not_enough_coins", {"amount": price, "reason": "field2"})
+		var need := price - GameState.coins
+		UI.open_dialog("Satılık Tarla", "Bu tarla %d altın. %d altın daha biriktirince alabiliriz! Ürünlerini Pazar'da satmayı unutma." % [price, need],
+			[{"id": "no", "text": "Tamam"}], func(_id: String) -> void: pass)
+		return
+	UI.open_dialog("Satılık Tarla", "Arkadaki tarlayı %d altına alalım mı? 6 yeni yer, daha çok ekin!" % price,
+		[{"id": "yes", "text": "Satın al (%d)" % price}, {"id": "no", "text": "Vazgeç"}],
+		func(id: String) -> void:
+			if id == "yes":
+				buy_field2())
+
+
+func buy_field2() -> bool:
+	if field2_owned or autumn:
+		return false
+	var price := CropData.FIELD2_PRICE
+	if not GameState.spend_coins(price, "field"):
+		UI.toast("Yetersiz altın!", Color(1.0, 0.5, 0.4))
+		return false
+	field2_owned = true
+	for p in plots2:
+		(p as Node).call("set_locked", false)
+	_refresh_field2_visuals()
+	save_data()
+	UI.toast("Yeni tarla senin! 6 yeni yer var.", Color(0.6, 1.0, 0.6))
+	UI.celebrate("Yeni Tarla!", "6 yeni ekim yeri açıldı", "sprout")
+	GameState.set_level("field2_owned", 1)
+	GameState.emit_event("field_buy", {"price": price})
+	return true
 
 
 # ---------------------------------------------------------------- plots
@@ -166,10 +346,10 @@ func open_plant_menu(plot: Node) -> void:
 	var items: Array = []
 	for id in CropData.ORDER:
 		var n := GameState.get_count("seed_" + str(id))
-		if n > 0:
+		if n > 0 and CropData.available_on(str(id)):
 			var info: Dictionary = CropData.CROPS[id]
 			items.append({"id": str(id), "name": "%s tohumu" % info["name"],
-				"desc": "Satış: %d altın" % int(info["sell"]), "price": 0,
+				"desc": "Satış: %d altın" % CropData.sell_price(str(id)), "price": 0,
 				"color": info["color"], "button": "Ek", "badge": str(n)})
 	if items.is_empty():
 		items.append({"id": "none", "name": "Tohumun yok", "desc": "Tohum Dükkanı'ndan tohum al!",
@@ -213,8 +393,8 @@ func unlock_plot(idx: int) -> bool:
 func seed_crops() -> Array:
 	var out: Array = []
 	for id in CropData.ORDER:
-		if id == "watermelon" and not autumn:
-			continue
+		if not CropData.available_on(str(id)):
+			continue    # watermelon only on island 2, cocoa only on island 3
 		out.append(id)
 	return out
 
@@ -225,7 +405,14 @@ func seed_items() -> Array:
 		var info: Dictionary = CropData.CROPS[id]
 		var price := int(info["seed"])
 		var owned := str(GameState.get_count("seed_" + str(id)))
-		var desc := "Satış %d altın · %d sn" % [int(info["sell"]), int(info["grow"])]
+		var desc := "Satış %d altın · %d sn" % [CropData.sell_price(str(id)), int(info["grow"])]
+		if not CropData.is_unlocked(str(id)):
+			# visible goal, but greyed out with a lock (ui.gd treats "açılır" descs as locked cards)
+			desc = CropData.unlock_hint(str(id))
+			items.append({"id": "seed_" + str(id), "name": "%s tohumu" % info["name"], "desc": desc,
+				"price": price, "color": info["color"], "button": "Al", "badge": "Kilitli",
+				"disabled": true, "locked": true})
+			continue
 		items.append({"id": "seed_" + str(id), "name": "%s tohumu" % info["name"], "desc": desc,
 			"price": price, "color": info["color"], "button": "Al", "badge": owned,
 			"disabled": not GameState.can_afford(price)})
@@ -250,6 +437,9 @@ func _on_seed_select(id: String) -> void:
 func buy_seed(crop: String, qty: int = 1) -> bool:
 	if not seed_crops().has(crop):
 		return false
+	if not CropData.is_unlocked(crop):
+		UI.toast(CropData.unlock_hint(crop), Color(1.0, 0.8, 0.4))
+		return false
 	var total := int(CropData.CROPS[crop]["seed"]) * qty
 	if not GameState.spend_coins(total, "seed"):
 		UI.toast("Yetersiz altın!", Color(1.0, 0.5, 0.4))
@@ -268,13 +458,25 @@ func sell_items() -> Array:
 		if n <= 0:
 			continue
 		var info: Dictionary = CropData.CROPS[id]
-		var sell := int(info["sell"])
+		var sell := CropData.sell_price(str(id))
 		items.append({"id": "sell1_" + str(id), "name": "%s (%d adet)" % [info["name"], n],
 			"desc": "Tanesi %d altın" % sell, "price": sell, "color": info["color"],
 			"button": "Sat (1)", "badge": str(n)})
 		items.append({"id": "sellall_" + str(id), "name": "Hepsini sat: %s" % info["name"],
 			"desc": "Toplam %d altın" % (sell * n), "price": sell * n, "color": info["color"],
 			"button": "Hepsini sat", "badge": str(n)})
+	for pid in AnimalData.PRODUCT_ORDER:
+		var pn := GameState.get_count(AnimalData.product_item(str(pid)))
+		if pn <= 0:
+			continue
+		var pinfo: Dictionary = AnimalData.PRODUCTS[pid]
+		var psell := GameState.island_earn(AnimalData.product_sell(str(pid)))
+		items.append({"id": "sell1_" + str(pid), "name": "%s (%d adet)" % [pinfo["name"], pn],
+			"desc": "Tanesi %d altın" % psell, "price": psell, "color": pinfo["color"],
+			"button": "Sat (1)", "badge": str(pn)})
+		items.append({"id": "sellall_" + str(pid), "name": "Hepsini sat: %s" % pinfo["name"],
+			"desc": "Toplam %d altın" % (psell * pn), "price": psell * pn, "color": pinfo["color"],
+			"button": "Hepsini sat", "badge": str(pn)})
 	if items.is_empty():
 		items.append({"id": "none", "name": "Satacak ürünün yok", "desc": "Önce bir şeyler hasat et!",
 			"price": 0, "color": Color(0.7, 0.7, 0.7), "disabled": true, "button": "Sat (1)"})
@@ -295,13 +497,24 @@ func _on_sell_select(id: String) -> void:
 
 ## Returns coins earned.
 func sell_crop(crop: String, all: bool = false) -> int:
+	if AnimalData.PRODUCTS.has(crop):   # egg / wool / milk from the barn
+		var item := AnimalData.product_item(crop)
+		var pn := GameState.get_count(item) if all else mini(1, GameState.get_count(item))
+		if pn <= 0:
+			return 0
+		var pc := pn * GameState.island_earn(AnimalData.product_sell(crop))
+		GameState.remove_item(item, pn)
+		GameState.add_coins(pc, "sell")
+		GameState.emit_event("sell", {"crop": crop, "count": pn, "coins": pc})
+		UI.toast("+%d altın" % pc, Color(1.0, 0.85, 0.2))
+		return pc
 	if not CropData.CROPS.has(crop):
 		return 0
 	var have := GameState.get_count("crop_" + crop)
 	var n := have if all else mini(1, have)
 	if n <= 0:
 		return 0
-	var coins := n * int(CropData.CROPS[crop]["sell"])
+	var coins := n * CropData.sell_price(crop)
 	GameState.remove_item("crop_" + crop, n)
 	GameState.add_coins(coins, "sell")
 	GameState.emit_event("sell", {"crop": crop, "count": n, "coins": coins})
