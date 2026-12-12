@@ -6,6 +6,9 @@ extends Node
 const QD := preload("res://scripts/features/quests/quest_data.gd")
 const Icons := preload("res://scripts/core/icons.gd")
 const GuideDraw := preload("res://scripts/features/guide/guide_draw.gd")
+const HarborData := preload("res://scripts/features/harbor/harbor_data.gd")
+## boat part -> pieces needed for the Sandal (HIKAYE 2.4); "boat_parts" counts finished parts
+const BOAT_PARTS := {"wood": 6, "rope": 1, "nails": 1, "oar": 2, "paint": 1}
 
 signal quests_changed
 
@@ -42,6 +45,9 @@ func _load_state() -> void:
 	_q["main_progress"] = int(_q.get("main_progress", 0))
 	if typeof(_q.get("completed")) != TYPE_ARRAY:
 		_q["completed"] = []
+	if typeof(_q.get("side_done")) != TYPE_ARRAY:
+		_q["side_done"] = []
+	_migrate_chain()
 	# Quests inserted into the chain after a save was made: point main_index at the first quest
 	# not yet completed (old saves would otherwise skip / repeat quests as the indices shift).
 	if not (_q["completed"] as Array).is_empty():
@@ -80,10 +86,8 @@ func _load_state() -> void:
 	if typeof(_d.get("milestones")) != TYPE_ARRAY:
 		_d["milestones"] = []
 	if _d["last_login"] != today:
-		if _d["last_login"] == _yesterday_key(today):
-			_d["streak"] += 1
-		else:
-			_d["streak"] = 1
+		# a missed day does not reset the calendar (no streak punishment, MAGAZA_AKISI): next day, next tile
+		_d["streak"] = maxi(int(_d["streak"]), 0) + 1
 		_d["stars"] += 1
 		_d["last_login"] = today
 		_new_day_login = true
@@ -120,7 +124,7 @@ func _on_event(ev: String, p: Dictionary) -> void:
 		_save()
 	var changed := false
 	var mq := QD.get_main(int(_q["main_index"]))
-	if not mq.is_empty() and QD.matches(mq, ev, p):
+	if not mq.is_empty() and QD.matches(mq, ev, p) and not _state_only(mq):
 		var a := QD.amount(mq, p)
 		if a > 0:
 			_q["main_progress"] = int(_q["main_progress"]) + a
@@ -144,9 +148,14 @@ func _on_event(ev: String, p: Dictionary) -> void:
 		changed = true
 		if have >= int(dq["count"]) and not bool(claimed.get(id, false)):
 			UI.toast("Günlük görev tamam: %s  (Görevler'den ödülünü al)" % dq["title"], Color(0.6, 1.0, 0.7))
+	_check_side(ev, p)
 	if changed:
 		_save()
 		_refresh_panel()
+	# state-backed quests (album size, harbor level, boat state ...) can be satisfied by any event
+	var cur := QD.get_main(int(_q["main_index"]))
+	if not cur.is_empty() and cur.has("st"):
+		_check_main_state_complete()
 
 
 func _complete_main(celebrate: bool) -> void:
@@ -193,13 +202,128 @@ func _check_main_state_complete() -> void:
 	while guard < 30:
 		guard += 1
 		var mq := QD.get_main(int(_q["main_index"]))
-		if mq.is_empty() or not mq.has("state"):
+		if mq.is_empty() or not is_state_done(mq):
 			return
-		var st: Array = mq["state"]
+		_complete_main(false)
+
+
+## Quest goal already reached in the save (house level, boat state, album size ...)?
+func is_state_done(q: Dictionary) -> bool:
+	if q.has("state"):
+		var st: Array = q["state"]
 		if GameState.get_level(str(st[0])) >= int(st[1]):
-			_complete_main(false)
-		else:
-			return
+			return true
+	if q.has("st"):
+		var st2: Array = q["st"]
+		if state_value(str(st2[0])) >= int(st2[1]):
+			return true
+	return false
+
+
+## "st_only" quests count only the saved state once the owning package writes it (e.g. boat_part fires per
+## piece: 6 wood pieces must not finish "5 parts"); without that state the events still count.
+func _state_only(q: Dictionary) -> bool:
+	if not bool(q.get("st_only", false)):
+		return false
+	return typeof(_boat().get("parts")) == TYPE_DICTIONARY
+
+
+func _boat() -> Dictionary:
+	var b: Variant = GameState.get_data("boat", {})
+	return b if typeof(b) == TYPE_DICTIONARY else {}
+
+
+## Numeric state behind "st" quests (other packages write these keys; missing = 0).
+func state_value(key: String) -> int:
+	var b := _boat()
+	var lvl := int(b.get("level", 0))
+	match key:
+		"boathouse":
+			return 1 if bool(b.get("boathouse", false)) or bool(b.get("built", false)) or lvl >= 1 else 0
+		"boat_parts":
+			if bool(b.get("built", false)) or lvl >= 1:
+				return BOAT_PARTS.size()
+			var parts: Variant = b.get("parts", {})
+			var n := 0
+			if typeof(parts) == TYPE_DICTIONARY:
+				for k in BOAT_PARTS:
+					if int((parts as Dictionary).get(k, 0)) >= int(BOAT_PARTS[k]):
+						n += 1
+			return n
+		"boat_built":
+			return 1 if bool(b.get("built", false)) or lvl >= 1 else 0
+		"boat_hitched":
+			return 1 if bool(b.get("on_trailer", false)) or bool(b.get("launched", false)) or lvl >= 2 else 0
+		"boat_launched":
+			return 1 if bool(b.get("launched", false)) or GameState.get_flag("boat_launched") or lvl >= 2 else 0
+		"boat_level":
+			return lvl
+		"sail_cloth":
+			return 1 if bool(b.get("sail_cloth", false)) or GameState.get_count("sail_cloth") > 0 or lvl >= 2 else 0
+		"harbor_level":
+			var h: Variant = GameState.get_data("harbor", {})
+			if typeof(h) != TYPE_DICTIONARY:
+				return 0
+			return HarborData.level_for_stars(int((h as Dictionary).get("stars", 0)))
+		"album":
+			var h2: Variant = GameState.get_data("harbor", {})
+			if typeof(h2) != TYPE_DICTIONARY or typeof((h2 as Dictionary).get("album")) != TYPE_DICTIONARY:
+				return 0
+			return ((h2 as Dictionary)["album"] as Dictionary).size()
+		"lighthouse_lit", "lighthouse3_lit", "boat_launched_flag":
+			return 1 if GameState.get_flag(key) else 0
+	return GameState.get_level(key)
+
+
+## Old saves: a player who already reached Ada 2 (or Ada 3) counts the earlier chain as done, so the
+## new boat chain never sends them back to Ada 1. Quests are only ever added to "completed".
+func _migrate_chain() -> void:
+	var done: Array = _q["completed"]
+	var maps: Variant = GameState.get_data("unlocked_maps", [])
+	var unlocked: Array = maps if typeof(maps) == TYPE_ARRAY else []
+	var cur_map := str(GameState.get_data("current_map", "island"))
+	var reached2 := unlocked.has("autumn") or cur_map != "island" or done.has(QD.ISLAND1_LAST) \
+			or int(_boat().get("level", 0)) >= 2
+	var visited2 := cur_map != "island" or done.has(QD.ISLAND1_LAST) or typeof(GameState.get_data("harbor", null)) == TYPE_DICTIONARY \
+			or done.has("m_barn")
+	var reached3 := unlocked.has("winter") or cur_map == "winter" or done.has(QD.ISLAND2_LAST)
+	var cut := -1
+	if reached3:
+		cut = QD.main_index_of(QD.ISLAND2_LAST) + (1 if (cur_map == "winter" or done.has(QD.ISLAND2_LAST)) else 0)
+	elif reached2:
+		cut = QD.main_index_of(QD.ISLAND1_LAST) + (1 if visited2 else 0)
+	if cut <= 0:
+		return
+	var added := false
+	for i in mini(cut, QD.MAIN.size()):
+		var qid := str(QD.MAIN[i]["id"])
+		if not done.has(qid):
+			done.append(qid)
+			added = true
+	if added and int(_q["main_index"]) < cut:
+		_q["main_index"] = cut
+		_q["main_progress"] = 0
+
+
+# ================================================================ optional (side) goals
+func _check_side(ev: String, p: Dictionary) -> void:
+	var sd: Array = _q["side_done"]
+	for q in QD.SIDE:
+		var qid := str(q["id"])
+		if sd.has(qid) or (_q["completed"] as Array).has(qid):
+			continue
+		if QD.matches(q, ev, p) or is_state_done(q):
+			sd.append(qid)
+			var coins := GameState.island_earn(int(q.get("coins", 0)))
+			if coins > 0:
+				GameState.add_coins(coins, "quest")
+			GameState.emit_event("quest_complete", {"id": qid})
+			UI.toast("Görev tamam: %s  +%d altın" % [q["title"], coins], Color(1.0, 0.9, 0.3))
+			_save()
+
+
+func is_side_done(id: String) -> bool:
+	return (_q["side_done"] as Array).has(id) or (_q["completed"] as Array).has(id)
 
 
 # ================================================================ villager requests link
@@ -228,8 +352,25 @@ func get_tracker() -> Dictionary:
 	var mq := QD.get_main(int(_q.get("main_index", 0)))
 	if mq.is_empty():
 		return {"title": "Tüm görevler tamam!", "desc": "", "progress": 1, "target": 1, "done": true, "icon": "trophy"}
-	return {"id": mq["id"], "title": mq["title"], "desc": mq["desc"], "progress": int(_q.get("main_progress", 0)),
+	return {"id": mq["id"], "title": mq["title"], "desc": mq["desc"], "progress": main_progress_shown(),
 		"target": int(mq["count"]), "done": false, "icon": Icons.resolve_quest(mq), "event": str(mq.get("event", ""))}
+
+
+## Main quest progress for the UI: state-backed quests (album 7/12, parts 3/5) show the real state.
+func main_progress_shown() -> int:
+	var mq := QD.get_main(int(_q.get("main_index", 0)))
+	var pr := int(_q.get("main_progress", 0))
+	if not mq.is_empty() and mq.has("st") and int((mq["st"] as Array)[1]) == int(mq["count"]):
+		pr = maxi(pr, state_value(str((mq["st"] as Array)[0])))
+	return pr
+
+
+func main_quest() -> Dictionary:
+	return QD.get_main(int(_q.get("main_index", 0)))
+
+
+func is_completed(id: String) -> bool:
+	return (_q["completed"] as Array).has(id)
 
 
 # ================================================================ guide target
@@ -512,13 +653,17 @@ func _build_quests_tab() -> Control:
 		h.add_child(UI.make_label("Tüm görevler tamam! Süpersin!", 26, UI.COL_GREEN, true))
 		vb.add_child(h)
 	else:
-		vb.add_child(_quest_card(mq, int(_q["main_progress"]), UI.COL_ORANGE))
+		vb.add_child(_quest_card(mq, main_progress_shown(), UI.COL_ORANGE))
 	var done_row := HBoxContainer.new()
 	done_row.add_theme_constant_override("separation", 8)
 	done_row.add_child(UI.make_icon("check", 32))
 	done_row.add_child(UI.make_label("%d / %d" % [int(_q["main_index"]), QD.MAIN.size()], 22, UI.COL_MUTED, true))
 	vb.add_child(done_row)
 
+	for sq in QD.SIDE:
+		if not is_side_done(str(sq["id"])):
+			vb.add_child(_section_title("İsteğe bağlı", "star"))
+			vb.add_child(_quest_card(sq, 0, UI.COL_BLUE, null, false))
 	vb.add_child(_section_title("Günlük Görevler", "calendar"))
 	var prog: Dictionary = _q["daily_progress"]
 	var claimed: Dictionary = _q["daily_claimed"]

@@ -18,6 +18,7 @@ const FEATURES := {
 		"res://scenes/features/villagers.tscn",
 		"res://scenes/features/requests.tscn",
 		"res://scenes/features/boat.tscn",
+		"res://scenes/features/story.tscn",
 	],
 	"autumn": [
 		"res://scenes/features/farm.tscn",
@@ -25,10 +26,15 @@ const FEATURES := {
 		"res://scenes/features/harbor.tscn",
 		"res://scenes/features/travel.tscn",
 		"res://scenes/features/boat.tscn",
+		"res://scenes/features/villagers.tscn",
+		"res://scenes/features/requests.tscn",
+		"res://scenes/features/story.tscn",
 	],
-	# Ada 3 "Kartopu Adası". Features that are not written yet (story, cafe, winter) are skipped by _add_scene.
+	# Ada 3 "Kartopu Adası". Features that are not written yet (cafe, winter) are skipped by _add_scene.
 	"winter": [
 		"res://scenes/features/travel.tscn",
+		"res://scenes/features/villagers.tscn",
+		"res://scenes/features/requests.tscn",
 		"res://scenes/features/story.tscn",
 		"res://scenes/features/cafe.tscn",
 		"res://scenes/features/winter.tscn",

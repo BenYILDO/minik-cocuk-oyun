@@ -43,6 +43,10 @@ func _load_map() -> Node:
 	main = (load("res://scenes/main.tscn") as PackedScene).instantiate()
 	root.add_child(main)
 	await _frames(6)
+	# on Ada 2 the story chain is at m_barn (Ada 1 counted done): park it so quest rewards don't skew coin/feed checks
+	var qm: Node = main.find_child("Quests", true, false)
+	if qm != null and typeof(qm.get("_q")) == TYPE_DICTIONARY:
+		(qm.get("_q") as Dictionary)["main_index"] = 9999
 	return main.find_child("Animals", true, false)
 
 

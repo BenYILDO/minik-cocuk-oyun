@@ -6,8 +6,12 @@ extends RefCounted
 ## Request dict (saved in GameState data "requests"."list"):
 ##   {id, kind, villager, state:"new"|"active"|"done", help:bool, coins:int, item_id:String, item_n:int,
 ##    crop:String (deliver), n:int (target), progress:int}
+##    need:String (deliver of any inventory key, e.g. fish_istavrit; "" = crop_<crop>),
+##    story:String (story request: boat part id; never replaced by a new day)
 ## kinds: deliver | mow | dog_ball | dog_trick | park_slide | park_tramp | park_tag
 
+const HarborData := preload("res://scripts/features/harbor/harbor_data.gd")
+const QD := preload("res://scripts/features/quests/quest_data.gd")
 const VILLAGERS: Array = ["Ayşe Teyze", "Selin", "Mehmet Amca", "Fatma Nine", "Ali Dede", "Zeynep", "Can", "Deniz", "Elif", "Murat Usta"]
 const KIDS: Array = ["Zeynep", "Can", "Deniz"]
 ## villager -> Layout.HOUSES index of the yard that gets the overgrown lawn
@@ -114,7 +118,8 @@ static func _weighted(rng: RandomNumberGenerator, opts: Array) -> String:
 static func generate(rng: RandomNumberGenerator, ctx: Dictionary, count: int = DAILY_COUNT) -> Array:
 	var excl: Array = ctx.get("exclude", [])
 	var pool: Array = []
-	for v in VILLAGERS:
+	var src: Array = ctx.get("pool", VILLAGERS)
+	for v in src:
 		if not excl.has(v):
 			pool.append(v)
 	# Fisher-Yates
@@ -149,6 +154,9 @@ static func make(kind: String, vname: String, rng: RandomNumberGenerator, ctx: D
 	var r := {"id": id, "kind": kind, "villager": vname, "state": "new", "help": false, "coins": 0,
 		"item_id": "", "item_n": 0, "crop": "", "n": int(info["target"]), "progress": 0}
 	var rewarded_roll := rng.randf()
+	if kind == "deliver" and not (ctx.get("goods", []) as Array).is_empty():
+		_make_goods(r, vname, rng, ctx, rewarded_roll)
+		return r
 	if kind == "deliver":
 		var avail: Array = ctx.get("crops", ["carrot"])
 		if avail.is_empty():
@@ -193,7 +201,7 @@ static func _pick_item(r: Dictionary, rng: RandomNumberGenerator, ctx: Dictionar
 # ---------------------------------------------------------------- texts
 static func title(r: Dictionary) -> String:
 	match str(r["kind"]):
-		"deliver": return "%d %s getir" % [int(r["n"]), crop_name(str(r["crop"])).to_lower()]
+		"deliver": return "%d %s getir" % [int(r["n"]), need_name(r).to_lower()]
 		"mow": return "Çimleri biç"
 		"dog_ball": return "Köpekle top oyna"
 		"dog_trick": return "Köpeğe numara yaptır"
@@ -205,7 +213,7 @@ static func title(r: Dictionary) -> String:
 
 static func icon(r: Dictionary) -> String:
 	if str(r["kind"]) == "deliver":
-		return str(r["crop"])
+		return str(r["need"]) if str(r.get("need", "")) != "" else str(r["crop"])
 	return str((KINDS[str(r["kind"])] as Dictionary)["icon"])
 
 
@@ -213,7 +221,7 @@ static func icon(r: Dictionary) -> String:
 static func desc(r: Dictionary) -> String:
 	var n := int(r["n"])
 	match str(r["kind"]):
-		"deliver": return "%d %s ver." % [n, crop_name(str(r["crop"])).to_lower()]
+		"deliver": return "%d %s ver." % [n, need_name(r).to_lower()]
 		"mow": return "Bahçedeki çimlerin %%%d'ini biç." % int(MOW_DONE_AT * 100.0)
 		"dog_ball": return "Köpeğine %d kere top at." % n
 		"dog_trick": return "Köpeğine %d numara yaptır." % n
@@ -234,6 +242,12 @@ static func reward_text(r: Dictionary) -> String:
 static func item_label(id: String) -> String:
 	if id.begins_with("seed_"):
 		return crop_name(id.substr(5)) + " tohumu"
+	if id.begins_with("crop_"):
+		return crop_name(id.substr(5)).to_lower()
+	if id.begins_with("fish_"):
+		return str((HarborData.FISH.get(id.substr(5), {}) as Dictionary).get("name", id)).to_lower()
+	if QD.MISC.has(id):
+		return str(QD.MISC[id][0]).to_lower()
 	match id:
 		"toy_ball": return "oyuncak top"
 		"dog_food": return "köpek maması"
@@ -245,9 +259,11 @@ static func offer_text(r: Dictionary, dog_name: String = "köpeğin") -> String:
 	var v := str(r["villager"])
 	var n := int(r["n"])
 	var body := ""
+	if str(r.get("story", "")) != "":
+		return story_offer(r)
 	match str(r["kind"]):
 		"deliver":
-			var cn := crop_name(str(r["crop"])).to_lower()
+			var cn := need_name(r).to_lower()
 			if bool(r["help"]):
 				var opts := ["Bugün yemek yapacağım ama %d %s eksik. Bana getirir misin?",
 					"Komşuların yardımına ihtiyacı var: %d %s lazım. Getirebilir misin?",
@@ -274,6 +290,8 @@ static func offer_text(r: Dictionary, dog_name: String = "köpeğin") -> String:
 
 
 static func thanks_text(r: Dictionary) -> String:
+	if str(r.get("story", "")) != "":
+		return story_thanks(r)
 	var arr: Array = THANKS if (bool(r["help"]) or (int(r["coins"]) <= 0 and str(r["item_id"]) == "")) else THANKS_REWARD
 	if str(r["kind"]) == "mow":
 		return "Bahçem tertemiz oldu, eline sağlık!"
@@ -288,3 +306,99 @@ static func hearts_for(r: Dictionary) -> int:
 ## Upper bound of the daily coin value (for the economy check in tests).
 static func coin_value(r: Dictionary) -> int:
 	return int(r["coins"])
+
+
+# ---------------------------------------------------------------- goods (Ada 2 / Ada 3) + story requests
+## Ada 2 / Ada 3 delivery goods: inventory key -> [min n, max n, coin value each]
+const GOODS: Dictionary = {
+	"fish_hamsi": [3, 4, 6], "fish_sardalya": [2, 4, 8], "fish_istavrit": [2, 3, 10], "fish_cipura": [1, 2, 20],
+	"smoked_fish": [1, 2, 60], "apple": [3, 5, 20], "honey": [1, 2, 45], "firewood": [3, 5, 15],
+	"prod_egg": [2, 3, 30], "prod_milk": [1, 2, 45], "prod_wool": [1, 2, 60],
+}
+## Which goods each villager asks for (HIKAYE 3.2, 4.5); unlisted villagers take any available good.
+const GOODS_BY: Dictionary = {
+	"Rıza Dede": ["fish_istavrit", "fish_hamsi", "fish_sardalya", "fish_cipura"],
+	"Memur Selin": ["prod_egg", "smoked_fish", "fish_sardalya"],
+	"Ayten": ["prod_milk", "prod_wool", "apple"],
+	"Kaan": ["apple", "fish_hamsi", "honey"],
+	"Fındık Teyze": ["prod_milk", "honey", "apple"],
+	"Fırıncı Bora": ["prod_egg", "firewood", "honey"],
+	"Kızakçı Elif": ["apple", "fish_hamsi"],
+	"Ayaz Dede": ["firewood", "apple"],
+}
+
+## Story requests for boat parts (HIKAYE 2.4): never replaced at a new day, shown at once.
+##   part -> {villager, kind, need, n, item, item_n, after: quest id that must be done first}
+const STORY: Dictionary = {
+	"rope": {"villager": "Fatma Nine", "kind": "deliver", "need": "crop_tomato", "n": 5, "item": "boat_rope", "item_n": 1,
+		"after": "m_boathouse"},
+	"wood": {"villager": "Ali Dede", "kind": "deliver", "need": "crop_corn", "n": 8, "item": "boat_wood", "item_n": 6,
+		"after": "m_boathouse"},
+	"nails": {"villager": "Can", "kind": "park_tag", "need": "", "n": 1, "item": "boat_nails", "item_n": 1,
+		"after": "m_boathouse"},
+	"sail_cloth": {"villager": "Ayşe Teyze", "kind": "deliver", "need": "crop_pumpkin", "n": 3, "item": "sail_cloth", "item_n": 1,
+		"after": "m_house4"},
+}
+const STORY_OFFER: Dictionary = {
+	"rope": "Kayık mı yapıyorsun? Bana 5 domates getir, sana sağlam bir ip öreyim!",
+	"wood": "Değirmenin yanında tahta var. Bana 8 mısır getir, tahtaları kayıkhanene yollarım!",
+	"nails": "Ebelemece oynayalım! Beni yakalarsan babamın çivi kutusu senin!",
+	"sail_cloth": "Bana 3 balkabağı getir, kayığına bembeyaz bir yelken bezi dikeyim!",
+}
+const STORY_THANKS: Dictionary = {
+	"rope": "Al bakalım, en sağlam ip bu! Kayığın hiç çözülmez.",
+	"wood": "Tahtalar kayıkhanede! Güzel bir kayık olacak.",
+	"nails": "Yakaladın! Söz söz: çivi kutusu senin!",
+	"sail_cloth": "Yelken bezi hazır! Rüzgâr seni uzaklara götürsün.",
+}
+
+
+static func need_key(r: Dictionary) -> String:
+	var nd := str(r.get("need", ""))
+	return nd if nd != "" else "crop_" + str(r.get("crop", ""))
+
+
+static func need_name(r: Dictionary) -> String:
+	var k := need_key(r)
+	if k.begins_with("crop_"):
+		return crop_name(k.substr(5))
+	return item_label(k).capitalize() if not QD.MISC.has(k) else str(QD.MISC[k][0])
+
+
+## Goods a villager on Ada 2 / Ada 3 may ask for, filtered by what the player can get (ctx.goods).
+static func goods_for(vname: String, ctx: Dictionary) -> Array:
+	var avail: Array = ctx.get("goods", [])
+	var wish: Array = GOODS_BY.get(vname, avail)
+	var out: Array = []
+	for g in wish:
+		if avail.has(g):
+			out.append(g)
+	return out if not out.is_empty() else avail
+
+
+static func _make_goods(r: Dictionary, vname: String, rng: RandomNumberGenerator, ctx: Dictionary, roll: float) -> void:
+	var opts := goods_for(vname, ctx)
+	var g := str(opts[rng.randi_range(0, opts.size() - 1)])
+	var info: Array = GOODS.get(g, [1, 2, 10])
+	var n := rng.randi_range(int(info[0]), int(info[1]))
+	r["need"] = g
+	r["n"] = n
+	r["help"] = roll < HELP_CHANCE_DELIVER * 0.5
+	if not r["help"]:
+		r["coins"] = maxi(5, roundi(float(int(info[2]) * n) * rng.randf_range(MULT_MIN, MULT_MAX)))
+
+
+## A story request dict for boat part `part` (STORY table).
+static func make_story(part: String) -> Dictionary:
+	var s: Dictionary = STORY[part]
+	return {"id": "story_" + part, "kind": str(s["kind"]), "villager": str(s["villager"]), "state": "new", "help": false,
+		"coins": 0, "item_id": str(s["item"]), "item_n": int(s["item_n"]), "crop": "", "need": str(s["need"]),
+		"n": int(s["n"]), "progress": 0, "story": part}
+
+
+static func story_offer(r: Dictionary) -> String:
+	return str(STORY_OFFER.get(str(r.get("story", "")), "Bana yardım eder misin?"))
+
+
+static func story_thanks(r: Dictionary) -> String:
+	return str(STORY_THANKS.get(str(r.get("story", "")), THANKS[0]))
