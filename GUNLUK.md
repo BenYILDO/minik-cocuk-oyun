@@ -299,7 +299,7 @@ Görevleri:
 - Gemini ilk hayvan prompt'unu reddetti ("yardım edemiyorum"). Kısa prompt'la kabul etti:
   `hayvanlar_ref_gemini.jpeg`, çok iyi. Kayık 3 seviye + römork çizimi: `kayik_ref_gemini.jpeg`, iyi.
 
-### 08:25 — Keşif bitti: bulunan önemli hatalar
+### 08:18 — Keşif bitti: bulunan önemli hatalar
 - **Etkileşim düğmesinin ölmesi (asıl sebep bulundu, tekrar üretildi):**
   - Düğmeye basınca panel açılıyor ve dokunmatik kontroller gizleniyor.
   - Gizli düğme parmağın kalktığını duymuyor, kendini hâlâ basılı sanıyor.
@@ -319,7 +319,7 @@ Görevleri:
 - **Testler:** 31 testin hepsi geçiyor. Gerçek hata yok, sadece kapanışta zararsız uyarılar.
 - Ayrıntı: denetim raporları ajan çıktısında; özetleri bu günlükte.
 
-### 08:30 — Dalga 1 başladı (3 paket, her biri ayrı çalışma kopyasında, sonra Opus incelemesi)
+### 08:20 — Dalga 1 başladı (3 paket, her biri ayrı çalışma kopyasında, sonra Opus incelemesi)
 - **Girdi/etkileşim çekirdeği + bildirim yerleşimi (Opus):**
   - Dokunmatik düğme ve joystick sıfırlansın.
   - Kontrol kilidi "kim kilitledi" bilgisiyle tutulsun.
@@ -332,7 +332,7 @@ Görevleri:
 - **Hayvan modelleri + girilebilir ahır (Sonnet):** Gemini çizimine göre bütün modeller, kapıdan
   yürüyerek girilen ahır iç mekânı.
 
-### 08:40 — Tasarım belgeleri hazır (Opus)
+### 08:24 — Tasarım belgeleri hazır (Opus)
 - **`game/docs/HIKAYE.md` — Hikâye:**
   - Deniz Nine'nin martısı Pırpır bir mektup getirir.
   - Adaların fenerleri sönmüştür; Nine harita parçalarını adalara saklamıştır.
@@ -373,6 +373,26 @@ Görevleri:
   - Şans kutusu, zaman hızlandırma ve abonelik yok.
   - **Kararım:** Kullanıcı reklamsız satın alma + elmas istedi; buna uyuldu, ama çocuk mağaza kuralları
     yüzünden zorla gösterilen reklam yok. Bu yüzden "reklamsız" Aile Paketi'nin bir parçası oldu.
+
+### 08:30 — Dalga 2 başladı (7 paket, ayrı çalışma kopyalarında, her biri sonra incelemeden geçecek)
+| Paket | Model (uygulama / inceleme) | Ne |
+| --- | --- | --- |
+| P1 Ekonomi | Sonnet / Sonnet | Ürün sırası, en son balkabağı, fiyatlar, uyku sınırı, karpuz sızıntısı |
+| P2 Kayık zinciri | Opus / Opus | Kayıkhane, 5 parça, kayığı yap, römork, arabaya tak, denize indir, 3 seviye |
+| P3 Yolculuk + Ada 3 dünyası | Opus / Opus | 3 ada arası kayıkla yolculuk, kilitler, Kartopu Adası haritası |
+| P4 Ada 2 kuzey | Sonnet / Sonnet | Köy, Balık Hali, tütsühane, tersane, bahçe, tepe, Ada 3 iskelesi |
+| P5 Liman + balık | Sonnet / Opus | Sarma mini oyunu, yemler, gece balıkları, 20 tür, akvaryum, yeni pazar, fener görevi |
+| P6 Köylü + hikâye + görevler | Opus / Opus | Pırpır, mektuplar, harita; Ada 2 ve 3 köylüleri; Ada 1'den Ada 3'e görev zinciri |
+| P9 Mağaza | Sonnet / Opus | Elmas, ebeveyn kapısı, sahte satın alma, kedi Pamuk, Yıldız Turbo, şapka/taç |
+
+- **Kararlar:**
+  - Kafe mekaniği ve kış eğlenceleri (kızak, kardan adam, penguen) Dalga 3'e kaldı. Önce Ada 3'ün
+    haritası ve yolculuk kurulmalı.
+  - Ortak dosyalara (main.gd, game_state.gd) ajanlar sadece ekleme yapacak, birleştirmeyi ben yapacağım.
+- **Gemini — Ada 3 haritası:** `game/docs/img/ada3_plan_gemini.jpeg`. Çok güzel: güneyde iskele, ortada
+  çamlı meydan, kafe ve fırın; batıda sera ve orman; doğuda donmuş göl ve penguenler, kardan adam bahçesi;
+  kuzeyde kızak tepesi; kuzeybatıda Nine'nin evi ve mavi-beyaz fener; kuzeydoğuda seyir terası.
+  P3 ajanı bunu kullanıyor.
 
 ## Nerede kaldık / sıradaki işler
 > Güncelleme: 10 Aralık 2026, ~15:50. Tüm iş `gelistirme-10-aralik` dalında, GitHub'a gönderildi.
