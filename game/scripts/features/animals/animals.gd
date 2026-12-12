@@ -26,7 +26,11 @@ var _poll_t: float = -2.0        # first poll after ~3 s so "ready while away" n
 var _hearts: Array = []
 var _heart_i: int = 0
 var _site_ia: Interactable
-var _barn_ia: Interactable
+var _board_ia: Interactable
+var _roof: MeshInstance3D
+var _dress_root: Node3D
+var _inside: bool = false
+var _inside_t: float = 0.0
 var _trough_ia: Interactable
 var _menu: String = ""
 
@@ -49,6 +53,10 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if active:
 		_save()
+		if _inside:
+			var rig := get_tree().get_first_node_in_group("camera_rig") if is_inside_tree() else null
+			if rig != null and rig.has_method("set_indoor"):
+				rig.call("set_indoor", false)
 
 
 # ---------------------------------------------------------------- data
@@ -185,18 +193,30 @@ func _build_barn(pop: bool) -> void:
 	barn.position = _w(AnimalData.BARN_POS)
 	barn_root.add_child(barn)
 	var bm := MeshInstance3D.new()
+	bm.name = "Shell"
 	bm.mesh = AnimalModel.barn_mesh()
 	bm.material_override = mat
 	barn.add_child(bm)
-	Props.add_box_collider(barn, Vector3(8.0, 4.0, 6.4), Vector3(0, 2.0, 0))
+	# duvarlar ayrı çarpıştırıcılar: kapı boşluğundan içeri girilir
+	var walls := Node3D.new()
+	walls.name = "Walls"
+	barn.add_child(walls)
+	for b in AnimalModel.barn_wall_boxes():
+		Props.add_box_collider(walls, b[0], b[1])
+	_roof = MeshInstance3D.new()
+	_roof.name = "Roof"
+	_roof.material_override = mat
+	barn.add_child(_roof)
+	_dress_root = Node3D.new()
+	_dress_root.name = "Dress"
+	barn.add_child(_dress_root)
+	_build_dress()
 	var sg := SignBuilder.make_board("AHIR", 2.6, 0.85, {"icon": "house", "icon_bg": Color(1, 1, 1),
 		"board": Color(0.55, 0.3, 0.16), "border": Color(0.98, 0.95, 0.88), "text": Color(1, 1, 1)})
 	sg.position = Vector3(-4.6, 2.2, 3.4)
 	sg.rotation.y = 0.2
 	barn.add_child(sg)
 	Props.add_box(barn, Vector3(0.12, 2.0, 0.12), Props.mat(Color(0.5, 0.32, 0.16)), Vector3(-4.6, 1.0, 3.3))
-	_barn_ia = _make_ia(barn, "Ahır", Vector3(0, 1.0, 4.0), 3.0)
-	_barn_ia.interacted.connect(func(_p: Node) -> void: open_barn_menu())
 	# fence with two gaps
 	var mn := AnimalData.PASTURE_MIN
 	var mx := AnimalData.PASTURE_MAX
@@ -247,6 +267,66 @@ func _build_barn(pop: bool) -> void:
 		_pop_in(trough)
 
 
+## Seviyeye göre iç mekan (bölmeler, süsler, lambalar, pano). Yükseltmede yeniden kurulur.
+func _build_dress() -> void:
+	for c in _dress_root.get_children():
+		c.queue_free()
+	var lv := maxi(barn_level(), 1)
+	_roof.mesh = AnimalModel.barn_roof_mesh(lv)
+	var dm := MeshInstance3D.new()
+	dm.mesh = AnimalModel.barn_dress_mesh(lv)
+	dm.material_override = _lamp_mat(Color(1.0, 0.96, 0.88))
+	_dress_root.add_child(dm)
+	var lm := MeshInstance3D.new()
+	lm.mesh = AnimalModel.barn_lamp_mesh(lv)
+	lm.material_override = _lamp_mat(Color.WHITE)
+	lm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_dress_root.add_child(lm)
+	for b in AnimalModel.barn_divider_boxes(lv):
+		Props.add_box_collider(_dress_root, b[0], b[1])
+	Props.add_box_collider(_dress_root, Vector3(2.0, 0.95, 0.8), Vector3(AnimalModel.BOARD_POS.x, 0.475, AnimalModel.BOARD_POS.z))
+	_board_ia = _make_ia(_dress_root, "Ahır panosu", Vector3(0, 1.0, AnimalModel.BOARD_POS.z + 1.0), 2.2)
+	_board_ia.interacted.connect(func(_p: Node) -> void: open_barn_menu())
+
+
+static var _unshaded_mats: Dictionary = {}
+
+## Işıksız (unshaded) köşe-renkli malzeme: iç mekan ve lambalar OmniLight'sız sıcak görünür. Rengiyle paylaşılır.
+static func _lamp_mat(tint: Color) -> StandardMaterial3D:
+	var key := tint.to_html(false)
+	if not _unshaded_mats.has(key):
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.vertex_color_use_as_albedo = true
+		m.albedo_color = tint
+		_unshaded_mats[key] = m
+	return _unshaded_mats[key]
+
+
+## Oyuncu ahırın içinde mi? (ahır yerel kutusu; kapı eşiği dahil)
+func is_player_inside() -> bool:
+	return _inside
+
+
+func _check_inside() -> void:
+	if barn_root == null:
+		return
+	var barn := barn_root.get_node_or_null("Barn") as Node3D
+	var pl := GameState.get_player() as Node3D
+	if barn == null or pl == null:
+		return
+	var l := barn.to_local(pl.global_position)
+	var ins := absf(l.x) < AnimalModel.BARN_HALF.x - 0.2 and l.z > -AnimalModel.BARN_HALF.y + 0.1 \
+		and l.z < AnimalModel.BARN_HALF.y - 0.1 and l.y > -1.0 and l.y < 4.5
+	if ins == _inside:
+		return
+	_inside = ins
+	_roof.visible = not ins
+	var rig := get_tree().get_first_node_in_group("camera_rig")
+	if rig != null and rig.has_method("set_indoor"):
+		rig.call("set_indoor", ins)
+
+
 func _spawn_all() -> void:
 	for d in save["animals"]:
 		_spawn(d)
@@ -295,7 +375,7 @@ func build_barn() -> bool:
 	_save()
 	_build_barn(true)
 	GameState.emit_event("barn_build", {"level": 1})
-	UI.celebrate("Ahır Hazır!", "Kapıdan girip hayvan alabilirsin. 3 yem hediye!", "house")
+	UI.celebrate("Ahır Hazır!", "İçeri gir, panodan hayvan al. 3 yem hediye!", "house")
 	return true
 
 
@@ -310,6 +390,8 @@ func upgrade_barn() -> bool:
 	save["level"] = lv + 1
 	GameState.set_level("barn_level", lv + 1)
 	_save()
+	if _dress_root != null:
+		_build_dress()
 	GameState.emit_event("barn_upgrade", {"level": lv + 1})
 	UI.celebrate("Ahır Büyüdü!", "Seviye %d: daha fazla hayvan, daha hızlı ürün" % (lv + 1), "upgrade")
 	return true
@@ -492,6 +574,10 @@ func _notify_ready(type: String) -> void:
 func _process(delta: float) -> void:
 	if not active or not is_built():
 		return
+	_inside_t += delta
+	if _inside_t >= 0.15:
+		_inside_t = 0.0
+		_check_inside()
 	_poll_t += delta
 	if _poll_t >= POLL:
 		_poll_t = 0.0

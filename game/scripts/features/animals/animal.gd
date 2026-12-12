@@ -26,6 +26,7 @@ var _vis: Node3D
 var _body: MeshInstance3D
 var _head: MeshInstance3D
 var _tail: MeshInstance3D
+var _legs: Array[MeshInstance3D] = []
 var _bubble: MeshInstance3D
 var _bubble_state: String = ""
 var _model: Dictionary = {}
@@ -90,6 +91,13 @@ func _build() -> void:
 	_tail = _mi(_model["tail"], m)
 	_tail.position = _model["tail_pos"]
 	_vis.add_child(_tail)
+	# 4 (tavukta 2) bacak: ortak mesh, kalça ekseninde sallanır
+	var lp: Array = _model.get("legs", [])
+	for i in lp.size():
+		var leg := _mi(_model["leg_mesh"], m)
+		leg.position = lp[i]
+		_vis.add_child(leg)
+		_legs.append(leg)
 	_bubble = MeshInstance3D.new()
 	_bubble.material_override = m
 	_bubble.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -274,6 +282,12 @@ func _animate(delta: float) -> void:
 		hx = -0.25
 	_head.rotation.x = lerpf(_head.rotation.x, hx, clampf(delta * 14.0, 0.0, 1.0))
 	_head.position.z = float((_model["head_pos"] as Vector3).z) + hz
+	# bacaklar: çapraz çiftler ters yönde sallanır, dururken yavaşça düzelir
+	var swing := float(_model.get("leg_swing", 0.5)) * walk
+	for i in _legs.size():
+		var ph := 0.0 if (i == 0 or i == 3) else PI
+		var want_x := sin(t * _step_freq + ph) * swing
+		_legs[i].rotation.x = lerpf(_legs[i].rotation.x, want_x, clampf(delta * 16.0, 0.0, 1.0))
 	# tail
 	var happy := 1.0 if (st == "ready" or _hop_t > 0.0) else 0.45
 	match type:

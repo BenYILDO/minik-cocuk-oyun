@@ -2,7 +2,7 @@ extends SceneTree
 ## Non-headless: Godot --path . --resolution 1280x720 --script res://tests/shot_animals.gd -- <out_dir> [site]
 ## Screenshots of the barn area on island 2 (day). `site` = only the unbought plot.
 
-var out_dir := "user://animals"
+var out_dir := "res://../screenshots/gece"
 var gs: Node
 var main: Node
 var cam: Camera3D
@@ -53,41 +53,41 @@ func _run() -> void:
 		await _shot("01b_site_close", Vector3(37, 2.6, 10), Vector3(40, 1.5, 3), 55.0)
 		quit()
 		return
-	gs.add_coins(3000, "test")
+	gs.add_coins(30000, "test")
 	an.call("build_barn")
 	for t in ["chicken", "chicken", "chicken", "sheep", "cow"]:
 		an.call("buy_animal", t)
-	await create_timer(1.2).timeout
-	await _shot("02_overview", Vector3(24, 9.0, 24), Vector3(39, 1.0, 8), 62.0)
-	await _shot("03_barn_front", Vector3(34, 3.2, 12), Vector3(39, 2.2, 1), 58.0)
-	await _shot("04_from_farm", Vector3(14, 3.0, 12), Vector3(36, 1.2, 8), 62.0)
-	# feed everything, make some ready
-	gs.add_item("animal_feed", 10)
-	an.call("feed_all")
-	var i := 0
-	for a in an.get("animals"):
-		if i % 2 == 0:
-			(a.get("data") as Dictionary)["ready_at"] = gs.now() - 1.0
-		i += 1
-	an.call("refresh_all")
 	await create_timer(1.0).timeout
-	var cow: Node3D = null
-	var sheep: Node3D = null
-	var chick: Node3D = null
+	# her hayvanı dondur, yüzü +Z'ye çevir; yandan ve önden çek
+	var shown := {}
 	for a in an.get("animals"):
-		match str(a.get("type")):
-			"cow": cow = a
-			"sheep": sheep = a
-			_: chick = a
-	await _shot("05_pasture_closer", Vector3(46.5, 5.0, 24.5), Vector3(39, 0.8, 14), 60.0)
-	var cp := cow.global_position
-	await _shot("06_cow", cp + Vector3(2.4, 1.5, 2.8), cp + Vector3(0, 1.0, 0), 50.0)
-	var sp := sheep.global_position
-	await _shot("07_sheep", sp + Vector3(1.6, 1.1, 2.0), sp + Vector3(0, 0.7, 0), 50.0)
-	var chp := chick.global_position
-	await _shot("08_chicken", chp + Vector3(0.9, 0.8, 1.2), chp + Vector3(0, 0.3, 0), 50.0)
-	an.call("pet_animal", cow)
-	await create_timer(0.35).timeout
-	cp = cow.global_position
-	await _shot("09_pet_hearts", cp + Vector3(2.8, 1.8, 3.0), cp + Vector3(0, 1.3, 0), 55.0)
+		var ty := str(a.get("type"))
+		if shown.has(ty):
+			continue
+		shown[ty] = true
+		(a as Node3D).set_process(false)
+		(a as Node3D).rotation.y = 0.0
+		for lg in (a.get("_legs") as Array):
+			(lg as Node3D).rotation.x = 0.0
+		var p: Vector3 = (a as Node3D).global_position
+		var h := 0.5 if ty == "chicken" else (0.8 if ty == "sheep" else 1.0)
+		var d := 1.9 if ty == "chicken" else (3.2 if ty == "sheep" else 4.0)
+		await _shot("%s_yan" % ty, p + Vector3(d, h, 0.0), p + Vector3(0, h * 0.9, 0), 40.0)
+		await _shot("%s_on" % ty, p + Vector3(0.5 * d, h * 1.1, d), p + Vector3(0, h * 0.9, 0), 40.0)
+		await _shot("%s_arka" % ty, p + Vector3(-0.8 * d, h * 1.2, -d), p + Vector3(0, h * 0.9, 0), 40.0)
+	var barn: Node3D = an.get("barn_root").get_node("Barn")
+	var roof: Node3D = barn.get_node("Roof")
+	await _shot("ahir_dis_on", barn.to_global(Vector3(-5.0, 2.6, 11.0)), barn.to_global(Vector3(0, 2.2, 0)), 55.0)
+	await _shot("ahir_dis_yan", barn.to_global(Vector3(13.0, 4.5, 6.0)), barn.to_global(Vector3(0, 2.2, 0)), 55.0)
+	roof.visible = false
+	for lv in range(1, 6):
+		if lv > 1:
+			an.call("upgrade_barn")
+			await create_timer(0.3).timeout
+			roof.visible = false
+		await _shot("ahir_ici_sv%d_a" % lv, barn.to_global(Vector3(2.9, 3.3, 2.9)), barn.to_global(Vector3(-0.8, 0.4, -1.4)), 80.0)
+		if lv == 1 or lv == 5:
+			await _shot("ahir_ici_sv%d_b" % lv, barn.to_global(Vector3(0.0, 1.8, 2.95)), barn.to_global(Vector3(0, 1.0, -2.5)), 75.0)
+	roof.visible = true
+	await _shot("ahir_dis_sv5", barn.to_global(Vector3(-6.0, 3.0, 12.0)), barn.to_global(Vector3(0, 3.0, 0)), 55.0)
 	quit()
