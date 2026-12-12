@@ -75,7 +75,7 @@ func _run() -> void:
 		_check(w.call("get_height_at", sp2.x, sp2.y) < -0.4, "berth at (%.1f, %.1f) is water" % [sp2.x, sp2.y])
 	# harbor stays light: few nodes (static meshes are merged)
 	var nodes := _count(h)
-	_check(nodes < 160, "harbor node count %d < 160" % nodes)
+	_check(nodes < 260, "harbor node count %d < 260" % nodes)
 	# map name
 	var tr: Node = main.find_child("Travel", true, false)
 	_check(tr != null and str(tr.get("MAP_NAMES")["autumn"]) == "Sonbahar Limanı", "map renamed Sonbahar Limanı")

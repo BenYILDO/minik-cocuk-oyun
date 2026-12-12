@@ -218,3 +218,131 @@ static func bobber() -> ArrayMesh:
 	parts.append(_p("ball", Vector3(0.3, 0.16, 0.3), Vector3(0, 0.1, 0), RED))
 	parts.append(_p("cyl", Vector3(0.03, 0.3, 0.03), Vector3(0, 0.3, 0), Color(0.2, 0.2, 0.25)))
 	return _cached("bobber", parts)
+
+
+# ================================================================ P5: fish hall, smokehouse, rowboat, fish bits
+## Appends a tiny fish (nose +X) to `parts`. len = body length.
+static func _fish_parts(parts: Array, pos: Vector3, c1: Color, c2: Color, len: float, yaw_deg: float = 0.0) -> void:
+	var b := Basis.from_euler(Vector3(0, deg_to_rad(yaw_deg), 0))
+	var h := len * 0.42
+	parts.append(_p("ball", Vector3(len, h, h * 0.8), pos, c1, Vector3(0, yaw_deg, 0)))
+	parts.append(_p("ball", Vector3(len * 0.7, h * 0.5, h * 0.7), pos + b * Vector3(0.0, -h * 0.12, 0.0), c2, Vector3(0, yaw_deg, 0)))
+	parts.append(_p("cone", Vector3(h * 0.9, len * 0.32, h * 0.2), pos + b * Vector3(-len * 0.55, 0, 0), c1.darkened(0.15), Vector3(0, yaw_deg, -90)))
+	parts.append(_p("ball", Vector3(h * 0.2, h * 0.2, h * 0.2), pos + b * Vector3(len * 0.3, h * 0.12, h * 0.34), Color(0.08, 0.08, 0.12)))
+
+
+## One small merged fish (nose +X, length `len`), cached by colours. For the aquarium and the market display.
+static func fish_mesh(c1: Color, c2: Color, len: float = 0.5) -> ArrayMesh:
+	var key := "fish_%s_%s_%d" % [c1.to_html(), c2.to_html(), int(len * 100.0)]
+	if _cache.has(key):
+		return _cache[key]
+	var parts: Array = []
+	_fish_parts(parts, Vector3.ZERO, c1, c2, len)
+	return _cached(key, parts)
+
+
+## Row of fish lying on the market counter; `cols` = Array of [c1, c2]. Merged, one draw call. Origin = counter top centre.
+static func fish_row(cols: Array, spacing: float = 0.62) -> ArrayMesh:
+	var parts: Array = []
+	var n := cols.size()
+	for i in n:
+		var c: Array = cols[i]
+		var x := (i - (n - 1) * 0.5) * spacing
+		parts.append(_p("box", Vector3(0.56, 0.05, 0.4), Vector3(x, 0.03, 0), Color(0.95, 0.93, 0.88)))
+		_fish_parts(parts, Vector3(x, 0.16, 0), c[0], c[1], 0.5, -90.0 + (i % 2) * 20.0)
+	return AnimalModel.merge(parts)
+
+
+## Fish hall ("Balık Hali"): long wooden hall, front (+Z) open. Local x -6..6, z -3.5..3.5. Back wall = aquarium wall
+## (blue glass bays), counter at z = 0.7, side walls, gable roof.
+static func fish_hall() -> ArrayMesh:
+	var parts: Array = []
+	var wall := Color(0.86, 0.7, 0.48)
+	var wall_d := Color(0.7, 0.52, 0.34)
+	var roof := Color(0.2, 0.5, 0.75)
+	parts.append(_p("box", Vector3(12.6, 0.5, 7.6), Vector3(0, -0.15, 0), Color(0.55, 0.48, 0.42)))
+	parts.append(_p("box", Vector3(12.0, 0.1, 7.0), Vector3(0, 0.12, 0), Color(0.78, 0.7, 0.58)))
+	parts.append(_p("box", Vector3(12.0, 3.4, 0.3), Vector3(0, 1.85, -3.35), wall))
+	for i in 6:
+		var x := -4.5 + i * 1.8
+		parts.append(_p("box", Vector3(1.5, 1.5, 0.1), Vector3(x, 1.5, -3.15), Color(0.35, 0.8, 0.95)))
+		parts.append(_p("box", Vector3(1.64, 0.1, 0.14), Vector3(x, 0.72, -3.1), wall_d))
+		parts.append(_p("box", Vector3(1.64, 0.1, 0.14), Vector3(x, 2.28, -3.1), wall_d))
+		parts.append(_p("box", Vector3(0.1, 1.6, 0.14), Vector3(x - 0.8, 1.5, -3.1), wall_d))
+		parts.append(_p("box", Vector3(0.1, 1.6, 0.14), Vector3(x + 0.8, 1.5, -3.1), wall_d))
+		parts.append(_p("box", Vector3(1.5, 0.22, 0.5), Vector3(x, 0.84, -2.95), Color(0.95, 0.88, 0.6)))
+	for sx in [-1.0, 1.0]:
+		parts.append(_p("box", Vector3(0.3, 3.4, 7.0), Vector3(sx * 5.85, 1.85, 0), wall))
+		parts.append(_p("box", Vector3(0.36, 0.2, 7.2), Vector3(sx * 5.85, 3.5, 0), wall_d))
+		for z in [-2.0, 1.0]:
+			parts.append(_p("box", Vector3(0.4, 1.0, 0.9), Vector3(sx * 5.85, 2.0, z), Color(0.6, 0.85, 1.0)))
+	for sx in [-5.6, -1.6, 1.6, 5.6]:
+		parts.append(_p("box", Vector3(0.3, 3.6, 0.3), Vector3(sx, 1.9, 3.3), wall_d))
+	parts.append(_p("box", Vector3(12.4, 0.35, 0.4), Vector3(0, 3.65, 3.3), wall_d))
+	parts.append(_p("prism", Vector3(8.2, 2.2, 13.0), Vector3(0, 4.7, 0), roof, Vector3(0, 90, 0)))
+	parts.append(_p("box", Vector3(13.0, 0.18, 0.3), Vector3(0, 5.8, 0), WHITE))
+	for i in 6:
+		parts.append(_p("box", Vector3(0.9, 0.08, 1.7), Vector3(-4.5 + i * 1.8, 3.0, 2.2), RED if i % 2 == 0 else WHITE, Vector3(-14, 0, 0)))
+	parts.append(_p("box", Vector3(6.4, 1.0, 1.3), Vector3(0, 0.62, 0.7), WOOD))
+	parts.append(_p("box", Vector3(6.6, 0.12, 1.5), Vector3(0, 1.17, 0.7), WOOD_D))
+	parts.append(_p("box", Vector3(0.9, 0.8, 0.9), Vector3(-5.0, 0.55, 2.2), Color(0.85, 0.65, 0.4)))
+	parts.append(_p("box", Vector3(0.7, 0.6, 0.7), Vector3(-5.0, 1.25, 2.2), Color(0.9, 0.72, 0.45), Vector3(0, 25, 0)))
+	parts.append(_p("cyl", Vector3(0.9, 1.0, 0.9), Vector3(5.0, 0.62, 2.0), Color(0.6, 0.4, 0.25)))
+	parts.append(_p("cyl", Vector3(0.92, 0.08, 0.92), Vector3(5.0, 1.14, 2.0), Color(0.35, 0.25, 0.18)))
+	parts.append(_p("ball", Vector3(0.4, 0.4, 0.4), Vector3(0, 3.1, 0.4), Color(1.0, 0.9, 0.5)))
+	return _cached("fish_hall", parts)
+
+
+## Smokehouse: small brick hut with a chimney (door at +Z), drying-net poles beside it.
+static func smokehouse() -> ArrayMesh:
+	var parts: Array = []
+	var brick := Color(0.8, 0.45, 0.32)
+	parts.append(_p("box", Vector3(3.4, 2.4, 3.0), Vector3(0, 1.2, 0), brick))
+	parts.append(_p("prism", Vector3(3.5, 1.3, 3.9), Vector3(0, 3.05, 0), Color(0.35, 0.3, 0.3), Vector3(0, 90, 0)))
+	parts.append(_p("box", Vector3(0.7, 3.0, 0.7), Vector3(0.9, 3.0, -0.6), Color(0.62, 0.35, 0.26)))
+	parts.append(_p("box", Vector3(0.9, 0.18, 0.9), Vector3(0.9, 4.55, -0.6), Color(0.3, 0.27, 0.27)))
+	parts.append(_p("box", Vector3(0.9, 1.6, 0.1), Vector3(-0.6, 0.8, 1.52), WOOD_D))
+	parts.append(_p("box", Vector3(0.6, 0.5, 0.1), Vector3(0.9, 1.5, 1.52), Color(0.6, 0.85, 1.0)))
+	for i in 3:
+		parts.append(_p("ball", Vector3(0.2, 0.34, 0.1), Vector3(0.55 + i * 0.25, 0.8, 1.54), Color(0.85, 0.55, 0.2)))
+	for px in [3.0, 4.6, 6.2]:
+		parts.append(_p("cyl", Vector3(0.14, 2.6, 0.14), Vector3(px, 1.3, 0.2), WOOD_D))
+	for i in 2:
+		parts.append(_p("box", Vector3(1.5, 1.2, 0.05), Vector3(3.8 + i * 1.6, 1.7, 0.2), Color(0.5, 0.75, 0.7), Vector3(0, 0, (i - 0.5) * 6.0)))
+	parts.append(_p("box", Vector3(0.9, 0.6, 0.9), Vector3(-2.3, 0.3, 1.2), Color(0.85, 0.65, 0.4)))
+	return _cached("smokehouse", parts)
+
+
+## Small open rowboat (bow +Z), waterline y = 0, ~2.2 wide, 5 long.
+static func rowboat() -> ArrayMesh:
+	var parts: Array = []
+	var hull := Color(0.9, 0.35, 0.25)
+	parts.append(_p("box", Vector3(2.0, 0.5, 3.8), Vector3(0, 0.15, -0.2), hull))
+	parts.append(_p("prism", Vector3(2.0, 1.2, 0.5), Vector3(0, 0.15, 2.05), hull, Vector3(90, 0, 0)))
+	parts.append(_p("box", Vector3(2.2, 0.1, 3.9), Vector3(0, 0.45, -0.2), WHITE))
+	parts.append(_p("box", Vector3(1.7, 0.06, 3.6), Vector3(0, 0.36, -0.2), Color(0.8, 0.62, 0.4)))
+	parts.append(_p("box", Vector3(1.7, 0.1, 0.4), Vector3(0, 0.7, -0.8), WOOD_D))
+	parts.append(_p("box", Vector3(1.7, 0.1, 0.4), Vector3(0, 0.7, 0.8), WOOD_D))
+	return _cached("rowboat", parts)
+
+
+## Fishing rod held by the player: handle at the origin, the rod points along +Z, ~2.4 m long.
+static func rod() -> ArrayMesh:
+	var parts: Array = []
+	parts.append(_p("cyl", Vector3(0.06, 2.4, 0.06), Vector3(0, 0, 1.0), Color(0.55, 0.36, 0.2), Vector3(90, 0, 0)))
+	parts.append(_p("cyl", Vector3(0.1, 0.5, 0.1), Vector3(0, 0, -0.1), Color(0.25, 0.25, 0.3), Vector3(90, 0, 0)))
+	parts.append(_p("ball", Vector3(0.12, 0.12, 0.12), Vector3(0, -0.08, 0.3), Color(0.9, 0.85, 0.3)))
+	return _cached("rod", parts)
+
+
+static func rod_len() -> float:
+	return 2.2
+
+
+static func smoke_puff() -> Mesh:
+	var s := SphereMesh.new()
+	s.radius = 0.35
+	s.height = 0.6
+	s.radial_segments = 6
+	s.rings = 3
+	return s
