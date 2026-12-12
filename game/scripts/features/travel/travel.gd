@@ -29,6 +29,8 @@ const ISLAND_PIER_DIR := Layout.PIER_DIR
 const AUTUMN_BOAT := Vector3(0.0, -0.4, 65.7)
 const WINTER_BOAT := Vector3(0.0, -0.4, 56.4)
 const COVER_TIMEOUT_MS := 3000
+## Another feature's boat (group "player_boat") this close to a berth replaces our model there.
+const EXT_BOAT_RADIUS := 15.0
 const BOAT_MODEL_PATH := "res://scripts/features/boat/boat_model.gd"
 const BOAT_DATA_PATH := "res://scripts/features/boat/boat_data.gd"
 const HARBOR_DATA_PATH := "res://scripts/features/harbor/harbor_data.gd"
@@ -52,6 +54,7 @@ func _ready() -> void:
 	for sp in spots:
 		_add_berth(sp[0], sp[1])
 	_refresh_boats()
+	_refresh_boats.call_deferred()   # boat.gd may be added after this feature
 	if not GameState.game_event.is_connected(_on_game_event):
 		GameState.game_event.connect(_on_game_event)
 	# the arrival iris is opened by main.gd (loading screen) once the new map is loading
@@ -125,17 +128,19 @@ func _add_berth(pos: Vector3, yaw: float) -> void:
 func _refresh_boats() -> void:
 	var lvl := boat_level()
 	var show := has_boat_here()
-	var shown_key := lvl * 10 + (1 if show else 0)
+	var ext := _external_boat_mask()
+	var shown_key := lvl * 10 + (1 if show else 0) + ext * 100
 	if shown_key == _shown_level:
 		return
 	_shown_level = shown_key
-	for b in _berths:
-		var bd: Dictionary = b
+	for i in _berths.size():
+		var bd: Dictionary = _berths[i]
 		var old := bd.get("boat") as Node3D
 		if old != null and is_instance_valid(old):
 			old.queue_free()
 		bd["boat"] = null
-		if show:
+		# boat.gd (Paket 2) already floats the player's boat near this berth: do not draw a second one
+		if show and (ext & (1 << i)) == 0:
 			var boat := _make_player_boat(maxi(lvl, 1))
 			(bd["root"] as Node3D).add_child(boat)
 			bd["boat"] = boat
@@ -153,6 +158,26 @@ func _refresh_boats() -> void:
 		_sign.position = Vector3(p.x, 0.65, p.y)
 		_sign.rotation.y = atan2(-d.x, -d.y)
 		add_child(_sign)
+
+
+## Bit i set = a "player_boat" node of another feature (boat.gd) is within EXT_BOAT_RADIUS of berth i.
+func _external_boat_mask() -> int:
+	var mask := 0
+	if not is_inside_tree():
+		return mask
+	var others := get_tree().get_nodes_in_group("player_boat")
+	for i in _berths.size():
+		var root := (_berths[i] as Dictionary).get("root") as Node3D
+		for o in others:
+			var on := o as Node3D
+			if on == null or not is_instance_valid(on) or on.is_ancestor_of(root) or root.is_ancestor_of(on):
+				continue
+			var a := on.global_position
+			var b := root.global_position
+			if Vector2(a.x - b.x, a.z - b.z).length() < EXT_BOAT_RADIUS:
+				mask |= 1 << i
+				break
+	return mask
 
 
 func _make_player_boat(level: int) -> Node3D:
@@ -264,16 +289,19 @@ func is_unlocked(dest: String) -> bool:
 ## Adds every island whose rule is met to unlocked_maps (emits map_unlocked once per island).
 func _sync_unlocks(announce: bool) -> void:
 	var maps := _maps().duplicate()
-	var changed := false
+	var opened: Array = []
 	for m in ["autumn", "winter"]:
 		if not maps.has(m) and missing_for(m).is_empty():
 			maps.append(m)
-			changed = true
-			GameState.emit_event("map_unlocked", {"map": m})
-			if announce:
-				UI.toast_icon(MAP_ICONS.get(m, "boat"), "Yeni ada açıldı: %s!" % MAP_NAMES[m])
-	if changed:
-		GameState.set_data("unlocked_maps", maps)
+			opened.append(m)
+	if opened.is_empty():
+		return
+	# save first so map_unlocked listeners already see the new unlocked_maps
+	GameState.set_data("unlocked_maps", maps)
+	for m in opened:
+		GameState.emit_event("map_unlocked", {"map": m})
+		if announce:
+			UI.toast_icon(MAP_ICONS.get(m, "boat"), "Yeni ada açıldı: %s!" % MAP_NAMES[m])
 
 
 ## Menu options for the sail dialog: open islands first (green / blue), locked ones grey.

@@ -157,6 +157,18 @@ func _run() -> void:
 	var boat := tr.get("_boat") as Node3D
 	_check(boat != null and spot != null and boat.global_position.distance_to(spot.global_position) < 1.0, "boat moored at the winter BoatSpot")
 	_check(_ids(tr) == ["island", "autumn"], "winter menu: island + autumn open %s" % str(_ids(tr)))
+	# boat.gd (Paket 2) floating its own "player_boat" next to the berth: travel does not draw a second boat
+	var ext := Node3D.new()
+	ext.add_to_group("player_boat")
+	main.add_child(ext)
+	if spot != null:
+		ext.global_position = spot.global_position + Vector3(4, 0, 0)
+	tr.call("_refresh_boats")
+	_check(tr.get("_boat") == null, "no duplicate boat when boat.gd already moors one here")
+	ext.queue_free()
+	await process_frame
+	tr.call("_refresh_boats")
+	_check(tr.get("_boat") != null, "own boat back when no other boat is near")
 	# going back stays free even if the harbor rule would fail now
 	gs.set_flag("lighthouse_lit", false)
 	_check(tr.call("is_unlocked", "island") and tr.call("is_unlocked", "autumn"), "return trips always free")
