@@ -238,6 +238,65 @@ Görevleri:
 - PC'de, düşük kalitede: 30 FPS, doğuş noktasında 318'den 325'e çizim çağrısı. **Telefonda (A20s) henüz denenmedi.**
 - Testler geçiyor: `test_island2_harbor`, `test_island2_world`, `test_e2e` ve diğerleri.
 
+---
+
+## 12 Aralık 2026 (Cumartesi) — Gece/sabah otonom oturumu
+
+> Kullanıcı ~08:00'de yattı, 3–4 saat uyuyacak. Bana sormadan oyunu ilerletmemi istedi.
+> Düzen: Ben (Opus 5.5) orkestratörüm. Kritik kodlama Opus alt ajanlarına, normal kodlama Sonnet
+> alt ajanlarına gidiyor. Her ~15 dakikada bir buraya not düşüyorum.
+
+### Kullanıcının istekleri (özet)
+- **Hikâye ve sıralı açılım:** Ev seviyesi → kayıkhane → kayığı yap → arabanın arkasına tak, sahile
+  götür → denize indir → kayığı yükselt → yelken açıp Ada 2'ye git.
+- **Ekonomi:** Ada 2'ye 10–15 dakikada geçiliyor, çok hızlı. Balkabağı en son açılan ürün olsun,
+  ürünler sırayla ve giderek pahalı açılsın.
+- **Ada 2:** Boş yarıyı doldur, köylü ekle, balık pazarını ve balık tutmayı geliştir. İnek/koyun
+  modelleri dağınık görünüyor (bacak bir yerde, kafa bir yerde). Ahıra "Gir" deniyor ama girilemiyor.
+- **Ada 3:** Kurgusu bende. Ada 2 bittiğinde Ada 3'e yelken açılabilsin.
+- **Hatalar:** Bir şeyle etkileşip kapatınca başka şeyle etkileşim düğmesi çalışmıyor; bunları bul ve düzelt.
+- **Diğer:** Araba sürüşü, kamera mantığı, bildirimlerin yeri, iPhone çentiği ve Android ekran düzeni, optimizasyon.
+- **Mağaza:** Çocuk oyunu, ama para kazandıracak. Reklamsız sürüm ve elmas. Elmasla alınanlar her
+  adaya taşınabilmeli (ör. kedi gibi bir evcil hayvan, arabanın son yükseltmesi). Bu bir örnek;
+  mantığı anlayıp ajanlarla (çocuk, ebeveyn rolleriyle) düşünerek bir akış kurmam istendi.
+- **Görseller:** Harita ve yerleşim için Chrome'dan Gemini'ye prompt verip görsel ürettireceğim.
+
+### 08:00 — Başlangıç
+- Chrome eklentisi çalışıyor, Gemini'de Pro hesap açık. Kullanıcıya "yatabilirsin" dedim.
+- Kod ve GitHub aynı (`ca8c081`), temiz. Eski ajan çalışma kopyalarını (6 adet, zaten birleşmiş)
+  silmek istedim, güvenlik sistemi izin vermedi. Zararsız, dokunmadım.
+- **Plan:** 1) Keşif + tasarım (paralel ajanlar: hata avı, Ada 2 denetimi, ekonomi ve açılım
+  haritası, kamera/araba/bildirim denetimi, mağaza tasarımı, hikâye ve Ada 3 tasarımı).
+  2) Uygulama dalgaları (ayrı çalışma kopyalarında, dosya sahipliğiyle). 3) Birleştirme, bütün testler, APK.
+
+### 08:05 — Keşif ve tasarım ajanları başladı (arka planda, 12 ajan)
+- **Denetim (salt okunur):**
+  - Etkileşim düğmesinin takılması ve ahıra girilememesi: **Opus**, kritik olduğu için.
+  - Ada 2 denetimi, ekonomi haritası (simülasyon çalıştırılıyor), kamera/araba/bildirim/ekran düzeni,
+    genel hata taraması (bütün testler + uyarılar): **Sonnet**.
+- **Mağaza paneli (Sonnet, rol yapan 5 ajan):**
+  - 6 yaşında çocuk, 9 yaşında çocuk, temkinli ebeveyn, ara sıra harcayan ebeveyn.
+  - Pazar araştırmacısı: Toca Boca, Sago Mini ve Hay Day gibi oyunların para modeli, Google ve Apple
+    çocuk kuralları.
+  - Hepsine aynı teklif listesi soruldu: reklamsız sürüm, ödüllü reklam, Tam Sürüm, elmas, süs paketi,
+    abonelik, hızlandırma, şans kutusu.
+- **Tasarım (Opus):** Panel sonuçlarından `MAGAZA_AKISI.md`, denetimlerden `HIKAYE.md` (hikâye, kayık
+  zinciri, Ada 2'yi tamamlama, Ada 3) yazılacak.
+
+### 08:10 — Gemini: Ada 2 kuzey yarısı planı
+- Eski Ada 2 planını Gemini'ye yükleyip boş kuzey yarısı için yerleşim istedim. Mevcut liman ve ahır
+  aynı yerde kaldı.
+- Sonuç: `game/docs/img/ada2_kuzey_plan_gemini.jpeg`. **Beğendim**, kullanılacak:
+  1. 4 renkli kulübeli balıkçı köyü, ortasında kuyu ve bank
+  2. Kapalı Balık Hali (büyük pazar)
+  3. Tütsühane ve ağ kurutma direkleri
+  4. Kuzeybatıda tersane: kızakta kayık, denize iniş rampası (kayık yükseltme burada olacak)
+  5. Kuzeydoğuda elma bahçesi ve arı kovanları
+  6. Kuzeyin ortasında seyir tepesi
+  7. Kuzeydoğu kıyısında Ada 3'e açılan yelkenli iskelesi
+  8. Hepsini mevcut tarla yoluna bağlayan toprak yol halkası
+- Ardından inek, koyun ve tavuk için model çizimi istendi; dağınık görünen hayvanlar buna göre düzeltilecek.
+
 ## Nerede kaldık / sıradaki işler
 > Güncelleme: 10 Aralık 2026, ~15:50. Tüm iş `gelistirme-10-aralik` dalında, GitHub'a gönderildi.
 
