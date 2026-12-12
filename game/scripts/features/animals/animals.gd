@@ -12,6 +12,7 @@ const AnimalData := preload("res://scripts/features/animals/animal_data.gd")
 const AnimalModel := preload("res://scripts/features/animals/animal_model.gd")
 const Animal := preload("res://scripts/features/animals/animal.gd")
 const Props := preload("res://scripts/world/props.gd")
+const StoreData := preload("res://scripts/features/store/store_data.gd")
 const SignBuilder := preload("res://scripts/core/sign_builder.gd")
 
 const POLL := 1.0
@@ -111,7 +112,7 @@ func count_of(type: String) -> int:
 
 
 func slots_of(type: String) -> int:
-	return AnimalData.slots(maxi(barn_level(), 1), type)
+	return AnimalData.slots(maxi(barn_level(), 1), type) + (1 if StoreData.has_perk("barn_slot") else 0)
 
 
 func animal_nodes_by_state(st: String) -> Array:
@@ -490,7 +491,10 @@ func on_animal_interact(a: Node) -> void:
 		refresh_one(a)
 		st = str(a.call("state"))
 	if st == "ready":
-		collect_animal(a)
+		if StoreData.has_perk("golden_bucket"):
+			collect_all()   # Altın Kova: one touch collects every ready animal
+		else:
+			collect_animal(a)
 	elif st == "hungry":
 		if not feed_animal(a):
 			UI.toast("Yemin yok! Yem teknesinden yem al.", Color(1.0, 0.8, 0.4))

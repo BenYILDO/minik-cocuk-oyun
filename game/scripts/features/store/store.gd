@@ -34,6 +34,8 @@ func _on_event(ev: String, p: Dictionary) -> void:
 		"tutorial_done":
 			_give_milestone("tutorial")
 			get_tree().create_timer(3.0).timeout.connect(_claim_daily)
+		"quest_complete":
+			_first_quest_gift()
 		"house_upgrade":
 			_give_milestone("house_%d" % int(p.get("level", 0)))
 		"car_buy":
@@ -46,6 +48,15 @@ func _on_event(ev: String, p: Dictionary) -> void:
 			_give_milestone("boat_built")
 		"album_new":
 			_check_album()
+
+
+## First finished quest: +30 gems and a hint about what gems are for (shown once).
+func _first_quest_gift() -> void:
+	if not GameState.get_flag("tutorial_done") or StoreData.premium()["milestones"].has("first_quest"):
+		return
+	_give_milestone("first_quest")
+	get_tree().create_timer(2.4).timeout.connect(func() -> void:
+		UI.toast("Elmasla Mağaza'dan dost ve altın alet alırsın!", Color(0.6, 0.9, 1.0)))
 
 
 func _give_milestone(key: String) -> void:
@@ -80,7 +91,8 @@ func _gem_toast(n: int) -> void:
 
 
 # ---------------------------------------------------------------- panel
-func open_panel(tab: String = "gems") -> void:
+func open_panel(tab: String = "dost") -> void:
+	StoreData.mark_store_seen()
 	StorePanel.open(self, tab)
 
 
@@ -92,7 +104,7 @@ func buy_item(id: String) -> String:
 		_undo_id = id
 		_undo_until = Time.get_ticks_msec() / 1000.0 + StoreData.UNDO_SEC
 		var nm := str(StoreData.item(id).get("name", ""))
-		UI.celebrate(nm, "Seninle geliyor!", "gift")
+		UI.celebrate(nm, "Seninle geliyor!" if str(StoreData.item(id).get("slot", "")) == "pet" else "Hemen kullanabilirsin!", "gift")
 	return r
 
 

@@ -10,6 +10,7 @@ var _label: Label
 var _gem: Control
 var _shown: float = 0.0
 var _tw: Tween
+var _badge: Label = null
 
 
 func _ready() -> void:
@@ -59,4 +60,4 @@ func _set_shown(v: float) -> void:
 func open_store() -> void:
 	var s := get_tree().get_first_node_in_group("store_feature")
 	if s != null and s.has_method("open_panel"):
-		s.call("open_panel", "gems")
+		s.call("open_panel", "dost")

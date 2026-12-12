@@ -565,7 +565,7 @@ func _physics_process(delta: float) -> void:
 		weight_mult = clampf(1.0 - _held_mass / 40.0, 0.45, 1.0)
 		if _held_mass > CARRY_NO_RUN_MASS:
 			wants_run = false
-	var speed := (RUN_SPEED if wants_run else WALK_SPEED) * weight_mult
+	var speed := (RUN_SPEED if wants_run else WALK_SPEED) * weight_mult * float(Engine.get_meta("store_walk_mult", 1.0))   # pony: +15 % (set by companions.gd)
 	if _swimming:
 		speed = SWIM_SPEED
 	var target_h := Vector2(dir.x, dir.z) * speed

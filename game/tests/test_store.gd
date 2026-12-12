@@ -74,13 +74,43 @@ func _run() -> void:
 	StoreData.unequip("car_legend")
 	_check(StoreData.equipped("car_legend") == "", "unequip")
 
-	# 3. panel opens (all three tabs) without errors
-	store.call("open_panel", "gems")
+	# 2b. new gem catalogue (companions, golden tools, early unlocks, decor pack)
+	_check(StoreData.ITEMS["pet_cat"]["price"] == 120 and StoreData.ITEMS["pet_rabbit"]["price"] == 150
+		and StoreData.ITEMS["pet_pony"]["price"] == 250, "companion prices 120/150/250")
+	_check(StoreData.ITEMS["golden_can"]["price"] == 90 and StoreData.ITEMS["golden_rod"]["price"] == 90
+		and StoreData.ITEMS["golden_bucket"]["price"] == 70, "golden tool prices 90/90/70")
+	_check(StoreData.ITEMS["plots_plus2"]["price"] == 60 and StoreData.ITEMS["barn_slot"]["price"] == 60
+		and StoreData.ITEMS["decor_home"]["price"] == 80 and StoreData.ITEMS["car_legend"]["price"] == 180, "unlock/decor/turbo prices")
+	_check(StoreData.items_in_tab("dost").size() == 3 and StoreData.items_in_tab("alet").size() == 5, "tab contents")
+	_check(not StoreData.has_perk("golden_can"), "no perk before buying")
+	gs.call("add_gems", 500, "test")
+	_check(StoreData.buy_with_gems("golden_can") == "ok" and StoreData.has_perk("golden_can"), "buy golden can")
+	_check(StoreData.equipped("") == "" and not StoreData.is_equipped("golden_can"), "perks take no wear slot")
+	_check(StoreData.buy_with_gems("pet_rabbit") == "ok" and StoreData.active_pet() == "pet_rabbit", "rabbit bought and active")
+	StoreData.buy_with_gems("pet_pony")
+	_check(StoreData.active_pet() == "pet_pony", "only one companion at a time (pony replaced rabbit)")
+	_check(is_equal_approx(StoreData.walk_speed_mult(), 1.15), "pony: +15% walk speed")
+	StoreData.equip("pet_rabbit")
+	_check(is_equal_approx(StoreData.walk_speed_mult(), 1.0), "rabbit: no speed bonus")
+	_check(StoreData.item("car_legend")["desc"] == "En hızlı araba seviyesi", "Yıldız Turbo description")
+	# first quest gift
+	gs.call("set_flag", "tutorial_done", true)
+	var gq := int(gs.get("gems"))
+	gs.call("emit_event", "quest_complete", {"id": "x"})
+	_check(gs.get("gems") == gq + 30, "first quest: +30 gems (%d)" % (int(gs.get("gems")) - gq))
+	gs.call("emit_event", "quest_complete", {"id": "y"})
+	_check(gs.get("gems") == gq + 30, "first quest gift only once")
+	_check(not StoreData.store_seen(), "store not seen yet (badge shows)")
+
+	# 3. panel opens (all tabs) without errors
+	store.call("open_panel", "dost")
 	await _frames(3)
 	_check(ui.call("is_custom_open"), "store panel opens")
-	store.call("open_panel", "closet")
-	await _frames(2)
-	_check(ui.call("is_custom_open"), "closet tab")
+	_check(StoreData.store_seen(), "opening the store clears the Yeni badge")
+	for tid in ["alet", "sus", "closet", "gems"]:
+		store.call("open_panel", tid)
+		await _frames(2)
+		_check(ui.call("is_custom_open"), "tab " + tid)
 	ui.call("close_panels")
 	store.call("open_panel", "packs")   # browsing is free: no gate, the panel itself opens
 	await _frames(3)

@@ -10,6 +10,7 @@ const AnimalData := preload("res://scripts/features/animals/animal_data.gd")
 const HouseParts := preload("res://scripts/features/house/house_parts.gd")
 const SignBuilder := preload("res://scripts/core/sign_builder.gd")
 const Props := preload("res://scripts/world/props.gd")
+const StoreData := preload("res://scripts/features/store/store_data.gd")
 
 const SPACING := 2.6
 const START_UNLOCKED := 6
@@ -93,6 +94,26 @@ func _ready() -> void:
 		var saved2: Array = saved.get("plots2", []) if typeof(saved.get("plots2", [])) == TYPE_ARRAY else []
 		_build_field2(saved2)
 	_build_stalls()
+	_apply_extra_plots()
+
+
+## Ekstra Tarla Parseli (gem item): once bought, unlocks the next 2 locked plots of this farm for free (an early
+## unlock only: the same plots can still be bought with coins). Applied once per save ("plots_plus2_applied").
+func _apply_extra_plots() -> void:
+	if autumn or not StoreData.has_perk("plots_plus2"):
+		return
+	var pr := StoreData.premium()
+	if bool(pr.get("plots_plus2_applied", false)):
+		return
+	pr["plots_plus2_applied"] = true
+	GameState.set_data("premium", pr)
+	for k in 2:
+		if unlocked < _plot_count:
+			(plots[unlocked] as Node).call("set_locked", false)
+			unlocked += 1
+	for p in plots:
+		(p as Node).call("refresh")
+	save_data()
 
 
 func all_plots() -> Array:
@@ -116,6 +137,8 @@ func _process(delta: float) -> void:
 func _on_game_event(event_name: String, payload: Dictionary) -> void:
 	if event_name == "time_skip":
 		skip_time(float(payload.get("seconds", 0.0)))
+	elif event_name == "store_grant" and str(payload.get("item", "")) == "plots_plus2":
+		_apply_extra_plots()
 	elif event_name in ["house_upgrade", "field_buy", "car_buy", "quest_complete"]:
 		_announce_unlocks()
 

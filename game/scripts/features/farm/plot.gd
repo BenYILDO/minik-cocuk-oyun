@@ -7,6 +7,7 @@ const CropVisual := preload("res://scripts/features/farm/crop_visual.gd")
 const Props := preload("res://scripts/world/props.gd")
 const SignBuilder := preload("res://scripts/core/sign_builder.gd")
 const PlotTimer := preload("res://scripts/features/farm/plot_timer.gd")
+const StoreData := preload("res://scripts/features/store/store_data.gd")
 
 const SOIL_DRY := Color(0.48, 0.32, 0.18)
 const SOIL_WET := Color(0.26, 0.16, 0.09)
@@ -264,15 +265,33 @@ func plant(crop: String) -> bool:
 
 
 func water() -> bool:
+	if not _water_one(true):
+		return false
+	# Altın Sulama Kabı: one watering waters the whole 3x3 block around this plot
+	if StoreData.has_perk("golden_can") and farm != null and farm.has_method("all_plots"):
+		for o in farm.call("all_plots"):
+			var n := o as Node3D
+			if n != null and n != self and n.global_position.distance_to(global_position) <= SIZE * 1.9:
+				n.call("_water_one", false)
+	return true
+
+
+## Waters this plot once. Golden can: the watering also gives a 20 % head start on this phase.
+func _water_one(feedback: bool) -> bool:
 	var st0 := get_state()
 	if st0 != "dry" and st0 != "needs_water":
 		return false
 	data["w"] = int(data.get("w", 0)) + 1
 	data["t"] = GameState.now()
+	if StoreData.has_perk("golden_can") and CropData.CROPS.has(get_crop()):
+		var info: Dictionary = CropData.CROPS[get_crop()]
+		var phase := float(info["grow"]) / float(info["waters"])
+		data["t"] = GameState.now() - (phase - phase / (1.0 + StoreData.GOLDEN_CAN_BONUS))
 	GameState.emit_event("water", {})
 	_play_water_anim()
-	Haptics.play("light")
-	UI.toast("Sulandı!", Color(0.5, 0.8, 1.0))
+	if feedback:
+		Haptics.play("light")
+		UI.toast("Sulandı!", Color(0.5, 0.8, 1.0))
 	_changed()
 	return true
 
