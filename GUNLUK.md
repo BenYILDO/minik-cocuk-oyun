@@ -400,6 +400,25 @@ Görevleri:
   Çok iyi. Dalga 3'te kedi, martı ve Nine modelleri buna göre güzelleştirilecek.
 - Şu an 10 ajan aynı anda çalışıyor (Dalga 1: 3, Dalga 2: 7).
 
+### ~08:36 → 13:47 — İŞLEM KAPANDI, 5 SAAT BOŞA GİTTİ (dürüst not)
+- 08:36 civarında Claude Code işlemi kapandı. Sebebi kesin bilinmiyor; bilgisayar uykuya geçmiş ya da
+  uygulama kapanmış olabilir.
+- Arka plandaki 10 ajanın hepsi aynı anda durdu. Bu sürede hiçbir şey çalışmadı.
+- Kullanıcı 13:47'de "çalışıyor musun" diye sorunca fark ettim. 11:30 hedefi kaçtı.
+- **Kaybolan bir şey yok:** Her ajanın yarım, commit edilmemiş işi kendi çalışma kopyasında duruyor.
+  Toplam yaklaşık 3.400 satır değişiklik.
+  - En ilerlemiş paketler: liman/balık (~1.400 satır), hayvanlar (~470), girdi (~440), araba/kamera (~440).
+  - Kayık, Ada 3 ve mağaza yeni dosyalara yeni başlamıştı.
+
+### 13:50 — Devam işi başladı
+- 10 paket, yarım kaldıkları çalışma kopyalarında yeni ajanlarla tamamlanıyor. Sıfırdan başlamıyorlar,
+  kalınan yerden devam ediyorlar.
+- Kritik 4 paket (girdi, kayık, Ada 3 yolculuğu, hikâye/görevler) bittikten sonra Opus tarafından
+  inceleniyor.
+- En sonda bir Opus ajanı hepsini ana dala birleştirip bütün testleri koşacak.
+- **Ders:** Uzun otonom çalışmada bilgisayarın uykuya geçmemesi gerekiyor. Bir sonraki uzun oturumdan
+  önce "uyanık tut" ayarı açılmalı.
+
 ## Nerede kaldık / sıradaki işler
 > Güncelleme: 10 Aralık 2026, ~15:50. Tüm iş `gelistirme-10-aralik` dalında, GitHub'a gönderildi.
 
