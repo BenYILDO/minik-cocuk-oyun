@@ -14,6 +14,10 @@ const NAMES: Array = ["carrot", "tomato", "corn", "strawberry", "pumpkin", "wate
 	"boat", "tap", "upgrade", "basket"]
 
 const FishArt := preload("res://scripts/features/harbor/fish_art.gd")
+const BoatIcons := preload("res://scripts/features/boat/boat_icons.gd")
+## Boat chain items -> procedural "bp_" icons (boat feature).
+const BOAT_ITEMS := {"boat_wood": "bp_wood", "boat_rope": "bp_rope", "boat_nails": "bp_nails", "boat_oar": "bp_oar",
+	"boat_paint": "bp_paint", "sail_cloth": "bp_sail", "cabin_plank": "bp_wood", "iron_bow": "bp_bow", "boat_lamp": "bp_lamp"}
 
 static var _cache: Dictionary = {}
 
@@ -29,6 +33,8 @@ static func tex(icon_name: String) -> Texture2D:
 		# procedural fish pictures (harbor feature): "fish_<id>" and "fishsil_<id>" (undiscovered silhouette)
 		var sil := icon_name.begins_with("fishsil_")
 		t = FishArt.texture(icon_name.substr(8 if sil else 5), sil)
+	elif icon_name.begins_with("bp_"):
+		t = BoatIcons.texture(icon_name.substr(3))
 	elif ResourceLoader.exists(path):
 		t = load(path) as Texture2D
 	_cache[icon_name] = t
@@ -36,7 +42,7 @@ static func tex(icon_name: String) -> Texture2D:
 
 
 static func has(icon_name: String) -> bool:
-	return NAMES.has(icon_name) or icon_name.begins_with("fish_") or icon_name.begins_with("fishsil_")
+	return NAMES.has(icon_name) or icon_name.begins_with("fish_") or icon_name.begins_with("fishsil_") or icon_name.begins_with("bp_")
 
 
 static func _crop_in(s: String) -> String:
@@ -69,6 +75,10 @@ static func resolve(id: String, context: String = "") -> String:
 		return resolve_title(context) if context != "" else ""
 	if s.begins_with("fish_") or s.begins_with("fishsil_"):
 		return s
+	if s.begins_with("bp_"):
+		return s
+	if BOAT_ITEMS.has(s):
+		return str(BOAT_ITEMS[s])
 	# ---- exact / generic ids
 	if s == "buy" or s == "bring" or (s.begins_with("up") and s.length() == 3 and s.substr(2).is_valid_int()):
 		if ctx.find("galeri") >= 0 or ctx.find("oto") >= 0 or _has_car(ctx) or ctx == "":
@@ -152,6 +162,12 @@ static func _resolve_text(s: String) -> String:
 		return "water"
 	if s.find("yelken") >= 0 or s.find("tekne") >= 0 or s.find("iskele") >= 0:
 		return "boat"
+	if s.find("kayı") >= 0 or s.find("kayığ") >= 0 or s.find("tersane") >= 0 or s.find("rampa") >= 0:
+		return "boat"
+	if s.find("kereste") >= 0 or s.find("tezgâh") >= 0:
+		return "bp_wood" if s.find("kereste") >= 0 else "hammer"
+	if s.find("sandık") >= 0:
+		return "gift"
 	if s.find("parsel") >= 0:
 		return "lock"
 	if s.begins_with("ev "):
