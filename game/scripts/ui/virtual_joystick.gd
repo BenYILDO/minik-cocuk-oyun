@@ -3,6 +3,9 @@ extends Control
 
 ## Floating virtual joystick. Occupies a zone of the screen; the base appears
 ## where the finger first touches. `output` is a Vector2 in -1..1.
+## The finger is forgotten (output back to zero) when the control hides (a panel opened), the app goes
+## to the background, the OS cancels the touch, or cancel_touch() is called: the player never keeps
+## walking on its own after a panel closes.
 
 @export var radius: float = 90.0
 @export var dead_zone: float = 0.15
@@ -30,23 +33,51 @@ func _on_resized() -> void:
 		queue_redraw()
 
 
+func is_active() -> bool:
+	return _touch_index != -1
+
+
+func touch_index() -> int:
+	return _touch_index
+
+
+## Drops the current finger and zeroes the output.
+func cancel_touch() -> void:
+	_release()
+
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_VISIBILITY_CHANGED:
+			if not is_visible_in_tree():
+				_release()
+		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+			_release()
+
+
 func _input(event: InputEvent) -> void:
-	if not is_visible_in_tree():
-		return
 	if event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
-		if st.pressed:
-			if _touch_index == -1 and get_global_rect().has_point(st.position) and not UI.blocks_touch(st.position):
+		if st.pressed and not st.canceled:
+			if st.index == _touch_index:
+				_release()   # stale record: the OS reuses an id only after the finger lifted
+			if not is_visible_in_tree():
+				return
+			# the stick wins over notice cards in its zone (cards only auto-hide there)
+			if _touch_index == -1 and get_global_rect().has_point(st.position):
 				_touch_index = st.index
 				_center = st.position - global_position
 				_update_knob(st.position)
 				get_viewport().set_input_as_handled()
 		elif st.index == _touch_index:
+			# always processed (also while hidden) and never consumed: other controls may track it too
 			_release()
-			get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag:
 		var sd := event as InputEventScreenDrag
 		if sd.index == _touch_index:
+			if not is_visible_in_tree():
+				_release()
+				return
 			_update_knob(sd.position)
 			get_viewport().set_input_as_handled()
 

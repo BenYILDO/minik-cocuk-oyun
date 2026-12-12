@@ -3,7 +3,8 @@ extends Node
 ##   1 walk a few metres  2 talk to a villager  3 plant a seed  4 water it  5 celebration.
 ## Each step shows a bubble (tutorial_view.gd) and points the guide (arrow/trail/beacon) at the target
 ## through guide.set_override(). A "Geç" button skips everything.
-## Persistence: GameState flag "tutorial_done" (+ data "tutorial_step" to resume after a reload).
+## Only for genuinely new players: GameState.has_progress() (coins changed, crops planted, house level...)
+## counts as done. Persistence: GameState flag "tutorial_done" (+ data "tutorial_step" to resume after a reload).
 ## Group "tutorial". GameState event "tutorial_done{skipped}" when it ends (daily reward waits for it).
 ## Replay from anywhere (e.g. the settings panel):
 ##   const Tutorial := preload("res://scripts/features/tutorial/tutorial.gd")
@@ -66,6 +67,10 @@ func _ready() -> void:
 			"text": "Harika! Şimdi kendi dünyanı keşfet!"},
 	]
 	if should_auto_skip() or GameState.get_flag(FLAG):
+		return
+	# a veteran save (progress made before the tutorial existed) never sees it: count it as done
+	if GameState.has_progress():
+		GameState.set_flag(FLAG, true)
 		return
 	GameState.game_event.connect(_on_event)
 	get_tree().create_timer(1.2).timeout.connect(func() -> void:
@@ -293,8 +298,8 @@ func _has_request(v: Node) -> bool:
 	return typeof(r) == TYPE_DICTIONARY and not (r as Dictionary).is_empty()
 
 
-## Notifier cards (top right) are hidden while the tutorial bubble is up.
+## Notifier cards (top left) are hidden while the tutorial bubble is up.
 func _hide_notifier(on: bool) -> void:
-	var st := Notifier.get_node_or_null("Stack") as Control
+	var st := Notifier.get_node_or_null("Gate/Stack") as Control
 	if st != null:
 		st.visible = not on

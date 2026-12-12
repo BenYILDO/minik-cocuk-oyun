@@ -231,10 +231,57 @@ func _migrate(blob: Dictionary) -> Dictionary:
 		out["data"] = {}
 	if not out.has("saved_at"):
 		out["saved_at"] = 0.0
+	# A save that already shows real progress (made before the tutorial existed, or the flag got lost)
+	# never shows the first-launch tutorial again.
+	var dd: Dictionary = out["data"]
+	var fl: Variant = dd.get("flags", {})
+	if typeof(fl) != TYPE_DICTIONARY:
+		fl = {}
+	if not bool((fl as Dictionary).get("tutorial_done", false)) \
+			and is_veteran_save(int(out["coins"]), out["inventory"], dd):
+		(fl as Dictionary)["tutorial_done"] = true
+		dd["flags"] = fl
 	# future: if v < 3: ... transform ...
 	out["save_version"] = maxi(v, SAVE_VERSION)
 	out.erase("version")
 	return out
+
+
+## True when the save shows progress a brand-new player cannot have: something built / upgraded, quests
+## done, another island opened, or (when no tutorial is half-way) coins changed, items or crops owned.
+static func is_veteran_save(p_coins: int, p_inventory: Dictionary, p_data: Dictionary) -> bool:
+	for k in ["house_level", "car_level", "barn_level", "doghouse_level", "field2_owned"]:
+		if int(p_data.get(k, 0)) > 0:
+			return true
+	var q: Variant = p_data.get("quests", {})
+	if typeof(q) == TYPE_DICTIONARY:
+		var done: Variant = (q as Dictionary).get("completed", [])
+		if typeof(done) == TYPE_ARRAY and (done as Array).size() >= 6:   # the tutorial alone can finish ~5 (walk, jump, seed, plant, water)
+			return true
+	var maps: Variant = p_data.get("unlocked_maps", [])
+	if typeof(maps) == TYPE_ARRAY and (maps as Array).size() > 1:
+		return true
+	if p_data.has("tutorial_step"):
+		return false   # the tutorial itself is running: coins / seeds from its steps don't count
+	if p_coins != START_COINS:
+		return true
+	for id in p_inventory:
+		if int(p_inventory[id]) > 0:
+			return true
+	var farm: Variant = p_data.get("farm", {})
+	if typeof(farm) == TYPE_DICTIONARY:
+		for key in ["plots", "plots2"]:
+			var arr: Variant = (farm as Dictionary).get(key, [])
+			if typeof(arr) == TYPE_ARRAY:
+				for pd in arr:
+					if typeof(pd) == TYPE_DICTIONARY and str((pd as Dictionary).get("crop", "")) != "":
+						return true
+	return false
+
+
+## Current state shows real progress (see is_veteran_save).
+func has_progress() -> bool:
+	return is_veteran_save(coins, inventory, data)
 
 
 func save_game() -> void:

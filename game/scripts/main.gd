@@ -131,7 +131,7 @@ func _ready() -> void:
 		_player.set("joystick", ui.get("joystick"))
 		GameState.joystick = ui.get("joystick")
 		if _staged and _player.has_method("set_controls_enabled"):
-			_player.call("set_controls_enabled", false))
+			_player.call("set_controls_enabled", false, "loading"))
 
 	for path in features:
 		await _stage("feature " + str(path).get_file().get_basename(), _add_scene.bind(path))
@@ -152,7 +152,7 @@ func _ready() -> void:
 		for i in 2:
 			await get_tree().process_frame
 		if _player != null and is_instance_valid(_player) and _player.has_method("set_controls_enabled"):
-			_player.call("set_controls_enabled", true)
+			_player.call("set_controls_enabled", true, "loading")
 	GameState.emit_event("map_loaded", {"map": map_id})
 	Sfx.set_ambient(true)
 	print("LOAD total ", Time.get_ticks_msec() - _t_start, " ms (staged=", _staged, ")")

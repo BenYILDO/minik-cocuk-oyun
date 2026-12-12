@@ -3,6 +3,7 @@ extends CanvasLayer
 
 const QD := preload("res://scripts/features/quests/quest_data.gd")
 const Icons := preload("res://scripts/core/icons.gd")
+const Layout := preload("res://scripts/core/layout.gd")
 const GuideScript := preload("res://scripts/features/guide/guide.gd")
 const GuideDraw := preload("res://scripts/features/guide/guide_draw.gd")
 const SettingsPanel := preload("res://scripts/ui/settings_panel.gd")
@@ -49,7 +50,8 @@ var _last_qid: String = ""
 
 func _ready() -> void:
 	layer = 5
-	_is_touch = DisplayServer.is_touchscreen_available() or OS.has_feature("mobile")
+	_is_touch = DisplayServer.is_touchscreen_available() or OS.has_feature("mobile") \
+		or OS.get_environment("MINIK_TOUCH") == "1"
 	var theme := Theme.new()
 	theme.default_font_size = 24
 	_root = Control.new()
@@ -99,6 +101,7 @@ func _apply_safe_area() -> void:
 		_top_right.offset_top = 10.0 + s.y
 	if _prompt_pill != null:
 		_prompt_pill.offset_bottom = -(90.0 + s.w)
+	_publish_rects.call_deferred()
 
 
 func _build_top_left() -> void:
@@ -131,7 +134,8 @@ func _build_top_left() -> void:
 	_no_mouse(top_row)
 	top_row.add_theme_constant_override("separation", 12)
 	top_row.add_child(_coin_pill)
-	_settings_btn = UI.make_button("", UI.COL_PURPLE, Vector2(72, 72), 24)
+	# 88 px: smallest tap target for kid fingers (Layout.UI_TOUCH_MIN, 720p reference)
+	_settings_btn = UI.make_button("", UI.COL_PURPLE, Vector2(Layout.UI_TOUCH_MIN, Layout.UI_TOUCH_MIN), 24)
 	_settings_btn.name = "SettingsButton"
 	_settings_btn.tooltip_text = "Ayarlar"
 	_settings_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -140,10 +144,10 @@ func _build_top_left() -> void:
 	gear.set("color", UI.COL_PURPLE)
 	gear.set("outline", UI.COL_PURPLE.darkened(0.45))
 	gear.set_anchors_preset(Control.PRESET_FULL_RECT)
-	gear.offset_left = 10
-	gear.offset_right = -10
-	gear.offset_top = 8
-	gear.offset_bottom = -14
+	gear.offset_left = 14
+	gear.offset_right = -14
+	gear.offset_top = 12
+	gear.offset_bottom = -18
 	_settings_btn.add_child(gear)
 	_settings_btn.pressed.connect(_on_settings_pressed)
 	top_row.add_child(_settings_btn)
@@ -193,15 +197,15 @@ func _build_top_left() -> void:
 	_guide_dist.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_guide_row.add_child(_guide_dist)
 	tv.add_child(_guide_row)
-	_guide_btn = UI.make_button("", UI.COL_BLUE, Vector2(64, 64), 20)
+	_guide_btn = UI.make_button("", UI.COL_BLUE, Vector2(Layout.UI_TOUCH_MIN, Layout.UI_TOUCH_MIN), 20)
 	_guide_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_guide_btn.tooltip_text = "Yol göster"
 	_guide_eye = GuideDraw.new()
 	_guide_eye.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_guide_eye.offset_left = 8
-	_guide_eye.offset_right = -8
-	_guide_eye.offset_top = 6
-	_guide_eye.offset_bottom = -12
+	_guide_eye.offset_left = 16
+	_guide_eye.offset_right = -16
+	_guide_eye.offset_top = 14
+	_guide_eye.offset_bottom = -20
 	_guide_btn.add_child(_guide_eye)
 	_guide_btn.pressed.connect(_on_guide_toggle)
 	th.add_child(_guide_btn)
@@ -336,6 +340,17 @@ func _set_shown_coins(v: float) -> void:
 	_coin_label.text = str(roundi(v))
 
 
+## Tells UI where the two top HUD clusters are, so toasts / notice cards are placed around them.
+func _publish_rects() -> void:
+	if _top_left == null or _top_right == null or not UI.has_method("set_hud_rects"):
+		return
+	var l := Rect2(_top_left.global_position, _top_left.get_combined_minimum_size())
+	var rr := _top_right.get_global_rect()
+	var rm := _top_right.get_combined_minimum_size()
+	var r := Rect2(rr.end.x - rm.x, rr.position.y, rm.x, rm.y)
+	UI.set_hud_rects(l, r)
+
+
 # ================================================================ prompt
 func _on_prompt(text: String) -> void:
 	var t := text.strip_edges()
@@ -349,7 +364,8 @@ func _on_prompt(text: String) -> void:
 	if ic != _prompt_icon_name:
 		_prompt_icon_name = ic
 		_set_holder_icon(_prompt_icon_holder, ic, 60)
-	_prompt_pill.visible = t != ""
+	# touch: the interact button shows icon + short text itself; the bottom pill is for keyboard only
+	_prompt_pill.visible = t != "" and not _is_touch
 
 
 # ================================================================ quests / daily
@@ -463,6 +479,7 @@ func _process(delta: float) -> void:
 	if _tick_acc < 0.1:
 		return
 	_tick_acc = 0.0
+	_publish_rects()
 	_call_btn.visible = _dog_owned()
 	_update_guide_ui()
 	if str(_tr.get("event", "")) == "walk" and not bool(_tr.get("done", false)):

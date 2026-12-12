@@ -75,6 +75,8 @@ func _ready() -> void:
 	_done.pressed.connect(func() -> void: finished.emit())
 	_root.add_child(_done)
 	set_state("idle")
+	# input gate: touch controls hide (the big button is the control); close_panels / back = "Bitti"
+	UI.push_overlay("fishing", self, func() -> void: finished.emit())
 
 
 func _unhandled_input(event: InputEvent) -> void:

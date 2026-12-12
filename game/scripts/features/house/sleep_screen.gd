@@ -60,6 +60,7 @@ func start(p_minutes: int, p_grew: bool, p_bonus: int) -> void:
 	grew = p_grew
 	bonus = p_bonus
 	layer = 20
+	UI.push_overlay("sleep", self)   # input gate until the sequence frees itself
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build()
 	_player = AudioStreamPlayer.new()

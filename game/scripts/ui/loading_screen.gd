@@ -95,6 +95,7 @@ func _ready() -> void:
 		tips[i] = tips[j]
 		tips[j] = tmp
 	_build()
+	UI.push_overlay("loading", self)   # input gate until the fade-out starts
 	_update()
 
 
@@ -211,6 +212,7 @@ func _process(delta: float) -> void:
 	_shown = move_toward(_shown, progress, delta * 0.9)
 	if done_requested and _out_t < 0.0 and _shown >= 0.999 and _t >= MIN_SHOW:
 		_out_t = 0.0
+		UI.pop_overlay("loading")
 	if _out_t >= 0.0:
 		_out_t += delta
 		if _out_t >= FADE_OUT:

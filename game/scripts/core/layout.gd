@@ -114,3 +114,22 @@ const ROADS: Array = [
 const BRIDGE_ROAD_START: Array = [Vector2(-2, 14), Vector2(-12, 21)]
 ## Road from the dealer parking lot west over the second bridge (start points; bridge appended).
 const WEST_ROAD_START: Array = [Vector2(-25, 13), Vector2(-40, 8), Vector2(-52, 4)]
+
+# ------------------------------------------------------------------ SCREEN (UI) LAYOUT, canvas px (720 high)
+# Message placement rules (UI toasts + Notifier cards); safe-area insets are added on top of these.
+# Layer order: HUD 5 < touch controls 6 < Notifier cards 9 < UI toasts + modal panels 10 < overlays 18+.
+const UI_MARGIN := 16.0
+const UI_TOAST_TOP := 12.0          # toasts: top-centre strip between the two HUD clusters
+const UI_TOAST_MAX_W := 640.0       # a toast pill is never wider than this
+const UI_TOAST_MIN_W := 300.0       # free strip narrower than this -> toasts drop below the HUD rows
+const UI_MAX_TOASTS := 2
+const UI_HUD_LEFT_W := 400.0        # fallback size of the top-left HUD cluster (coins + quest tracker)
+const UI_HUD_LEFT_H := 214.0
+const UI_HUD_RIGHT_W := 420.0       # fallback size of the top-right icon buttons
+const UI_HUD_RIGHT_H := 128.0
+const UI_CARD_W := 340.0            # Notifier cards: top-left column right below the coin / quest panel
+const UI_CARD_GAP := 10.0
+const UI_MAX_CARDS := 2
+const UI_JOYSTICK_TOP := 0.35       # joystick zone starts at this fraction of the height (it wins over cards)
+const UI_TOUCH_MIN := 88.0          # smallest tap target for kid fingers
+const UI_TOUCH_PAD := 16.0          # extra hit margin around the round touch buttons

@@ -732,7 +732,7 @@ func start_fishing(i: int) -> void:
 	pl.call("teleport", pos + Vector3(0, 0.3, 0))
 	if "visual" in pl and pl.get("visual") != null:
 		(pl.get("visual") as Node3D).rotation.y = atan2(d.x, d.y)
-	pl.call("set_controls_enabled", false)
+	pl.call("set_controls_enabled", false, "fishing")
 	var rig := get_tree().get_first_node_in_group("camera_rig")
 	if rig != null and "yaw" in rig:
 		rig.set("yaw", atan2(-d.x, -d.y))   # look out over the water, at the bobber
@@ -769,7 +769,7 @@ func stop_fishing() -> void:
 	_ui = null
 	var pl := GameState.get_player()
 	if pl != null:
-		pl.call("set_controls_enabled", true)
+		pl.call("set_controls_enabled", true, "fishing")
 	spot_i = -1
 
 

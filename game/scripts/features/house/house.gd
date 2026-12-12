@@ -575,13 +575,13 @@ func _begin_activity(player: Node) -> bool:
 	_activity_busy = true
 	_skip_requested = false
 	_activity_t0 = Time.get_ticks_msec()
-	player.call("set_controls_enabled", false)
+	player.call("set_controls_enabled", false, "house_activity")
 	return true
 
 
 func _end_activity(player: Node) -> void:
 	if player != null and is_instance_valid(player):
-		player.call("set_controls_enabled", true)
+		player.call("set_controls_enabled", true, "house_activity")
 	_activity_busy = false
 
 
