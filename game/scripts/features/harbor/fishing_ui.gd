@@ -16,9 +16,14 @@ var _done: Button
 var _card: PanelContainer
 var _pulse: Tween
 var _state: String = ""
+## The interact press that opened this UI can arrive here a moment later (the touch button pushes a
+## deferred InputEventAction): ignore action keys right after opening so it never casts by itself.
+const OPEN_GUARD_MS := 300
+var _opened_ms: int = 0
 
 
 func _ready() -> void:
+	_opened_ms = Time.get_ticks_msec()
 	layer = 20
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -83,6 +88,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
 	if event.is_action_pressed("interact") or event.is_action_pressed("jump"):
+		if Time.get_ticks_msec() - _opened_ms < OPEN_GUARD_MS:
+			get_viewport().set_input_as_handled()
+			return
 		action.emit()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("cancel_ui"):
