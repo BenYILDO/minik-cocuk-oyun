@@ -79,6 +79,10 @@ const MOON_ENERGY := 0.4
 const AUTUMN_TOP := Color(0.38, 0.52, 0.85)
 const AUTUMN_HOR := Color(1.0, 0.84, 0.62)
 const AUTUMN_SUN := Color(1.0, 0.86, 0.68)
+## Ada 3 "winter": cool pale-blue daylight
+const WINTER_TOP := Color(0.42, 0.62, 0.92)
+const WINTER_HOR := Color(0.86, 0.93, 1.0)
+const WINTER_SUN := Color(1.0, 0.95, 0.9)
 
 const SKY_SHADER := """
 shader_type sky;
@@ -697,6 +701,10 @@ func _apply(snap: bool) -> void:
 		top = top.lerp(AUTUMN_TOP, day_f * 0.7)
 		hor = hor.lerp(AUTUMN_HOR, day_f * 0.7)
 		sun_c = sun_c.lerp(AUTUMN_SUN, day_f * 0.6)
+	elif map_id == "winter":
+		top = top.lerp(WINTER_TOP, day_f * 0.7)
+		hor = hor.lerp(WINTER_HOR, day_f * 0.75)
+		sun_c = sun_c.lerp(WINTER_SUN, day_f * 0.6)
 
 	# sun
 	var elev := smoothstep(-0.02, 0.12, sd.y)

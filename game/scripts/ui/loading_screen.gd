@@ -22,7 +22,7 @@ const TIPS: Array[String] = [
 	"Evinin içine mobilya yerleştirebilirsin.",
 	"Evdeki piyanoyu çalmayı dene!",
 	"Yatağında uyursan ekinlerin büyür.",
-	"Evin 5. seviyeye gelince iskeledeki tekneyle yeni bir adaya gidebilirsin.",
+	"Kayığın yelkenli olunca iskeleden yeni bir adaya yelken açabilirsin.",
 	"Oto Galeri'den araba alabilirsin.",
 	"Arabana binince daha hızlı gidersin. Arabanı geliştirmeyi unutma!",
 	"Yolunu şaşırırsan Yol göster düğmesine bas.",
@@ -37,6 +37,8 @@ const TIPS: Array[String] = [
 	"Köpeğine yaklaş, menüden Top at'ı seç, topu getirsin!",
 	"Gece olunca sokak lambaları yanar.",
 	"Ayarlar düğmesinden sesi ve grafiği değiştirebilirsin.",
+	"Kartopu Adası'nda kızak tepesinden aşağı kayabilirsin!",
+	"Kartopu Adası'nın donmuş gölünde penguenler yaşıyor.",
 ]
 const TIP_SECS := 4.0
 const MIN_SHOW := 1.6
