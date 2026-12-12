@@ -17,8 +17,9 @@ const DOG_KIDS: Array = ["Zeynep", "Deniz"]
 const DAILY_COUNT := 3
 const HELP_CHANCE_DELIVER := 0.4
 const HELP_CHANCE_ACTIVITY := 0.35
-const MULT_MIN := 1.2
-const MULT_MAX := 1.5
+## reward = raw sell value x n x [MIN, MAX] (island-1 market pays only x0.75 of raw, so still a bonus)
+const MULT_MIN := 1.0
+const MULT_MAX := 1.25
 const ITEM_CHANCE := 0.22              # of the rewarded requests: a small item instead of coins
 const MOW_DONE_AT := 0.9
 const GIFT_AT: Array = [3, 6, 10]
@@ -27,7 +28,7 @@ const TAG_TIME := 40.0
 
 ## crop -> [min, max] amount (scaled by crop tier: cheap crops need more)
 const CROP_N: Dictionary = {"carrot": [4, 6], "tomato": [3, 5], "corn": [3, 4], "strawberry": [3, 4],
-	"pumpkin": [2, 3], "watermelon": [2, 3]}
+	"pumpkin": [2, 2], "watermelon": [2, 3], "cocoa": [3, 4]}
 ## kind -> {target, coins:[min,max], icon, title, hint}
 const KINDS: Dictionary = {
 	"deliver": {"target": 3, "coins": [0, 0], "icon": "basket", "title": "Teslimat"},

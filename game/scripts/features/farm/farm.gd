@@ -346,7 +346,7 @@ func open_plant_menu(plot: Node) -> void:
 	var items: Array = []
 	for id in CropData.ORDER:
 		var n := GameState.get_count("seed_" + str(id))
-		if n > 0:
+		if n > 0 and CropData.available_on(str(id)):
 			var info: Dictionary = CropData.CROPS[id]
 			items.append({"id": str(id), "name": "%s tohumu" % info["name"],
 				"desc": "Satış: %d altın" % CropData.sell_price(str(id)), "price": 0,
@@ -393,8 +393,8 @@ func unlock_plot(idx: int) -> bool:
 func seed_crops() -> Array:
 	var out: Array = []
 	for id in CropData.ORDER:
-		if id == "watermelon" and not autumn:
-			continue
+		if not CropData.available_on(str(id)):
+			continue    # watermelon only on island 2, cocoa only on island 3
 		out.append(id)
 	return out
 

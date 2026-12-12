@@ -10,9 +10,11 @@ const SignBuilder := preload("res://scripts/core/sign_builder.gd")
 const DEALER_XZ := Layout.DEALER
 const PARK_XZ := Layout.PARKING
 const PARK_YAW := Layout.PARKING_YAW
-const BUY_PRICE := 300
+const BUY_PRICE := 800
+## Trailer for carrying the boat (HIKAYE 2.5). Ownership lives in data "boat".trailer_owned (boat feature reads it).
+const TRAILER_PRICE := 350
 const UPGRADES := {
-	2: {"price": 200, "name": "Seviye 2: Boya + hız", "desc": "Parlak yeni boya, daha hızlı!"},
+	2: {"price": 450, "name": "Seviye 2: Boya + hız", "desc": "Parlak yeni boya, daha hızlı!"},
 	3: {"price": 400, "name": "Seviye 3: Yeni tekerlekler", "desc": "Büyük parlak jantlar."},
 	4: {"price": 700, "name": "Seviye 4: Spoiler + farlar", "desc": "Işıklar ve kanat!"},
 	5: {"price": 1100, "name": "Seviye 5: Turbo + neon", "desc": "Alevler ve neon ışık! (Shift = turbo)"},
@@ -170,6 +172,7 @@ func _shop_items() -> Array:
 	if lvl < 1:
 		items.append({"id": "buy", "name": "Araba al", "desc": "Kendi küçük arabanı al!", "price": BUY_PRICE,
 				"color": Color(0.9, 0.2, 0.2), "button": "Al"})
+		items.append(_trailer_item())
 		return items
 	for n in [2, 3, 4, 5]:
 		var u: Dictionary = UPGRADES[n]
@@ -185,9 +188,29 @@ func _shop_items() -> Array:
 		else:
 			it["button"] = "Yükselt"
 		items.append(it)
+	items.append(_trailer_item())
 	items.append({"id": "bring", "name": "Arabamı buraya getir", "desc": "Araban park yerine gelsin.", "price": 0,
 			"color": Color(0.3, 0.75, 0.4), "button": "Getir"})
 	return items
+
+
+func trailer_owned() -> bool:
+	var b: Variant = GameState.get_data("boat", {})
+	return typeof(b) == TYPE_DICTIONARY and bool((b as Dictionary).get("trailer_owned", false))
+
+
+func _trailer_item() -> Dictionary:
+	var it := {"id": "trailer", "name": "Römork", "desc": "Kayığı arabana takıp taşırsın!", "price": TRAILER_PRICE,
+			"color": Color(0.55, 0.6, 0.7), "icon": "boat", "button": "Al"}
+	if trailer_owned():
+		it["disabled"] = true
+		it["badge"] = "Sahipsin"
+		it["button"] = "Sahipsin"
+	elif GameState.get_level("car_level") < 1:
+		it["disabled"] = true
+		it["badge"] = "Kilitli"
+		it["desc"] = "Önce araba al"
+	return it
 
 
 func _on_dealer_interacted(_p: Node) -> void:
@@ -212,6 +235,18 @@ func on_shop_select(id: String) -> void:
 		GameState.emit_event("buy", {"item": "car", "price": BUY_PRICE})
 		GameState.emit_event("car_buy", {})
 		UI.toast("Yeni araban hazır! Park yerinde.", Color(0.5, 1, 0.5))
+	elif id == "trailer":
+		if lvl < 1 or trailer_owned():
+			return
+		if not GameState.spend_coins(TRAILER_PRICE, "trailer"):
+			UI.toast("Yetersiz altın!", Color(1, 0.4, 0.3))
+			return
+		var b: Dictionary = (GameState.get_data("boat", {}) as Dictionary).duplicate(true)
+		b["trailer_owned"] = true
+		GameState.set_data("boat", b)
+		GameState.emit_event("buy", {"item": "trailer", "price": TRAILER_PRICE})
+		GameState.emit_event("trailer_buy", {})
+		UI.toast("Römork senin!", Color(0.5, 1, 0.5))
 	elif id.begins_with("up"):
 		var n := int(id.substr(2))
 		if not UPGRADES.has(n) or lvl != n - 1:

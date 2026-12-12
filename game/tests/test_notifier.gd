@@ -101,7 +101,7 @@ func _run() -> void:
 
 	# --- away schedule: simulated quit at 15:00 local (sod 54000)
 	gs.set_data("dog", {"owned": true, "name": "Pamuk", "hunger": 70.0, "thirst": 100.0})
-	gs.set_data("farm", {"unlocked": 6, "plots": [{"crop": "tomato", "w": 1, "t": now - 20.0}]})   # ripe in 30 s
+	gs.set_data("farm", {"unlocked": 6, "plots": [{"crop": "tomato", "w": 1, "t": now - 25.0}]})   # ripe in 30 s (tomato grows 55 s)
 	var sched: Array = nf.compute_schedule(now, 54000)
 	var ids: Array = []
 	for e in sched:
@@ -116,13 +116,13 @@ func _run() -> void:
 	_check("sorted by delay", _sorted(sched))
 
 	# two crop batches (>10 min apart) -> still <= 4 total
-	gs.set_data("farm", {"unlocked": 6, "plots": [{"crop": "tomato", "w": 1, "t": now - 20.0},
+	gs.set_data("farm", {"unlocked": 6, "plots": [{"crop": "tomato", "w": 1, "t": now - 25.0},
 		{"crop": "watermelon", "w": 3, "t": now - 1.0}]})
 	sched = nf.compute_schedule(now, 54000)
 	_check("<=4 with two crop batches", sched.size() == 4)
 
 	# quit -> schedules; resume -> cancel_all
-	gs.set_data("farm", {"unlocked": 6, "plots": [{"crop": "tomato", "w": 1, "t": now - 20.0}]})
+	gs.set_data("farm", {"unlocked": 6, "plots": [{"crop": "tomato", "w": 1, "t": now - 25.0}]})
 	nf.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
 	_check("quit schedules reminders", nf.ln.scheduled.has("crop_ready") and nf.ln.scheduled.has("miss_24h"))
 	nf.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
