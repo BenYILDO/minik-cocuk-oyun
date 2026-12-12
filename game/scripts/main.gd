@@ -4,6 +4,7 @@ extends Node3D
 const MAPS := {
 	"island": "res://scenes/world.tscn",
 	"autumn": "res://scenes/world2.tscn",
+	"winter": "res://scenes/world3.tscn",
 }
 ## Feature scenes instanced after the world, per map. Missing files are skipped.
 const FEATURES := {
@@ -22,6 +23,13 @@ const FEATURES := {
 		"res://scenes/features/animals.tscn",
 		"res://scenes/features/harbor.tscn",
 		"res://scenes/features/travel.tscn",
+	],
+	# Ada 3 "Kartopu Adası". Features that are not written yet (story, cafe, winter) are skipped by _add_scene.
+	"winter": [
+		"res://scenes/features/travel.tscn",
+		"res://scenes/features/story.tscn",
+		"res://scenes/features/cafe.tscn",
+		"res://scenes/features/winter.tscn",
 	],
 }
 ## Always-on UI/systems instanced last.

@@ -267,15 +267,8 @@ func _construct(new_level: int) -> void:
 func _finish(new_level: int) -> void:
 	_busy = false
 	GameState.emit_event("house_upgrade", {"level": new_level})
-	if new_level >= Parts.MAX_LEVEL:
-		var maps: Array = GameState.get_data("unlocked_maps", [])
-		if not maps.has("autumn"):
-			maps.append("autumn")
-		GameState.set_data("unlocked_maps", maps)
-		GameState.emit_event("map_unlocked", {"map": "autumn"})
-		UI.celebrate("Yeni harita açıldı: Sonbahar Adası!", "Ev seviye %d!" % new_level)
-	else:
-		UI.celebrate("Ev seviye %d!" % new_level, Parts.NAMES[new_level - 1])
+	# the second island now opens with the sailboat (boat.level >= 2, see travel.gd), not with house level 5
+	UI.celebrate("Ev seviye %d!" % new_level, Parts.NAMES[new_level - 1])
 
 
 func _make_scaffold(new_level: int) -> Node3D:

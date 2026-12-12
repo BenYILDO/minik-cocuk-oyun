@@ -232,9 +232,37 @@ func _migrate(blob: Dictionary) -> Dictionary:
 	if not out.has("saved_at"):
 		out["saved_at"] = 0.0
 	# future: if v < 3: ... transform ...
+	_migrate_islands(out["data"])
 	out["save_version"] = maxi(v, SAVE_VERSION)
 	out.erase("version")
 	return out
+
+
+## Islands opened by an old save stay open: a player who already reached island 2 ("autumn" in unlocked_maps,
+## opened by house level 5 before the boat chain) gets a launched sailboat (boat.level 2) and map piece 1;
+## "winter" in unlocked_maps means the cabin boat (level 3). Data-driven, safe to run on every load.
+func _migrate_islands(d: Dictionary) -> void:
+	var maps: Variant = d.get("unlocked_maps", [])
+	if typeof(maps) != TYPE_ARRAY:
+		d["unlocked_maps"] = []
+		return
+	var need := 3 if (maps as Array).has("winter") else (2 if (maps as Array).has("autumn") else 0)
+	if need == 0:
+		return
+	var b: Variant = d.get("boat", {})
+	var boat: Dictionary = b if typeof(b) == TYPE_DICTIONARY else {}
+	if int(boat.get("level", 0)) < need:
+		boat["level"] = need
+		boat["built"] = true
+		boat["launched"] = true
+		d["boat"] = boat
+		var s: Variant = d.get("story", {})
+		var story: Dictionary = s if typeof(s) == TYPE_DICTIONARY else {}
+		var pieces: Array = story.get("pieces", []) if typeof(story.get("pieces")) == TYPE_ARRAY else []
+		if not pieces.has(1):
+			pieces.append(1)
+		story["pieces"] = pieces
+		d["story"] = story
 
 
 func save_game() -> void:
