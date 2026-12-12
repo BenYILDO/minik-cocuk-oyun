@@ -1,7 +1,8 @@
 extends SceneTree
 ## Run: godot --headless --path . --script res://tests/test_crop_unlock.gd
 ## Progressive crop unlocking: carrot/tomato at start, corn after the first sell quest,
-## strawberry = house lvl 2, pumpkin = house lvl 3, watermelon = car.
+## strawberry = house lvl 2, pumpkin = house lvl 4 (last island-1 crop), watermelon = quest m_travel
+## (island 2 only), cocoa = island 3 only. Also the rule engine branches field2 / flag.
 
 # loaded at runtime: the scripts reference the GameState autoload, which does not exist at parse time here
 var CD: GDScript
@@ -72,7 +73,7 @@ func _run() -> void:
 	for it in items:
 		by_id[str(it["id"])] = it
 	_check(by_id.has("seed_corn") and by_id.has("seed_strawberry") and by_id.has("seed_pumpkin"), "locked crops still listed in the shop")
-	_check(not by_id.has("seed_watermelon"), "watermelon still island-hidden (autumn only)")
+	_check(not by_id.has("seed_watermelon") and not by_id.has("seed_cocoa"), "watermelon / cocoa not in the island-1 shop")
 	var c: Dictionary = by_id["seed_corn"]
 	_check(bool(c["disabled"]) and bool(c.get("locked", false)) and str(c["desc"]) == CD.unlock_hint("corn"),
 		"locked corn card: disabled, locked, hint as desc")
@@ -117,26 +118,71 @@ func _run() -> void:
 	# ---- gate: pumpkin <- house level 3
 	gs.set_level("house_level", 3)
 	gs.emit_event("house_upgrade", {"level": 3})
-	_check(CD.is_unlocked("pumpkin") and not CD.is_unlocked("watermelon"), "house lvl 3 -> pumpkin only")
+	_check(not CD.is_unlocked("pumpkin"), "house lvl 3 -> pumpkin still locked")
+	gs.set_level("house_level", 4)
+	gs.emit_event("house_upgrade", {"level": 4})
+	_check(CD.is_unlocked("pumpkin") and not CD.is_unlocked("watermelon"), "house lvl 4 -> pumpkin only")
 	_check(announced == ["corn", "strawberry", "pumpkin"], "pumpkin announced (%s)" % str(announced))
 	_check(CD.unlock_hint("pumpkin") == "" and CD.unlock_hint("watermelon") != "", "hints follow the lock state")
 
 	# ---- sell price: island 1 pays 75 %, island 2 full price
 	gs.set_data("current_map", "island")
-	_check(CD.sell_price("carrot") == 9 and CD.sell_price("pumpkin") == 75, "island 1 sell price x0.75 (carrot %d, pumpkin %d)" % [CD.sell_price("carrot"), CD.sell_price("pumpkin")])
+	_check(CD.sell_price("carrot") == 9 and CD.sell_price("pumpkin") == 116, "island 1 sell price x0.75 (carrot %d, pumpkin %d)" % [CD.sell_price("carrot"), CD.sell_price("pumpkin")])
 	gs.set_data("current_map", "autumn")
-	_check(CD.sell_price("carrot") == 12 and CD.sell_price("watermelon") == 160, "island 2 sell price unchanged")
+	_check(CD.sell_price("carrot") == 12 and CD.sell_price("watermelon") == 190, "island 2 sell price unchanged")
 	gs.set_data("current_map", "island")
 	gs.add_item("crop_carrot", 4)
 	var c0: int = gs.coins
 	_check(int(farm.call("sell_crop", "carrot", true)) == 36 and gs.coins == c0 + 36, "selling 4 carrots on island 1 pays 36")
 
-	# ---- gate: watermelon <- car
+	# ---- gate: watermelon <- quest m_travel (car alone does nothing); never visible on island 1
 	gs.set_level("car_level", 1)
 	gs.emit_event("car_buy", {})
-	_check(CD.is_unlocked("watermelon"), "car -> watermelon unlocked")
-	_check(announced == ["corn", "strawberry", "pumpkin", "watermelon"], "watermelon announced (%s)" % str(announced))
-	_check(CD.unlocked_ids() == CD.ORDER, "everything unlocked in the end")
+	_check(not CD.is_unlocked("watermelon"), "car alone does NOT unlock watermelon")
+	var qd: Dictionary = (gs.get_data("quests", {}) as Dictionary).duplicate(true)
+	(qd["completed"] as Array).append("m_travel")
+	gs.set_data("quests", qd)
+	_check(CD.is_unlocked("watermelon"), "m_travel done -> watermelon progress-unlocked")
+	_check(not CD.unlocked_ids().has("watermelon") and not CD.unlocked_ids().has("cocoa"), "island 1: unlocked_ids has no watermelon / cocoa")
+	_check(not (farm.call("seed_crops") as Array).has("watermelon") and not farm.call("buy_seed", "watermelon", 1), "island 1: watermelon seed not buyable")
+	gs.add_item("seed_watermelon", 1)
+	farm.call("open_plant_menu", plot)
+	await _frames(2)
+	root.get_node("UI").call("close_panels")
+	_check(CD.available_on("watermelon", "autumn") and not CD.available_on("watermelon", "island") and CD.available_on("cocoa", "winter") and not CD.available_on("cocoa", "autumn"),
+		"map-only crops: watermelon autumn, cocoa winter")
+	_check(CD.unlocked_ids() == ["carrot", "tomato", "corn", "strawberry", "pumpkin"], "island 1 ladder ends with pumpkin (%s)" % str(CD.unlocked_ids()))
+	gs.set_data("current_map", "autumn")
+	_check(CD.unlocked_ids().has("watermelon") and not CD.unlocked_ids().has("cocoa"), "autumn: watermelon yes, cocoa no")
+	gs.set_data("current_map", "winter")
+	_check(CD.unlocked_ids().has("cocoa") and not CD.unlocked_ids().has("watermelon"), "winter: cocoa yes, watermelon no")
+	gs.set_data("current_map", "island")
+
+	# ---- villager requests / gifts never contain island-2/3 crops on island 1
+	var RD: GDScript = load("res://scripts/features/requests/request_data.gd")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var leak := false
+	var ctx := {"crops": CD.unlocked_ids(), "dog": true, "bond": 3, "exclude": [], "day": "t"}
+	for i in 300:
+		for rq in RD.generate(rng, ctx, 3):
+			var d: Dictionary = rq
+			if str(d["crop"]) in ["watermelon", "cocoa"] or str(d["item_id"]).ends_with("watermelon") or str(d["item_id"]).ends_with("cocoa"):
+				leak = true
+	_check(not leak, "300 days of requests/gifts on island 1: no watermelon or cocoa")
+
+	# ---- rule engine: field2 and flag branches
+	gs.reset_game()
+	_check(not CD.call("_rule_met", "field2", true), "field2 rule: not owned")
+	gs.set_level("field2_owned", 1)
+	_check(CD.call("_rule_met", "field2", true) and not CD.call("_rule_met", "field2", false), "field2 rule: owned (level key)")
+	gs.set_level("field2_owned", 0)
+	gs.set_data("farm", {"unlocked": 6, "plots": [], "field2": true, "plots2": []})
+	_check(CD.call("_rule_met", "field2", true), "field2 rule: owned (farm data)")
+	_check(not CD.call("_rule_met", "flag", "boat_launched"), "flag rule: off")
+	gs.set_flag("boat_launched", true)
+	_check(CD.call("_rule_met", "flag", "boat_launched"), "flag rule: on")
+	gs.set_flag("boat_launched", false)
 
 	# ---- daily quests never ask for a locked crop
 	gs.reset_game()
@@ -155,17 +201,17 @@ func _run() -> void:
 	main.queue_free()
 	await _frames(3)
 	gs.reset_game()
-	gs.set_level("house_level", 3)
+	gs.set_level("house_level", 4)
 	gs.set_data("farm", {"unlocked": 6, "plots": [], "field2": true, "plots2": []})
 	gs.set_data("car", {"owned": true})
 	gs.set_level("car_level", 1)
 	announced.clear()
 	var main2: Node = await _load_main()
-	_check(CD.unlocked_ids() == CD.ORDER, "old save: all crops unlocked")
+	_check(CD.unlocked_ids() == ["carrot", "tomato", "corn", "strawberry", "pumpkin"], "old save: all island-1 crops unlocked")
 	_check(announced.is_empty(), "old save: no unlock announcements on load")
 	var seen: Array = gs.get_data(CD.SEEN_KEY, [])
-	_check(seen.size() == CD.ORDER.size(), "old save: unlock set recorded silently (%s)" % str(seen))
-	gs.emit_event("house_upgrade", {"level": 3})
+	_check(seen.size() == 5, "old save: unlock set recorded silently (%s)" % str(seen))
+	gs.emit_event("house_upgrade", {"level": 4})
 	_check(announced.is_empty(), "old save: later events do not re-announce")
 	main2.queue_free()
 

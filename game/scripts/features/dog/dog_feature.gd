@@ -14,7 +14,8 @@ const KENNEL_POS := Vector3(Layout.KENNEL.x, 0, Layout.KENNEL.y)
 const BOWL_POS := Vector3(Layout.BOWLS.x, 0, Layout.BOWLS.y)
 const NAMES := ["Karabaş", "Boncuk", "Pamuk", "Zeytin", "Fındık", "Tarçın"]
 const COLORS := [["brown", "Kahverengi"], ["cream", "Krem"], ["black", "Siyah"], ["white", "Beyaz"]]
-const KENNEL_PRICES := [150, 300, 600]
+const KENNEL_PRICES := [200, 400, 800]
+const DOG_PRICE := 250
 const BOND_STEPS := [0, 50, 150, 300, 600]
 const TRICKS := [
 	{"id": "sit", "lvl": 2, "name": "Otur"},
@@ -209,7 +210,7 @@ func _shop_items() -> Array:
 	var has := owned()
 	var items: Array = []
 	items.append({"id": "puppy", "name": "Yavru köpek", "desc": "Sevimli bir arkadaş! Adını sen seçersin.",
-			"price": 200, "color": Color(1.0, 0.75, 0.4), "disabled": has, "badge": "Sahipsin" if has else ""})
+			"price": DOG_PRICE, "color": Color(1.0, 0.75, 0.4), "disabled": has, "badge": "Sahipsin" if has else ""})
 	var kdesc := "Önce yavru köpek al."
 	var kname := "Köpek kulübesi"
 	var kprice := 0
@@ -249,7 +250,7 @@ func buy_item(id: String) -> bool:
 		"puppy":
 			if owned():
 				return false
-			if not GameState.spend_coins(200, "dog"):
+			if not GameState.spend_coins(DOG_PRICE, "dog"):
 				UI.toast("Yetersiz altın!", Color(1, 0.6, 0.5))
 				return false
 			d["owned"] = true
@@ -258,7 +259,7 @@ func buy_item(id: String) -> bool:
 			d["happiness"] = 90.0
 			d["last_update"] = GameState.now()
 			GameState.set_data("dog", d)
-			GameState.emit_event("buy", {"item": "dog", "price": 200})
+			GameState.emit_event("buy", {"item": "dog", "price": DOG_PRICE})
 			GameState.emit_event("dog_buy", {})
 			_refresh_world()
 			UI.toast("Yavru köpeğin geldi! Hoş geldin!", Color(1.0, 0.9, 0.5))

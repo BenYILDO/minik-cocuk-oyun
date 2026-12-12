@@ -610,6 +610,14 @@ func _wait_activity(seconds: float) -> void:
 
 
 # ================================================================ activity: sleep
+const SLEEP_SKIP_S := 120.0
+
+
+func _is_game_night() -> bool:
+	var dn := get_tree().get_first_node_in_group("day_night")
+	return dn != null and dn.has_method("is_night") and bool(dn.call("is_night"))
+
+
 func start_sleep() -> bool:
 	var player := _player()
 	if player == null or _activity_busy:
@@ -647,10 +655,15 @@ func start_sleep() -> bool:
 	else:
 		_hide_player_at(player, to_global(Vector3(2.3, 0.8, -2.0)))
 	GameState.emit_event("sleep", {})
-	GameState.emit_event("time_skip", {"seconds": 300.0})
+	# Sleeping only fast-forwards crops/animals when it is night in the game (a nap by day does not skip anything),
+	# and by 120 s instead of the old 300 s, so it cannot replace watering/waiting. Cooldown + wake-up at 07:00
+	# mean a night skip happens at most once per day-night cycle.
+	var skip := SLEEP_SKIP_S if _is_game_night() else 0.0
+	if skip > 0.0:
+		GameState.emit_event("time_skip", {"seconds": skip})
 	var scr := SleepScreen.new()
 	get_tree().root.add_child(scr)
-	scr.start(5, growing > 0, bonus)
+	scr.start(int(SLEEP_SKIP_S / 60.0) if skip > 0.0 else 0, growing > 0 and skip > 0.0, bonus)
 	scr.finished.connect(_on_sleep_finished.bind(bonus))
 	return true
 

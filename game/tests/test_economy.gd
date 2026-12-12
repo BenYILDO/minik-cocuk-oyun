@@ -6,18 +6,23 @@ extends SceneTree
 ## rules come from the REAL scripts (crop_data.gd, GameState); only the player/plot loop is modelled.
 ## Income that is not farming (quests, daily, login, villager requests) is scheduled with rough averages.
 
-const DURATION := 900.0
+const DURATION := 2400.0     # 40 minutes
 const START_DELAY := 90.0     # learning the controls: walking/jumping tutorial quests
 const T_PLANT := 3.0
 const T_WATER := 3.0
 const T_HARVEST := 3.0
 const T_TRIP := 45.0          # walk to the stalls, sell + shop + back
 const YIELD := 2.3            # average crops per harvest (2, or 3 with 30 %)
-const EXTRA_PLOT_PRICES := [40, 60, 80, 100, 130, 160]
-const FIELD2_PRICE := 200
-const HOUSE_PRICES := [100, 250, 500, 900, 1500]
-const DOG_PRICE := 200
-const KENNEL_PRICE := 150
+# Prices are read from the REAL scripts in _run (so the sim can never drift from the game).
+var EXTRA_PLOT_PRICES: Array = []
+var FIELD2_PRICE := 0
+var HOUSE_PRICES: Array = []
+var DOG_PRICE := 0
+var KENNEL_PRICE := 0
+## Gold sinks of the boat chain (HIKAYE 2.3 steps 8-13) that a player pays before house level 4:
+## car + car lvl 2 + trailer (read from car.gd), boathouse 1000, boat parts (oars 450 + paint 400).
+var BOAT_CHAIN := 0
+var chain_paid := false
 
 var CD: GDScript
 var gs: Node
@@ -110,8 +115,8 @@ func _unlocked(record: bool = true) -> Array:
 	_sync_state()
 	var out: Array = []
 	for id in CD.ORDER:
-		if id == "watermelon":
-			continue    # island 2 only
+		if not CD.available_on(str(id), "island"):
+			continue    # island 2 / 3 only
 		if CD.is_unlocked(str(id)):
 			out.append(str(id))
 			if record and not unlock_t.has(id):
@@ -323,7 +328,11 @@ func _trip() -> void:
 			_spend(int(EXTRA_PLOT_PRICES[extra_plots_bought]), "plot %d" % (extra_plots_bought + 7))
 			extra_plots_bought += 1
 			bought = true
-		elif house < HOUSE_PRICES.size() and (_house_helps() or _all_plots_bought()) and gold >= int(HOUSE_PRICES[house]) + reserve * 2:
+		elif house >= 3 and not chain_paid and gold >= BOAT_CHAIN + reserve * 2:
+			_spend(BOAT_CHAIN, "boat chain (car, trailer, boathouse, parts)")
+			chain_paid = true
+			bought = true
+		elif house < HOUSE_PRICES.size() and (house < 3 or chain_paid) and (_house_helps() or _all_plots_bought()) and gold >= int(HOUSE_PRICES[house]) + reserve * 2:
 			_spend(int(HOUSE_PRICES[house]), "house level %d" % (house + 1))
 			house += 1
 			bought = true
@@ -364,11 +373,20 @@ func _run() -> void:
 		if a.begins_with("--cd="):
 			cd_path = a.substr(5)    # compare against an old copy of crop_data.gd
 	CD = load(cd_path)
+	var cdm: Dictionary = CD.get_script_constant_map()
+	EXTRA_PLOT_PRICES = cdm["PLOT_PRICES"]
+	FIELD2_PRICE = int(cdm["FIELD2_PRICE"])
+	HOUSE_PRICES = load("res://scripts/features/house/house_parts.gd").get_script_constant_map()["PRICES"]
+	var dm: Dictionary = load("res://scripts/features/dog/dog_feature.gd").get_script_constant_map()
+	DOG_PRICE = int(dm["DOG_PRICE"])
+	KENNEL_PRICE = int((dm["KENNEL_PRICES"] as Array)[0])
+	var carm: Dictionary = load("res://scripts/features/car/car.gd").get_script_constant_map()
+	BOAT_CHAIN = int(carm["BUY_PRICE"]) + int((carm["UPGRADES"] as Dictionary)[2]["price"]) + int(carm["TRAILER_PRICE"]) + 1000 + 850
 	gs = root.get_node("GameState")
 	gs.reset_game()
 	gs.set_data("current_map", "island")
 	_ensure_plots()
-	var marks := [300.0, 600.0, 900.0]
+	var marks := [300.0, 600.0, 900.0, 1200.0, 1800.0, 2400.0]
 	var mi := 0
 	var guard := 0
 	while now < DURATION and guard < 200000:
@@ -396,7 +414,7 @@ func _run() -> void:
 	print("=== ECONOMY SIM (island 1, fresh save, greedy player) ===")
 	for line in log_lines:
 		print(line)
-	for m in ["300", "600", "900"]:
+	for m in ["300", "600", "900", "1200", "1800", "2400"]:
 		var s: Dictionary = snap[m]
 		print("MINUTE %2d: earned=%d (sales %d, other %d)  spent=%d  balance=%d  plots=%d  house=%d" % [
 			int(m) / 60, s["earned"], s["sales"], s["other"], s["spent"], s["gold"], s["plots"], s["house"]])
@@ -407,13 +425,34 @@ func _run() -> void:
 	print("UNLOCK TIMES:", ut)
 	print("harvested=%d sold=%d quests_done=%d mult(100)=%d" % [stat["harvest"], stat["sold"], quest_idx, _mult_other(100)])
 
-	# ---- assertions on the design target (about a third of the old 4000-5000)
+	# ---- assertions on the design target (docs/HIKAYE.md 2.2 / 2.3)
 	var e15: int = int((snap["900"] as Dictionary)["earned"])
-	_check(e15 >= 900 and e15 <= 2400, "15-min earnings in target band 900..2400 (got %d)" % e15)
-	_check(not unlock_t.has("pumpkin") or float(unlock_t["pumpkin"]) >= 480.0,
-		"pumpkin is not available in the first 8 minutes (t=%s)" % str(unlock_t.get("pumpkin", "never")))
+	_check(e15 >= 1800 and e15 <= 3200, "15-min earnings in target band 1800..3200 (got %d)" % e15)
+	_check(not unlock_t.has("pumpkin") or float(unlock_t["pumpkin"]) >= 2400.0,
+		"pumpkin is not available in the first 40 minutes (t=%s)" % str(unlock_t.get("pumpkin", "never")))
 	_check(unlock_t.has("carrot") and unlock_t.has("tomato"), "carrot + tomato available from the start")
 	var e5: int = int((snap["300"] as Dictionary)["earned"])
 	_check(e5 >= 150, "first 5 minutes are not stingy (earned %d)" % e5)
+	# the ladder: profit per plot-minute rises 22..32 % per step, pumpkin is the last island-1 crop
+	var prev := 0.0
+	for id in ["carrot", "tomato", "corn", "strawberry", "pumpkin"]:
+		var r := _plot_minute_profit(str(id))
+		if prev > 0.0:
+			var up := r / prev - 1.0
+			_check(up >= 0.22 and up <= 0.32, "%s profit/plot-min %.1f is %.0f %% above the step before" % [id, r, up * 100.0])
+		prev = r
+	_check(_plot_minute_profit("watermelon") > prev, "watermelon (island 2) beats pumpkin")
+	var seeds_ok := true
+	for id in CD.ORDER:
+		if CD.MAP_ONLY.has(id) and CD.available_on(str(id), "island"):
+			seeds_ok = false
+	_check(seeds_ok, "watermelon / cocoa are not available on island 1")
 	print("RESULT: ", "FAILED" if failed else "ALL OK")
 	quit(1 if failed else 0)
+
+
+## Profit per plot-minute (island-1 multiplier, average yield, 12 s of care per water).
+func _plot_minute_profit(id: String) -> float:
+	var info: Dictionary = CD.CROPS[id]
+	var net := float(_sell_price(id)) * YIELD - float(info["seed"])
+	return net / ((float(info["grow"]) + 12.0 * float(info["waters"])) / 60.0)

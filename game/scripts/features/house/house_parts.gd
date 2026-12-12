@@ -9,7 +9,7 @@ const SignBuilder := preload("res://scripts/core/sign_builder.gd")
 const MAX_LEVEL := 5
 const BASE := 0.3      # top of the foundation slab / base of the walls
 const WALL_H := 3.0
-const PRICES: Array[int] = [100, 250, 500, 900, 1500]
+const PRICES: Array[int] = [200, 600, 2000, 4000, 6000]
 const NAMES: Array[String] = ["Temel ve duvarlar", "Renkli çatı", "Kapı, pencere ve boya", "Bahçe ve veranda", "İkinci kat"]
 const DESCS: Array[String] = [
 	"Beton temel, dört duvar, kapı ve pencere boşlukları ve bir yatak.",
