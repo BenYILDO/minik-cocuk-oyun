@@ -54,6 +54,7 @@ var _yard_ia: Interactable
 var _inside: bool = false
 var _busy: bool = false
 var _row: CanvasLayer
+var _row_tw: Tween
 var _panel: String = ""
 var _t: float = 0.0
 var _hint_t: float = 0.0
@@ -75,6 +76,10 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	# the mini game lives under the root: never let it outlive the feature (scene change mid-game)
+	if _row != null and is_instance_valid(_row):
+		_row.queue_free()
+	_row = null
 	if _inside:
 		_set_inside(false)
 	if _trailer != null and is_instance_valid(_trailer):
@@ -777,8 +782,10 @@ func _row_step(side: int, pr: float) -> void:
 	var a := pr * TAU
 	var c := Vector3(BoatData.MOOR_ISLAND.x, WATER_Y, BoatData.MOOR_ISLAND.y) + Vector3(-3.0, 0, 0)
 	var target := c + Vector3(cos(a) * 3.0, 0, sin(a) * 3.0)
-	var tw := create_tween()
-	tw.tween_property(_moored, "position", target, 0.3)
+	if _row_tw != null and _row_tw.is_valid():
+		_row_tw.kill()
+	_row_tw = create_tween()
+	_row_tw.tween_property(_moored, "position", target, 0.3)
 	_moored.rotation.y = -a + side * 0.08
 
 
@@ -788,6 +795,9 @@ func finish_row() -> void:
 		return
 	st["rowed"] = true
 	_save()
+	if _row_tw != null and _row_tw.is_valid():
+		_row_tw.kill()
+	_row_tw = null
 	if _moored != null:
 		_moored.position = _moor_base
 	GameState.emit_event("boat_row", {})

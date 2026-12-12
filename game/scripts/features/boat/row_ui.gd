@@ -103,6 +103,15 @@ func stroke(side: int) -> void:
 		_finish()
 
 
+## Freed early (scene change): hand the controls back to the player.
+func _exit_tree() -> void:
+	if done:
+		return
+	var player := GameState.get_player()
+	if player != null and is_instance_valid(player) and player.has_method("set_controls_enabled"):
+		player.call("set_controls_enabled", true)
+
+
 func progress() -> float:
 	return count / float(goal)
 
