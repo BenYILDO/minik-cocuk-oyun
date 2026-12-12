@@ -1,11 +1,17 @@
 extends Node3D
 ## Companions: everything bought with diamonds that travels to every island. Loaded on every map (main.gd).
-##   - cat "Pamuk" (follows the player, sits/sleeps when idle, can be stroked -> hearts)
+##   - one companion at a time (StoreData slot "pet"): cat "Pamuk" (collects ripe things nearby), rabbit "Fıstık"
+##     (nearby plots grow 10 % faster), pony "Bulut" (+15 % walk speed, see player.gd). Follows the player, sits/sleeps
+##     when idle, can be stroked -> hearts
+##   - home decor pack (fountain + flower arch) at the house / spawn
 ##   - hat on the player's head (scene tree; player.gd untouched)
 ##   - car skins (rainbow / Yıldız Turbo overlay on the car model; refreshed after car upgrades)
 ## Group "companions". Persistent: GameState data "companions" {pet_name, pets}.
 
 const CatModel := preload("res://scripts/features/store/cat_model.gd")
+const RabbitModel := preload("res://scripts/features/store/rabbit_model.gd")
+const PonyModel := preload("res://scripts/features/store/pony_model.gd")
+const HomeDecor := preload("res://scripts/features/store/home_decor.gd")
 const Cosmetics := preload("res://scripts/features/store/cosmetics.gd")
 const StoreData := preload("res://scripts/features/store/store_data.gd")
 
@@ -17,9 +23,23 @@ const TELEPORT_DIST := 28.0
 const SIT_AFTER := 6.0
 const SLEEP_AFTER := 20.0
 
-var cat: Node3D = null
+const PET_NAMES := {"cat": "Pamuk", "rabbit": "Fıstık", "pony": "Bulut"}
+const CAT_COLLECT_EVERY := 10.0
+const CAT_COLLECT_RADIUS := 6.0
+const CAT_COLLECT_MAX := 2
+const RABBIT_TICK := 1.0
+
+var pet: Node3D = null
+var pet_kind: String = ""
+var cat: Node3D:   # the active companion when it is the cat (kept for older tests / shot scripts)
+	get:
+		return pet if pet_kind == "cat" and has_pet() else null
 var cat_model: Node3D = null
 var cat_state: String = "idle"
+var _collect_t: float = 0.0
+var _rabbit_t: float = 0.0
+var _save_t: float = 0.0
+var _decor: Node3D = null
 var _interact: Interactable = null
 var _idle_t: float = 0.0
 var _happy_t: float = 0.0
@@ -47,52 +67,68 @@ func _get_player() -> Node3D:
 
 ## Re-applies pet, hat and car skins to the equipped state. Cheap; also run once a second.
 func _refresh_all() -> void:
+	Engine.set_meta("store_walk_mult", StoreData.walk_speed_mult())   # read by player.gd
 	_refresh_cat()
+	_refresh_decor()
 	Cosmetics.apply_hat(_get_player())
 	Cosmetics.refresh_cars(get_tree())
 
 
+func has_pet() -> bool:
+	return pet != null and is_instance_valid(pet)
+
+
 func has_cat() -> bool:
-	return cat != null and is_instance_valid(cat)
+	return has_pet() and pet_kind == "cat"
 
 
 func _refresh_cat() -> void:
-	var want := StoreData.equipped("pet") == "pet_cat" and StoreData.owned("pet_cat")
-	if want and not has_cat():
-		_spawn_cat()
-	elif not want and has_cat():
-		cat.queue_free()
-		cat = null
+	var id := StoreData.active_pet()
+	var want := id.substr(4) if id != "" else ""
+	if has_pet() and want != pet_kind:
+		pet.queue_free()
+		pet = null
 		cat_model = null
 		_interact = null
+		pet_kind = ""
+	if want != "" and not has_pet():
+		_spawn_cat(want)
 
 
-func _spawn_cat() -> void:
+func _spawn_cat(kind: String = "cat") -> void:
+	pet_kind = kind
 	var pl := _get_player()
 	var pos := Vector3(2.0, 0.0, 2.0)
 	if pl != null:
 		var back := pl.global_transform.basis.z   # behind the player is +Z of the model facing -Z; good enough
 		pos = pl.global_position + back * 2.0 + Vector3(1.0, 0.0, 0.0)
-	cat = Node3D.new()
-	cat.name = "Cat"
-	add_child(cat)
-	cat_model = CatModel.new()
-	cat.add_child(cat_model)
+	pet = Node3D.new()
+	pet.name = kind.capitalize()
+	add_child(pet)
+	match kind:
+		"rabbit":
+			cat_model = RabbitModel.new()
+		"pony":
+			cat_model = PonyModel.new()
+		_:
+			cat_model = CatModel.new()
+	pet.add_child(cat_model)
 	cat_model.call("build")
 	_interact = Interactable.new()
-	_interact.radius = 1.7
-	_interact.prompt = "%s'ı sev" % str(StoreData.companions().get("pet_name", "Pamuk"))
+	_interact.radius = 1.7 if kind != "pony" else 2.2
+	_interact.prompt = "%s'ı sev" % str(PET_NAMES.get(kind, "Pamuk"))
 	_interact.interact_priority = -50
 	_interact.interacted.connect(_on_stroke)
-	_interact.position = Vector3(0, 0.4, 0)
-	cat.add_child(_interact)
-	cat.global_position = Vector3(pos.x, GameState.ground_y(pos.x, pos.z), pos.z)
+	_interact.position = Vector3(0, 0.4 if kind != "pony" else 0.7, 0)
+	pet.add_child(_interact)
+	pet.global_position = Vector3(pos.x, GameState.ground_y(pos.x, pos.z), pos.z)
 	_idle_t = 0.0
-	GameState.emit_event("pet_spawned", {"pet": "cat"})
+	_collect_t = 0.0
+	GameState.emit_event("pet_spawned", {"pet": kind})
 
 
 func _on_stroke(_who: Node = null) -> void:
-	if not has_cat():
+	if not has_pet():
 		return
 	var c := StoreData.companions()
 	c["pets"] = int(c["pets"]) + 1
@@ -109,22 +145,32 @@ func _process(delta: float) -> void:
 	if _refresh_t <= 0.0:
 		_refresh_t = 1.0
 		_refresh_all()
-	if has_cat():
+	if has_pet():
 		_update_cat(delta)
+		if pet_kind == "cat":
+			_collect_t += delta
+			if _collect_t >= CAT_COLLECT_EVERY:
+				_collect_t = 0.0
+				cat_collect()
+		elif pet_kind == "rabbit":
+			_rabbit_t += delta
+			if _rabbit_t >= RABBIT_TICK:
+				rabbit_boost(_rabbit_t)
+				_rabbit_t = 0.0
 
 
 func _update_cat(delta: float) -> void:
 	var pl := _get_player()
 	if pl == null:
 		return
-	var p := cat.global_position
+	var p := pet.global_position
 	var pp := pl.global_position
 	var flat := Vector3(pp.x - p.x, 0.0, pp.z - p.z)
 	var dist := flat.length()
 	# the player moved far (boat trip, teleport, car): arrive next to them
 	if dist > TELEPORT_DIST:
 		var np := pp + Vector3(1.5, 0.0, 1.5)
-		cat.global_position = Vector3(np.x, GameState.ground_y(np.x, np.z), np.z)
+		pet.global_position = Vector3(np.x, GameState.ground_y(np.x, np.z), np.z)
 		cat_state = "idle"
 		return
 	_happy_t = maxf(0.0, _happy_t - delta)
@@ -139,9 +185,9 @@ func _update_cat(delta: float) -> void:
 		var np := p + step
 		var gy := GameState.ground_y(np.x, np.z)
 		if gy > -0.25:   # never walks into the water
-			cat.global_position = Vector3(np.x, lerpf(p.y, gy, minf(1.0, delta * 14.0)), np.z)
+			pet.global_position = Vector3(np.x, lerpf(p.y, gy, minf(1.0, delta * 14.0)), np.z)
 			var yaw := atan2(dir.x, dir.z)
-			cat.rotation.y = lerp_angle(cat.rotation.y, yaw, minf(1.0, delta * 10.0))
+			pet.rotation.y = lerp_angle(pet.rotation.y, yaw, minf(1.0, delta * 10.0))
 		else:
 			target_speed = 0.0
 		_idle_t = 0.0
@@ -149,8 +195,8 @@ func _update_cat(delta: float) -> void:
 		_idle_t += delta
 		# face the player when waiting
 		if dist > 0.2:
-			cat.rotation.y = lerp_angle(cat.rotation.y, atan2(flat.x, flat.z), minf(1.0, delta * 4.0))
-		cat.global_position.y = lerpf(p.y, GameState.ground_y(p.x, p.z), minf(1.0, delta * 14.0))
+			pet.rotation.y = lerp_angle(pet.rotation.y, atan2(flat.x, flat.z), minf(1.0, delta * 4.0))
+		pet.global_position.y = lerpf(p.y, GameState.ground_y(p.x, p.z), minf(1.0, delta * 14.0))
 		if moved:
 			_idle_t = minf(_idle_t, SIT_AFTER - 1.0)
 	if _happy_t > 0.0:
@@ -166,3 +212,67 @@ func _update_cat(delta: float) -> void:
 	cat_model.set("anim", cat_state)
 	cat_model.set("speed", target_speed)
 	_interact.enabled = true
+
+
+# ---------------------------------------------------------------- companion perks
+## Cat: every 10 s collects up to 2 ready things (ripe plots, ready animal products) within 6 m. Returns how many.
+func cat_collect() -> int:
+	if not has_pet() or pet_kind != "cat":
+		return 0
+	var n := 0
+	var cp := pet.global_position
+	for g in ["farm_plot", "farm_plot2"]:
+		for p in get_tree().get_nodes_in_group(g):
+			if n >= CAT_COLLECT_MAX:
+				return n
+			var pn := p as Node3D
+			if pn != null and pn.global_position.distance_to(cp) <= CAT_COLLECT_RADIUS and str(pn.call("get_state")) == "ripe":
+				if int(pn.call("harvest")) > 0:
+					n += 1
+	for a in get_tree().get_nodes_in_group("farm_animal"):
+		if n >= CAT_COLLECT_MAX:
+			break
+		var an := a as Node3D
+		if an != null and an.global_position.distance_to(cp) <= CAT_COLLECT_RADIUS:
+			var af := get_tree().get_first_node_in_group("animals_feature")
+			if af != null and af.has_method("refresh_one"):
+				af.call("refresh_one", an)
+			if str(an.call("state")) == "ready" and af != null and bool(af.call("collect_animal", an)):
+				n += 1
+	if n > 0:
+		cat_model.call("show_hearts")
+		GameState.emit_event("pet_collect", {"count": n})
+	return n
+
+
+## Rabbit: plots within 8 m grow 10 % faster (adds 10 % of the elapsed time to the growth clock). Returns plots helped.
+func rabbit_boost(dt: float) -> int:
+	if not has_pet() or pet_kind != "rabbit":
+		return 0
+	var n := 0
+	var cp := pet.global_position
+	for g in ["farm_plot", "farm_plot2"]:
+		for p in get_tree().get_nodes_in_group(g):
+			var pn := p as Node3D
+			if pn != null and pn.global_position.distance_to(cp) <= StoreData.PET_RABBIT_RADIUS and str(pn.call("get_state")) == "growing":
+				pn.call("fast_forward", dt * StoreData.PET_RABBIT_BONUS)
+				n += 1
+	_save_t += dt
+	if n > 0 and _save_t >= 10.0:
+		_save_t = 0.0
+		var f := get_tree().get_first_node_in_group("farm")
+		if f != null:
+			f.call("save_data")
+	return n
+
+
+# ---------------------------------------------------------------- home decor pack
+func _refresh_decor() -> void:
+	var want := StoreData.owned("decor_home")
+	if want and _decor == null:
+		_decor = HomeDecor.build_for(get_tree())
+		if _decor != null:
+			add_child(_decor)
+	elif not want and _decor != null:
+		_decor.queue_free()
+		_decor = null

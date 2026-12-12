@@ -1,7 +1,8 @@
 extends VBoxContainer
-## Store panel content: tab "gems" (diamond items, child-facing), "closet" (Dolap: wear / take off), "packs" (parent area:
-## real-money products, spending limit, ad permission, restore - behind the parent gate).
-##   StorePanel.open(store_node, "gems")
+## Store panel content. Tabs: "dost" (companions), "alet" (golden tools + early unlocks), "sus" (decor / cosmetics),
+## "packs" (Elmas Paketleri: real-money products, spending limit, ad permission, restore - behind the parent gate).
+## "closet" (everything owned, wear / take off) is still reachable by id. "gems" is an alias of "dost".
+##   StorePanel.open(store_node, "dost")
 ## Picture first: every card has a big drawn picture (StoreArt), prices are gem pictures + numbers.
 
 const StoreData := preload("res://scripts/features/store/store_data.gd")
@@ -9,15 +10,17 @@ const StoreArt := preload("res://scripts/features/store/store_art.gd")
 const ParentGate := preload("res://scripts/features/store/parent_gate.gd")
 
 var store: Node = null
-var tab: String = "gems"
+var tab: String = "dost"
 var _undo_banner: Control = null
 
 
-static func open(store_node: Node, tab_id: String = "gems") -> void:
+static func open(store_node: Node, tab_id: String = "dost") -> void:
+	if tab_id == "gems":
+		tab_id = "dost"
 	if tab_id == "packs" and not ParentGate.is_valid():
 		ParentGate.open("Büyükler için: satın alma ve ayarlar",
 			func() -> void: open(store_node, "packs"),
-			func() -> void: open(store_node, "gems"))
+			func() -> void: open(store_node, "dost"))
 		return
 	var p := new()
 	p.store = store_node
@@ -67,31 +70,28 @@ func _build() -> void:
 		"packs":
 			_build_packs()
 		_:
-			_build_gems()
+			_build_items(tab)
 
 
 # ---------------------------------------------------------------- shared bits
 func _build_tabs() -> void:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
+	row.add_theme_constant_override("separation", 8)
 	add_child(row)
-	var defs := [["gems", "Elmaslar", "gem", UI.COL_BLUE], ["closet", "Dolap", "hanger", UI.COL_ORANGE], ["packs", "Büyükler", "", UI.COL_PURPLE]]
+	var defs := [["dost", "Dostlar", "cat", UI.COL_ORANGE], ["alet", "Altın Aletler", "golden_can", Color(0.85, 0.62, 0.1)],
+		["sus", "Süsler", "hat_crown", UI.COL_BLUE], ["packs", "Elmas Paketleri", "gems_2", UI.COL_PURPLE]]
 	for d in defs:
 		var id: String = d[0]
-		var b := UI.make_button(str(d[1]), d[3], Vector2(210, 76), 28, "lock" if id == "packs" else "")
-		if id != "packs":
-			var art := StoreArt.make(str(d[2]), 44)
-			art.position = Vector2(10, 16)
-			b.add_child(art)
-			b.add_theme_constant_override("icon_max_width", 0)
-			b.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		var b := UI.make_button(str(d[1]), d[3], Vector2(0, 76), 22)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var art := StoreArt.make(str(d[2]), 40)
+		art.position = Vector2(6, 18)
+		b.add_child(art)
+		b.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		if id == tab:
 			b.disabled = true
 		b.pressed.connect(func() -> void: open(store, id))
 		row.add_child(b)
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(sp)
 	row.add_child(_gem_chip())
 
 
@@ -150,15 +150,15 @@ func _card_shell(art: String, col: Color, art_size: float = 120.0) -> Array:
 	return [card, v]
 
 
-# ---------------------------------------------------------------- tab: diamond items
-func _build_gems() -> void:
+# ---------------------------------------------------------------- tabs: diamond items
+func _build_items(tab_id: String) -> void:
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 14)
 	grid.add_theme_constant_override("v_separation", 14)
 	add_child(grid)
-	for id in StoreData.ITEM_ORDER:
-		grid.add_child(_gem_card(id))
+	for id in StoreData.items_in_tab(tab_id):
+		grid.add_child(_item_card(id))
 	if StoreData.ad_button_visible():
 		var ad := UI.make_button("+%d elmas" % StoreData.AD_GEMS, UI.COL_NIGHT, Vector2(380, 84), 30)
 		var film := StoreArt.make("film", 56)
@@ -175,23 +175,36 @@ func _build_gems() -> void:
 		add_child(ad)
 
 
-func _gem_card(id: String) -> Control:
+func _item_card(id: String) -> Control:
 	var it := StoreData.item(id)
-	var parts := _card_shell(str(it["art"]), it["col"] as Color, 104.0)
+	var parts := _card_shell(str(it["art"]), it["col"] as Color, 130.0)
 	var card: Control = parts[0]
 	var v: VBoxContainer = parts[1]
 	var nm := UI.make_label(str(it["name"]), 26, UI.COL_INK, true)
 	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(nm)
+	var ds := _note(str(it["desc"]))
+	ds.custom_minimum_size.y = 52
+	v.add_child(ds)
 	var price := int(it["price"])
+	var slot := str(it["slot"])
 	if StoreData.owned(id):
-		var worn := StoreData.is_equipped(id)
-		var b := UI.make_button("Takılı" if worn else "Tak", UI.COL_GREEN if not worn else UI.COL_MUTED, Vector2(200, 72), 30, "check")
+		var worn := slot == "" or StoreData.is_equipped(id)
+		var b := UI.make_button("Kullanılıyor" if worn else "Seç", UI.COL_MUTED if worn else UI.COL_GREEN, Vector2(220, 68), 28, "check")
 		b.disabled = worn
+		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		b.pressed.connect(func() -> void:
 			StoreData.equip(id)
 			_build())
 		v.add_child(b)
+		if slot != "" and worn:
+			var off := UI.make_button("Çıkar", UI.COL_ORANGE, Vector2(140, 48), 22)
+			off.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			off.pressed.connect(func() -> void:
+				StoreData.unequip(slot)
+				_build())
+			v.add_child(off)
 		var need := int(it.get("req_car_level", 0))
 		if need > 0 and not StoreData.usable(id):
 			v.add_child(_note("Araba %d. seviye olunca görünür" % need))
@@ -213,10 +226,10 @@ func _gem_card(id: String) -> Control:
 		var l := UI.make_label("%d elmas kaldı" % left, 24, UI.COL_MUTED, true)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(l)
-		var show := UI.make_button("Büyüklere göster", UI.COL_PURPLE, Vector2(240, 56), 22, "lock")
-		show.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		show.pressed.connect(func() -> void: open(store, "packs"))
-		v.add_child(show)
+		var more := UI.make_button("Elmas al", UI.COL_PURPLE, Vector2(220, 60), 26, "lock")
+		more.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		more.pressed.connect(func() -> void: open(store, "packs"))
+		v.add_child(more)
 	return card
 
 
@@ -244,7 +257,7 @@ func _confirm_buy(id: String) -> void:
 				var r := str(store.call("buy_item", id))
 				if r == "no_gems":
 					UI.toast("Yeterli elmasın yok.", Color(1.0, 0.8, 0.6))
-			open(store, "gems"),
+			open(store, tab),
 		box, "gift")
 
 

@@ -253,8 +253,8 @@ static func zone_weight(id: String, zone: String) -> float:
 
 
 ## Weighted roll. `bad_streak` = catches in a row with rarity 1. Night-only species need `night`. Returns a fish id.
-static func roll(zone: String, rod_level: int, rng: RandomNumberGenerator, bad_streak: int = 0, night: bool = false, bait: String = "worm") -> String:
-	var luck := float(rod_info(rod_level)["luck"])
+static func roll(zone: String, rod_level: int, rng: RandomNumberGenerator, bad_streak: int = 0, night: bool = false, bait: String = "worm", luck_mult: float = 1.0) -> String:
+	var luck := float(rod_info(rod_level)["luck"]) * luck_mult
 	var mid := float((BAITS.get(bait, BAITS["worm"]) as Dictionary)["mid"])
 	var min_r := 2 if bad_streak >= PITY_AFTER else 1
 	var total := 0.0
@@ -289,9 +289,9 @@ static func reel_taps(fish: String, rod_level: int) -> int:
 
 
 ## Width of the green zone (0..1 of the bar): wide for common fish, narrow for rare ones; a better rod widens it.
-static func zone_width(fish: String, rod_level: int) -> float:
+static func zone_width(fish: String, rod_level: int, extra: float = 0.0) -> float:
 	var base: Array = [0.36, 0.30, 0.24, 0.19, 0.15]
-	return minf(float(base[clampi(rarity(fish), 1, 5) - 1]) + 0.015 * float(clampi(rod_level, 1, RODS.size()) - 1), 0.5)
+	return minf(float(base[clampi(rarity(fish), 1, 5) - 1]) + 0.015 * float(clampi(rod_level, 1, RODS.size()) - 1) + extra, 0.5)
 
 
 ## Marker speed (bar lengths per second): faster for rare fish.

@@ -70,6 +70,22 @@ func _draw() -> void:
 			_sail(f, s)
 		"cat":
 			_cat(f, s)
+		"rabbit":
+			_rabbit(f, s)
+		"pony":
+			_pony(f, s)
+		"golden_can":
+			_golden_can(f, s)
+		"golden_rod":
+			_golden_rod(f, s)
+		"golden_bucket":
+			_golden_bucket(f, s)
+		"plots":
+			_plots(f, s)
+		"barn":
+			_barn(f, s)
+		"fountain":
+			_fountain(f, s)
 		"family":
 			_family(f, s)
 		"film":
@@ -269,3 +285,125 @@ func _hanger(f: Callable, s: float) -> void:
 	draw_line(f.call(0.5, 0.46), f.call(0.1, 0.78), Color(0.95, 0.95, 1.0), lw, true)
 	draw_line(f.call(0.5, 0.46), f.call(0.9, 0.78), Color(0.95, 0.95, 1.0), lw, true)
 	draw_line(f.call(0.1, 0.78), f.call(0.9, 0.78), Color(0.95, 0.95, 1.0), lw, true)
+
+
+const GOLD := Color(1.0, 0.8, 0.15)
+const GOLD_D := Color(0.85, 0.6, 0.08)
+
+
+func _rabbit(f: Callable, s: float) -> void:
+	var tan := Color(0.8, 0.62, 0.44)
+	var cream := Color(0.99, 0.94, 0.86)
+	var pink := Color(1.0, 0.7, 0.75)
+	_poly(f, [[0.3, 0.46], [0.27, 0.06], [0.45, 0.1], [0.47, 0.42]], tan, s)
+	_poly(f, [[0.7, 0.46], [0.73, 0.06], [0.55, 0.1], [0.53, 0.42]], tan, s)
+	_poly(f, [[0.33, 0.4], [0.31, 0.14], [0.42, 0.16], [0.43, 0.38]], pink, s, false)
+	_poly(f, [[0.67, 0.4], [0.69, 0.14], [0.58, 0.16], [0.57, 0.38]], pink, s, false)
+	_circle(f, 0.5, 0.62, 0.3, tan, s, true)
+	_circle(f, 0.5, 0.74, 0.15, cream, s)
+	_circle(f, 0.36, 0.58, 0.05, OUT, s)
+	_circle(f, 0.64, 0.58, 0.05, OUT, s)
+	_circle(f, 0.375, 0.565, 0.015, Color.WHITE, s)
+	_circle(f, 0.655, 0.565, 0.015, Color.WHITE, s)
+	_poly(f, [[0.46, 0.68], [0.54, 0.68], [0.5, 0.73]], pink, s, false)
+	var lw := maxf(2.0, s * 0.02)
+	draw_line(f.call(0.5, 0.73), f.call(0.45, 0.78), OUT, lw, true)
+	draw_line(f.call(0.5, 0.73), f.call(0.55, 0.78), OUT, lw, true)
+	_circle(f, 0.27, 0.7, 0.045, Color(1.0, 0.7, 0.75, 0.7), s)
+	_circle(f, 0.73, 0.7, 0.045, Color(1.0, 0.7, 0.75, 0.7), s)
+
+
+func _pony(f: Callable, s: float) -> void:
+	var coat := Color(0.98, 0.93, 0.86)
+	var mane := Color(0.72, 0.52, 0.92)
+	var pink := Color(1.0, 0.7, 0.75)
+	# mane behind the head, ears, face with a long muzzle, forelock and a star
+	_poly(f, [[0.16, 0.3], [0.2, 0.82], [0.5, 0.96], [0.8, 0.82], [0.84, 0.3], [0.5, 0.08]], mane, s)
+	_poly(f, [[0.26, 0.34], [0.26, 0.06], [0.42, 0.24]], coat, s)
+	_poly(f, [[0.74, 0.34], [0.74, 0.06], [0.58, 0.24]], coat, s)
+	_poly(f, [[0.3, 0.3], [0.3, 0.14], [0.38, 0.25]], pink, s, false)
+	_poly(f, [[0.7, 0.3], [0.7, 0.14], [0.62, 0.25]], pink, s, false)
+	_poly(f, [[0.28, 0.3], [0.72, 0.3], [0.7, 0.62], [0.62, 0.9], [0.38, 0.9], [0.3, 0.62]], coat, s)
+	_circle(f, 0.5, 0.78, 0.14, Color(1.0, 0.88, 0.85), s)
+	_circle(f, 0.43, 0.8, 0.025, Color(0.6, 0.35, 0.4), s)
+	_circle(f, 0.57, 0.8, 0.025, Color(0.6, 0.35, 0.4), s)
+	_poly(f, [[0.3, 0.3], [0.7, 0.3], [0.62, 0.4], [0.5, 0.34], [0.38, 0.4]], mane, s)
+	_circle(f, 0.38, 0.52, 0.05, OUT, s)
+	_circle(f, 0.62, 0.52, 0.05, OUT, s)
+	_circle(f, 0.395, 0.5, 0.014, Color.WHITE, s)
+	_circle(f, 0.635, 0.5, 0.014, Color.WHITE, s)
+	_poly(f, _star_pts(f, 0.5, 0.58, 0.05), Color(1, 1, 1), s, false)
+
+
+func _golden_can(f: Callable, s: float) -> void:
+	# spout + body + handle + sparkles
+	_poly(f, [[0.2, 0.34], [0.34, 0.5], [0.3, 0.56], [0.14, 0.38]], GOLD_D, s)
+	_poly(f, [[0.1, 0.2], [0.24, 0.3], [0.2, 0.36], [0.06, 0.26]], GOLD, s)
+	_poly(f, [[0.3, 0.4], [0.76, 0.4], [0.8, 0.86], [0.26, 0.86]], GOLD, s)
+	_poly(f, [[0.3, 0.4], [0.4, 0.4], [0.38, 0.86], [0.26, 0.86]], Color(1.0, 0.92, 0.5), s, false)
+	draw_arc(f.call(0.78, 0.52), 0.14 * s, -PI * 0.5, PI * 0.5, 14, OUT, maxf(3.0, s * 0.05), true)
+	draw_arc(f.call(0.78, 0.52), 0.14 * s, -PI * 0.5, PI * 0.5, 14, GOLD_D, maxf(2.0, s * 0.03), true)
+	for dx in [0.0, 0.07, 0.14]:
+		_circle(f, 0.08 + dx, 0.34 + dx * 0.9, 0.02, Color(0.4, 0.75, 1.0), s)
+	_poly(f, _star_pts(f, 0.62, 0.2, 0.1), Color(1.0, 0.95, 0.5), s)
+
+
+func _golden_rod(f: Callable, s: float) -> void:
+	var lw := maxf(3.0, s * 0.05)
+	draw_line(f.call(0.18, 0.88), f.call(0.78, 0.14), OUT, lw + 3.0, true)
+	draw_line(f.call(0.18, 0.88), f.call(0.78, 0.14), GOLD, lw, true)
+	draw_line(f.call(0.78, 0.14), f.call(0.88, 0.4), Color(0.9, 0.9, 1.0), maxf(2.0, s * 0.02), true)
+	_circle(f, 0.28, 0.76, 0.07, GOLD_D, s, true)
+	# fish on the hook
+	_poly(f, [[0.78, 0.5], [0.9, 0.44], [0.98, 0.56], [0.9, 0.68], [0.78, 0.62]], Color(1.0, 0.55, 0.25), s)
+	_poly(f, [[0.98, 0.56], [1.0, 0.46], [1.0, 0.66]], Color(1.0, 0.55, 0.25), s, false)
+	_circle(f, 0.84, 0.54, 0.02, OUT, s)
+	_poly(f, _star_pts(f, 0.32, 0.22, 0.1), Color(1.0, 0.95, 0.5), s)
+
+
+func _golden_bucket(f: Callable, s: float) -> void:
+	draw_arc(f.call(0.5, 0.36), 0.3 * s, PI, TAU, 18, OUT, maxf(3.0, s * 0.05), true)
+	_poly(f, [[0.2, 0.36], [0.8, 0.36], [0.7, 0.9], [0.3, 0.9]], GOLD, s)
+	_poly(f, [[0.2, 0.36], [0.8, 0.36], [0.79, 0.44], [0.21, 0.44]], GOLD_D, s)
+	_poly(f, [[0.26, 0.46], [0.36, 0.46], [0.4, 0.88], [0.33, 0.88]], Color(1.0, 0.92, 0.5), s, false)
+	# milk + egg inside
+	_circle(f, 0.4, 0.34, 0.07, Color(1.0, 0.95, 0.85), s, true)
+	_circle(f, 0.58, 0.33, 0.07, Color(0.95, 0.95, 1.0), s, true)
+	_poly(f, _star_pts(f, 0.78, 0.18, 0.09), Color(1.0, 0.95, 0.5), s)
+
+
+func _plots(f: Callable, s: float) -> void:
+	var soil := Color(0.5, 0.33, 0.18)
+	_poly(f, [[0.08, 0.5], [0.46, 0.5], [0.46, 0.86], [0.08, 0.86]], soil, s)
+	_poly(f, [[0.54, 0.5], [0.92, 0.5], [0.92, 0.86], [0.54, 0.86]], soil, s)
+	for x in [0.27, 0.73]:
+		draw_line(f.call(x, 0.7), f.call(x, 0.52), Color(0.3, 0.7, 0.3), maxf(3.0, s * 0.04), true)
+		_circle(f, x - 0.06, 0.52, 0.06, Color(0.4, 0.8, 0.35), s)
+		_circle(f, x + 0.06, 0.52, 0.06, Color(0.4, 0.8, 0.35), s)
+	draw_line(f.call(0.5, 0.18), f.call(0.5, 0.42), Color(0.2, 0.7, 0.3), maxf(4.0, s * 0.07), true)
+	draw_line(f.call(0.38, 0.3), f.call(0.62, 0.3), Color(0.2, 0.7, 0.3), maxf(4.0, s * 0.07), true)
+
+
+func _barn(f: Callable, s: float) -> void:
+	var red := Color(0.85, 0.25, 0.22)
+	_poly(f, [[0.12, 0.88], [0.12, 0.42], [0.5, 0.16], [0.88, 0.42], [0.88, 0.88]], red, s)
+	_poly(f, [[0.38, 0.88], [0.38, 0.58], [0.62, 0.58], [0.62, 0.88]], Color(0.95, 0.92, 0.85), s)
+	draw_line(f.call(0.38, 0.58), f.call(0.62, 0.88), red, maxf(2.0, s * 0.02), true)
+	draw_line(f.call(0.62, 0.58), f.call(0.38, 0.88), red, maxf(2.0, s * 0.02), true)
+	_circle(f, 0.5, 0.38, 0.06, Color(0.95, 0.92, 0.85), s, true)
+	_poly(f, [[0.8, 0.08], [0.82, 0.18], [0.92, 0.18], [0.84, 0.24], [0.87, 0.34], [0.8, 0.28], [0.73, 0.34], [0.76, 0.24], [0.68, 0.18], [0.78, 0.18]], GOLD, s, false)
+
+
+func _fountain(f: Callable, s: float) -> void:
+	var stone := Color(0.82, 0.82, 0.86)
+	var water := Color(0.35, 0.7, 0.98)
+	_poly(f, [[0.1, 0.68], [0.9, 0.68], [0.8, 0.9], [0.2, 0.9]], stone, s)
+	_poly(f, [[0.14, 0.66], [0.86, 0.66], [0.8, 0.74], [0.2, 0.74]], water, s, false)
+	_poly(f, [[0.46, 0.68], [0.54, 0.68], [0.52, 0.4], [0.48, 0.4]], stone, s)
+	_poly(f, [[0.3, 0.42], [0.7, 0.42], [0.62, 0.5], [0.38, 0.5]], stone, s)
+	draw_line(f.call(0.5, 0.4), f.call(0.5, 0.2), water, maxf(3.0, s * 0.05), true)
+	for dx in [-0.18, 0.18]:
+		_circle(f, 0.5 + dx, 0.3 + absf(dx) * 0.2, 0.03, water, s)
+	# flower arch hint
+	_circle(f, 0.16, 0.5, 0.05, Color(0.95, 0.3, 0.4), s)
+	_circle(f, 0.84, 0.5, 0.05, Color(1.0, 0.6, 0.75), s)

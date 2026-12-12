@@ -72,7 +72,7 @@ func tick(delta: float) -> void:
 	if state == "wait":
 		timer -= delta
 		if timer <= 0.0:
-			fish = HarborData.roll(zone, rod_level, rng, bad_streak, night, bait)
+			fish = HarborData.roll(zone, rod_level, rng, bad_streak, night, bait, _golden_luck())
 			size_cm = HarborData.roll_size(fish, rng)
 			timer = float(HarborData.rod_info(rod_level)["window"]) + (1.0 if misses >= 2 else 0.0)
 			_enter("bite")
@@ -105,6 +105,19 @@ func tick(delta: float) -> void:
 			_enter("wait")
 
 
+## Altın Olta: +50 % weight on rare (3+) fish.
+## (store_data.gd is loaded at run time: preloading it would break test scripts that compile this file before the
+## GameState autoload exists.)
+func _golden_luck() -> float:
+	var sd: GDScript = load("res://scripts/features/store/store_data.gd")
+	return float(sd.get("GOLDEN_ROD_LUCK")) if bool(sd.call("has_perk", "golden_rod")) else 1.0
+
+
+func _golden_zone() -> float:
+	var sd: GDScript = load("res://scripts/features/store/store_data.gd")
+	return float(sd.get("GOLDEN_ROD_ZONE")) if bool(sd.call("has_perk", "golden_rod")) else 0.0
+
+
 func in_zone() -> bool:
 	return absf(marker - zone_c) <= zone_w * 0.5
 
@@ -116,7 +129,7 @@ func tap() -> String:
 			taps_need = HarborData.reel_taps(fish, rod_level)
 			taps_left = taps_need
 			misses = 0
-			zone_w = HarborData.zone_width(fish, rod_level)
+			zone_w = HarborData.zone_width(fish, rod_level, _golden_zone())
 			marker = 0.0
 			_dir = 1.0
 			slow_left = 0.0

@@ -22,22 +22,47 @@ const GATE_VALID_MS := 90000   # after passing the parent gate the Packs tab sta
 const UNDO_SEC := 5.0
 const FAMILY_BONUS_GEMS := 60
 
-## Diamond items (docs/MAGAZA_AKISI.md 2.3). slot = one equipped item per slot.
+## Diamond items (docs/MAGAZA_AKISI.md 2.3). slot = one equipped item per slot ("" = always active perk / unlock).
+## tab: "dost" (companions), "alet" (golden tools + early unlocks), "sus" (decor). Basic progress never needs gems.
 const ITEMS := {
-	"hat_captain": {"name": "Kaptan Şapkası", "slot": "hat", "price": 30, "art": "hat_captain",
+	"pet_cat": {"name": "Kedi Pamuk", "slot": "pet", "price": 120, "art": "cat", "tab": "dost",
+		"desc": "Ürünleri senin için toplar!", "col": Color(0.98, 0.6, 0.3)},
+	"pet_rabbit": {"name": "Tavşan Fıstık", "slot": "pet", "price": 150, "art": "rabbit", "tab": "dost",
+		"desc": "Tarlanı daha hızlı büyütür!", "col": Color(0.75, 0.6, 0.45)},
+	"pet_pony": {"name": "Midilli Bulut", "slot": "pet", "price": 250, "art": "pony", "tab": "dost",
+		"desc": "Yanında daha hızlı yürürsün!", "col": Color(0.85, 0.65, 0.95)},
+	"golden_can": {"name": "Altın Sulama Kabı", "slot": "", "price": 90, "art": "golden_can", "tab": "alet", "perk": true,
+		"desc": "Bir kerede 9 parseli sular!", "col": Color(1.0, 0.8, 0.2)},
+	"golden_rod": {"name": "Altın Olta", "slot": "", "price": 90, "art": "golden_rod", "tab": "alet", "perk": true,
+		"desc": "Nadir balık bulmak kolaylaşır!", "col": Color(1.0, 0.8, 0.2)},
+	"golden_bucket": {"name": "Altın Kova", "slot": "", "price": 70, "art": "golden_bucket", "tab": "alet", "perk": true,
+		"desc": "Bütün hayvanların ürününü tek dokunuşta toplar!", "col": Color(1.0, 0.8, 0.2)},
+	"plots_plus2": {"name": "Ekstra Tarla Parseli", "slot": "", "price": 60, "art": "plots", "tab": "alet", "perk": true,
+		"desc": "Ada 1'de 2 parsel daha, hemen!", "col": Color(0.55, 0.8, 0.35)},
+	"barn_slot": {"name": "Ekstra Ahır Bölmesi", "slot": "", "price": 60, "art": "barn", "tab": "alet", "perk": true,
+		"desc": "Ahırda her hayvandan 1 tane daha yer!", "col": Color(0.9, 0.45, 0.35)},
+	"hat_captain": {"name": "Kaptan Şapkası", "slot": "hat", "price": 30, "art": "hat_captain", "tab": "sus",
 		"desc": "Başına tak!", "col": Color(0.2, 0.4, 0.85)},
-	"hat_crown": {"name": "Minik Taç", "slot": "hat", "price": 60, "art": "hat_crown",
+	"hat_crown": {"name": "Minik Taç", "slot": "hat", "price": 60, "art": "hat_crown", "tab": "sus",
 		"desc": "Altın taç!", "col": Color(1.0, 0.75, 0.1)},
-	"car_paint_rainbow": {"name": "Gökkuşağı Boya", "slot": "car_paint", "price": 60, "art": "car_rainbow",
+	"car_paint_rainbow": {"name": "Gökkuşağı Boya", "slot": "car_paint", "price": 60, "art": "car_rainbow", "tab": "sus",
 		"desc": "Arabana renkler!", "col": Color(0.95, 0.4, 0.6)},
-	"sail_rainbow": {"name": "Gökkuşağı Yelken", "slot": "sail", "price": 60, "art": "sail_rainbow",
+	"sail_rainbow": {"name": "Gökkuşağı Yelken", "slot": "sail", "price": 60, "art": "sail_rainbow", "tab": "sus",
 		"desc": "Kayığına renkli yelken!", "col": Color(0.3, 0.7, 0.95)},
-	"pet_cat": {"name": "Kedi Pamuk", "slot": "pet", "price": 120, "art": "cat",
-		"desc": "Her adada seninle gelir!", "col": Color(0.98, 0.6, 0.3)},
-	"car_legend": {"name": "Yıldız Turbo", "slot": "car_legend", "price": 180, "art": "car_legend",
-		"desc": "Efsane araba! 5. seviye araba gerekir.", "col": Color(0.55, 0.35, 0.95), "req_car_level": 5},
+	"car_legend": {"name": "Yıldız Turbo", "slot": "car_legend", "price": 180, "art": "car_legend", "tab": "sus",
+		"desc": "En hızlı araba seviyesi", "col": Color(0.55, 0.35, 0.95), "req_car_level": 5},
+	"decor_home": {"name": "Ev Süsü Paketi", "slot": "", "price": 80, "art": "fountain", "tab": "sus", "decor": true,
+		"desc": "Bahçene çeşme ve çiçek kemeri!", "col": Color(0.45, 0.8, 0.95)},
 }
-const ITEM_ORDER := ["hat_captain", "hat_crown", "car_paint_rainbow", "sail_rainbow", "pet_cat", "car_legend"]
+const ITEM_ORDER := ["pet_cat", "pet_rabbit", "pet_pony", "golden_can", "golden_rod", "golden_bucket", "plots_plus2",
+	"barn_slot", "hat_captain", "hat_crown", "car_paint_rainbow", "sail_rainbow", "car_legend", "decor_home"]
+const TABS := [["dost", "Dostlar"], ["alet", "Altın Aletler"], ["sus", "Süsler"]]
+const PET_RABBIT_RADIUS := 8.0
+const PET_RABBIT_BONUS := 0.10
+const PONY_SPEED_BONUS := 0.15
+const GOLDEN_CAN_BONUS := 0.20
+const GOLDEN_ROD_LUCK := 1.5
+const GOLDEN_ROD_ZONE := 0.06
 
 ## Real-money products (fake store for now). Prices in TL, 1 gem ~ 0.45 TL.
 const PRODUCTS := {
@@ -64,7 +89,7 @@ const PRODUCT_ORDER := ["minik.aile_paketi", "minik.elmas_60", "minik.elmas_120"
 const MILESTONES := {
 	"tutorial": 10, "house_2": 3, "house_3": 3, "house_4": 3, "house_5": 3, "car_buy": 3, "dog_buy": 3,
 	"harbor_2": 3, "harbor_3": 3, "harbor_4": 3, "harbor_5": 3,
-	"album_3": 3, "album_6": 3, "album_9": 5, "album_12": 5, "album_13": 10, "boat_built": 10,
+	"first_quest": 30, "album_3": 3, "album_6": 3, "album_9": 5, "album_12": 5, "album_13": 10, "boat_built": 10,
 }
 
 
@@ -151,6 +176,42 @@ static func owned(id: String) -> bool:
 	return (premium()["owned"] as Array).has(id)
 
 
+## Is the always-on item (golden tool, early unlock) owned? Works on every island.
+static func has_perk(id: String) -> bool:
+	return bool(item(id).get("perk", false)) and owned(id)
+
+
+## Equipped companion id ("pet_cat" / "pet_rabbit" / "pet_pony") or "" if none is worn and owned.
+static func active_pet() -> String:
+	var id := equipped("pet")
+	return id if id != "" and owned(id) else ""
+
+
+## Walk speed multiplier (Midilli Bulut = +15 %).
+static func walk_speed_mult() -> float:
+	return 1.0 + PONY_SPEED_BONUS if active_pet() == "pet_pony" else 1.0
+
+
+static func items_in_tab(tab: String) -> Array:
+	var out: Array = []
+	for id in ITEM_ORDER:
+		if str(ITEMS[id]["tab"]) == tab:
+			out.append(id)
+	return out
+
+
+## One-time "store seen" flag for the "Yeni!" badge on the store button.
+static func store_seen() -> bool:
+	return bool(premium().get("store_seen", false))
+
+
+static func mark_store_seen() -> void:
+	var p := premium()
+	if not bool(p.get("store_seen", false)):
+		p["store_seen"] = true
+		_save("premium", p)
+
+
 static func grant(id: String) -> bool:
 	if not ITEMS.has(id) or owned(id):
 		return false
@@ -179,7 +240,7 @@ static func usable(id: String) -> bool:
 
 
 static func equip(id: String) -> bool:
-	if not owned(id):
+	if not owned(id) or str(item(id)["slot"]) == "":
 		return false
 	var it := item(id)
 	var c := cosmetics()
@@ -235,7 +296,7 @@ static func refund_item(id: String) -> bool:
 	p["gems_spent_total"] = maxi(0, int(p["gems_spent_total"]) - int(it["price"]))
 	_save("premium", p)
 	var slot := str(it["slot"])
-	if equipped(slot) == id:
+	if slot != "" and equipped(slot) == id:
 		unequip(slot)
 	GameState.add_gems(int(it["price"]), "refund")
 	return true

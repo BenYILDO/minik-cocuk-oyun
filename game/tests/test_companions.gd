@@ -87,6 +87,63 @@ func _run() -> void:
 	await _frames(2)
 	_check(not bool(comp.call("has_cat")), "unequipped cat is gone")
 	StoreData.equip("pet_cat")
+	# rabbit and pony replace the cat (one companion at a time)
+	StoreData.grant("pet_rabbit")
+	StoreData.grant("pet_pony")
+	StoreData.equip("pet_rabbit")
+	comp.call("_refresh_all")
+	_check(not bool(comp.call("has_cat")) and bool(comp.call("has_pet")) and str(comp.get("pet_kind")) == "rabbit", "rabbit replaces the cat")
+	StoreData.equip("pet_pony")
+	comp.call("_refresh_all")
+	_check(str(comp.get("pet_kind")) == "pony" and bool(comp.call("has_pet")), "pony replaces the rabbit")
+	await _frames(20)
+	var pony: Node3D = comp.get("pet")
+	_check(pony.global_position.distance_to(player.global_position) < 8.0, "pony follows the player")
+	StoreData.equip("pet_cat")
+	comp.call("_refresh_all")
+
+	# cat collects ripe crops nearby (6 m), at most 2 per round
+	var farm: Node = get_first_node_in_group("farm")
+	var plots: Array = farm.call("all_plots")
+	var p0: Node3D = plots[0]
+	var p1: Node3D = plots[1]
+	var pl2: Node3D = plots[2]
+	for pl in [p0, p1, pl2]:
+		pl.set("data", {"crop": "carrot", "w": 3, "t": gs.call("now") - 100000.0})
+		pl.call("refresh")
+	_check(str(p0.call("get_state")) == "ripe", "test crop is ripe")
+	comp.get("pet").global_position = p0.global_position + Vector3(1, 0, 0)
+	var got := int(comp.call("cat_collect"))
+	_check(got == 2 and str(p0.call("get_state")) == "empty", "cat harvested 2 ripe plots (%d)" % got)
+	var far_plot: Node3D = plots[5]
+	far_plot.set("data", {"crop": "carrot", "w": 3, "t": gs.call("now") - 100000.0})
+	comp.get("pet").global_position = far_plot.global_position + Vector3(30, 0, 0)
+	comp.call("cat_collect")
+	_check(str(far_plot.call("get_state")) == "ripe", "cat ignores plots out of range")
+
+	# rabbit: nearby growing plots get 10 % faster
+	StoreData.equip("pet_rabbit")
+	comp.call("_refresh_all")
+	var pg: Node3D = plots[3]
+	pg.set("data", {"crop": "carrot", "w": 1, "t": gs.call("now")})
+	pg.call("refresh")
+	_check(str(pg.call("get_state")) == "growing", "plot is growing")
+	var prog0 := float(pg.call("get_progress"))
+	comp.get("pet").global_position = pg.global_position + Vector3(1, 0, 1)
+	var helped := int(comp.call("rabbit_boost", 10.0))
+	var prog1 := float(pg.call("get_progress"))
+	_check(helped >= 1 and prog1 - prog0 >= 0.9, "rabbit boosts the growth clock by 10%% of 10 s (+%.2f s)" % (prog1 - prog0))
+	comp.get("pet").global_position = pg.global_position + Vector3(40, 0, 0)
+	var prog2 := float(pg.call("get_progress"))
+	comp.call("rabbit_boost", 10.0)
+	_check(is_equal_approx(float(pg.call("get_progress")), prog2), "no boost when the rabbit is far")
+	StoreData.equip("pet_cat")
+	comp.call("_refresh_all")
+
+	# home decor
+	StoreData.grant("decor_home")
+	comp.call("_refresh_all")
+	_check(comp.get_node_or_null("HomeDecor") != null, "home decor pack appears")
 	main.queue_free()
 	await _frames(4)
 

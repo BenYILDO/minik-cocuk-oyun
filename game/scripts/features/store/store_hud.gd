@@ -9,6 +9,7 @@ var _label: Label
 var _pill: PanelContainer
 var _shown: float = 0.0
 var _tw: Tween
+var _badge: Label = null
 
 
 func _ready() -> void:
@@ -44,6 +45,13 @@ func _ready() -> void:
 	btn.add_child(art)
 	btn.pressed.connect(_on_pressed)
 	add_child(btn)
+	# one-time "Yeni!" badge until the store was opened once
+	if not StoreData.store_seen():
+		_badge = UI.make_label("Yeni!", 20, Color.WHITE, true)
+		_badge.add_theme_stylebox_override("normal", UI.make_style(Color(0.95, 0.25, 0.3), 12, Color.WHITE, 2, 6, 0, 0))
+		_badge.position = Vector2(-6, -8)
+		_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		btn.add_child(_badge)
 	_shown = GameState.gems
 	GameState.gems_changed.connect(_on_gems)
 	_update_visible()
@@ -71,6 +79,9 @@ func _set_shown(v: float) -> void:
 
 
 func _on_pressed() -> void:
+	if _badge != null:
+		_badge.queue_free()
+		_badge = null
 	var s := get_tree().get_first_node_in_group("store_feature")
 	if s != null and s.has_method("open_panel"):
-		s.call("open_panel", "gems")
+		s.call("open_panel", "dost")
