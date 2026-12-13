@@ -60,6 +60,30 @@ func _ready() -> void:
 	# the arrival iris is opened by main.gd (loading screen) once the new map is loading
 	if Engine.has_meta("travel_fade"):
 		Engine.remove_meta("travel_fade")
+		if map_id == "island":
+			_land_on_pier.call_deferred()   # arrived by boat: start on the pier next to the boat, not at the spawn
+
+
+## Arrival on Ada 1 by boat: the player stands on the pier a few metres behind the moored boat, looking at the boat
+## (camera on the land side, so the sail never blocks the view).
+func _land_on_pier() -> void:
+	var player := GameState.get_player()
+	if player == null or not is_instance_valid(player):
+		return
+	var d := ISLAND_PIER_DIR.normalized()
+	var p := Vector2(ISLAND_BOAT.x, ISLAND_BOAT.z) - d * 4.5
+	var pos := Vector3(p.x, maxf(GameState.ground_y(p.x, p.y), 0.6) + 0.4, p.y)
+	if player.has_method("teleport"):
+		player.call("teleport", pos)
+	else:
+		player.global_position = pos
+	var yaw := atan2(-d.x, -d.y)
+	player.rotation.y = yaw
+	var rig := get_tree().get_first_node_in_group("camera_rig")
+	if rig != null and "yaw" in rig:
+		rig.set("yaw", yaw)
+		if rig.has_method("_apply_rotation"):
+			rig.call("_apply_rotation")
 
 
 func _process(delta: float) -> void:

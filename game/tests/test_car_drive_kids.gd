@@ -244,23 +244,6 @@ func _process(delta: float) -> bool:
 				ctouch.call("_on_scale_changed", 1.5)
 				_check(absf(ctouch.btn_gas.size.x - 120.0) < 1.0, "button_scale 1.5 pedal boyutuna uygulandı (%.0f)" % ctouch.btn_gas.size.x)
 				ctouch.call("_on_scale_changed", 1.0)
-				# TURBO dokunmatik düğmesi: yalnız araba seviyesi >= 5'te görünür, "run" eylemini basılı tutar
-				var lv_old: int = int(gs.get_level("car_level"))
-				gs.call("set_level", "car_level", 3)
-				ctouch.call("refresh_turbo")
-				_check(not ctouch.btn_turbo.visible, "araba sv3: TURBO düğmesi gizli")
-				gs.call("set_level", "car_level", 5)
-				gs.call("emit_event", "car_upgrade", {"level": 5})
-				_check(ctouch.btn_turbo.visible, "araba sv5: TURBO düğmesi car_upgrade ile göründü")
-				_touch(ctouch.btn_turbo, 15, true)
-				_check(Input.is_action_pressed("run"), "TURBO basılı: run eylemi basılı")
-				var tr: Rect2 = ctouch.btn_turbo.get_global_rect()
-				_check(not tr.intersects(ctouch.btn_gas.get_global_rect()) and not tr.intersects(ctouch.btn_brake.get_global_rect())
-					and not tr.intersects(ctouch.btn_right.get_global_rect()), "TURBO gaz/fren/direksiyonla çakışmıyor")
-				ctouch.call("release_all")
-				_check(not Input.is_action_pressed("run") and not ctouch.btn_turbo.is_held(), "release_all turbo'yu bıraktırdı")
-				gs.call("set_level", "car_level", lv_old)
-				ctouch.call("refresh_turbo")
 				var vp := root.get_visible_rect().size
 				var br: Rect2 = ctouch.btn_brake.get_global_rect()
 				_check(br.end.x < vp.x and br.end.y < vp.y, "pedallar ekran içinde")
@@ -315,7 +298,7 @@ func _process(delta: float) -> bool:
 				_next(12)
 		12:  # Yıldız Turbo: sahip olunca gerçekten en hızlı kademe
 			if sub == 0:
-				gs.call("set_level", "car_level", 5)
+				gs.set_level("car_level", 5)
 				vehicle.set_level(5)
 				var top5: float = vehicle.top_speed()
 				_check(absf(top5 - 12.0) < 0.01, "5. seviye araba normal tepe hızı 12")

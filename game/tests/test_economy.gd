@@ -428,8 +428,8 @@ func _run() -> void:
 	# ---- assertions on the design target (docs/HIKAYE.md 2.2 / 2.3)
 	var e15: int = int((snap["900"] as Dictionary)["earned"])
 	_check(e15 >= 1800 and e15 <= 3200, "15-min earnings in target band 1800..3200 (got %d)" % e15)
-	_check(not unlock_t.has("pumpkin") or float(unlock_t["pumpkin"]) >= 2400.0,
-		"pumpkin is not available in the first 40 minutes (t=%s)" % str(unlock_t.get("pumpkin", "never")))
+	_check(not unlock_t.has("pumpkin") or float(unlock_t["pumpkin"]) >= 1500.0,
+		"pumpkin is not available in the first 25 minutes (house 3) (t=%s)" % str(unlock_t.get("pumpkin", "never")))
 	_check(unlock_t.has("carrot") and unlock_t.has("tomato"), "carrot + tomato available from the start")
 	var e5: int = int((snap["300"] as Dictionary)["earned"])
 	_check(e5 >= 150, "first 5 minutes are not stingy (earned %d)" % e5)

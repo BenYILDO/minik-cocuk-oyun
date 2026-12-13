@@ -330,6 +330,14 @@ func _build_top_right() -> void:
 	_store_btn.get_meta("button").name = "StoreButton"
 	_store_btn.visible = StoreData.hud_unlocked()
 	hb.add_child(_store_btn)
+	# "new" dot on the store button until the store was opened once (same red dot as quests / gifts)
+	var store_dot := _make_dot()
+	store_dot.name = "StoreDot"
+	(_store_btn.get_meta("holder") as Control).add_child(store_dot)
+	store_dot.visible = not StoreData.store_seen()
+	GameState.game_event.connect(func(ev: String, _p: Dictionary) -> void:
+		if ev == "store_seen" and is_instance_valid(store_dot):
+			store_dot.visible = false)
 	# settings gear: same size and style as the others
 	var gear := GuideDraw.new()
 	gear.set("kind", "gear")

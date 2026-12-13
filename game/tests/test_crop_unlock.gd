@@ -1,7 +1,7 @@
 extends SceneTree
 ## Run: godot --headless --path . --script res://tests/test_crop_unlock.gd
 ## Progressive crop unlocking: carrot/tomato at start, corn after the first sell quest,
-## strawberry = house lvl 2, pumpkin = house lvl 4 (last island-1 crop), watermelon = quest m_travel
+## strawberry = house lvl 2, pumpkin = house lvl 3 (last island-1 crop), watermelon = quest m_travel
 ## (island 2 only), cocoa = island 3 only. Also the rule engine branches field2 / flag.
 
 # loaded at runtime: the scripts reference the GameState autoload, which does not exist at parse time here
@@ -116,12 +116,10 @@ func _run() -> void:
 	_check(announced == ["corn", "strawberry"], "strawberry announced (%s)" % str(announced))
 
 	# ---- gate: pumpkin <- house level 3
+	_check(not CD.is_unlocked("pumpkin"), "house lvl 2 -> pumpkin still locked")
 	gs.set_level("house_level", 3)
 	gs.emit_event("house_upgrade", {"level": 3})
-	_check(not CD.is_unlocked("pumpkin"), "house lvl 3 -> pumpkin still locked")
-	gs.set_level("house_level", 4)
-	gs.emit_event("house_upgrade", {"level": 4})
-	_check(CD.is_unlocked("pumpkin") and not CD.is_unlocked("watermelon"), "house lvl 4 -> pumpkin only")
+	_check(CD.is_unlocked("pumpkin") and not CD.is_unlocked("watermelon"), "house lvl 3 -> pumpkin only")
 	_check(announced == ["corn", "strawberry", "pumpkin"], "pumpkin announced (%s)" % str(announced))
 	_check(CD.unlock_hint("pumpkin") == "" and CD.unlock_hint("watermelon") != "", "hints follow the lock state")
 

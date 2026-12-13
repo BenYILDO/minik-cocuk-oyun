@@ -114,7 +114,7 @@ func _run() -> void:
 		ids[str(q["id"])] = true
 	_check(ids.size() == QD.MAIN.size(), "main quest ids are unique")
 	var order := ["m_house3", "m_boathouse", "m_boat_parts", "m_boat_build", "m_trailer", "m_boat_launch", "m_boat_row",
-		"m_house4", "m_sail_cloth", "m_boat2", "m_travel"]
+		"m_pumpkin", "m_sail_cloth", "m_boat2", "m_travel"]
 	var mono := true
 	for i in range(order.size() - 1):
 		if QD.main_index_of(order[i]) >= QD.main_index_of(order[i + 1]):
@@ -198,7 +198,7 @@ func _run() -> void:
 	_check((rm.call("find", "story_rope") as Dictionary).is_empty() and rm.call("ensure_story", false) == 0, "earned parts never come back")
 
 	# ---------------- on to house 4 -> sail cloth request
-	_check(_drive_until(qm, "m_house4"), "chain reaches house 4")
+	_check(_drive_until(qm, "m_pumpkin"), "chain reaches the pumpkin harvest")
 	await _frames(2)
 	_check(str((qm.call("main_quest") as Dictionary).get("id", "")) == "m_sail_cloth", "next quest: sail cloth")
 	_check(not (rm.call("find", "story_sail_cloth") as Dictionary).is_empty(), "sail cloth request shows at once")
@@ -224,11 +224,11 @@ func _run() -> void:
 	gs.call("reset_game")
 	var old_done: Array = []
 	for q in QD.MAIN:
-		if str(q["id"]) == "m_house4":
+		if str(q["id"]) == "m_pumpkin":
 			break
 		if not str(q["id"]).begins_with("m_boat") and str(q["id"]) != "m_trailer":
 			old_done.append(str(q["id"]))
-	old_done.append("m_house4")
+	old_done.append("m_pumpkin")
 	old_done.append("m_house5")
 	gs.call("set_data", "quests", {"main_index": 22, "main_progress": 0, "completed": old_done})
 	gs.call("set_data", "unlocked_maps", ["island", "autumn"])

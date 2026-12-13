@@ -63,8 +63,9 @@ const MAIN: Array = [
 		"event": "boat_launch", "alt": ["boat_launched"], "count": 1, "coins": 250, "st": ["boat_launched", 1], "map": "island"},
 	{"id": "m_boat_row", "title": "Deneme Turu", "desc": "Kürek çek, kayıkla küçük bir tur at.", "icon": "boat",
 		"event": "boat_row", "count": 1, "coins": 150, "st": ["boat_level", 2], "map": "island"},
-	{"id": "m_house4", "title": "Bahçeli Ev", "desc": "Evini seviye 4'e yükselt.",
-		"event": "house_upgrade", "min_level": 4, "count": 1, "coins": 200, "state": ["house_level", 4]},
+	# (was "m_house4": house 4 is optional now; pumpkin opens at house 3. Same slot keeps old saves' main_index valid.)
+	{"id": "m_pumpkin", "title": "Balkabağı Hasadı", "desc": "Balkabağı ek, 3 balkabağı topla.", "icon": "pumpkin",
+		"event": "harvest", "filter": {"crop": "pumpkin"}, "sum": "count", "count": 3, "coins": 150, "map": "island"},
 	{"id": "m_sail_cloth", "title": "Yelken Bezi", "desc": "Ayşe Teyze'ye 3 balkabağı götür, yelken bezi diksin.", "icon": "pumpkin",
 		"event": "boat_part_earned", "filter": {"part": "sail_cloth"}, "count": 1, "coins": 150, "st": ["sail_cloth", 1], "map": "island"},
 	{"id": "m_boat2", "title": "Yelkenli Kayık", "desc": "Kayığına direk ve yelken taktır.", "icon": "boat",

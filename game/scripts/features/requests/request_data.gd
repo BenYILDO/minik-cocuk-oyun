@@ -337,7 +337,7 @@ const STORY: Dictionary = {
 	"nails": {"villager": "Can", "kind": "park_tag", "need": "", "n": 1, "item": "boat_nails", "item_n": 1,
 		"after": "m_boathouse"},
 	"sail_cloth": {"villager": "Ayşe Teyze", "kind": "deliver", "need": "crop_pumpkin", "n": 3, "item": "sail_cloth", "item_n": 1,
-		"after": "m_house4"},
+		"after": "m_pumpkin"},
 }
 const STORY_OFFER: Dictionary = {
 	"rope": "Kayık mı yapıyorsun? Bana 5 domates getir, sana sağlam bir ip öreyim!",

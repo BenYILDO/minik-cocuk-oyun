@@ -221,7 +221,7 @@ func _item_card(id: String) -> Control:
 		var l := UI.make_label("%d elmas kaldı" % left, 24, UI.COL_MUTED, true)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(l)
-		var more := UI.make_button("Elmas al", UI.COL_PURPLE, Vector2(220, 60), 26, "lock")
+		var more := UI.make_button("Elmas al", UI.COL_PURPLE, Vector2(220, 60), 26, "gift")
 		more.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		more.pressed.connect(func() -> void: open(store, "packs"))
 		v.add_child(more)

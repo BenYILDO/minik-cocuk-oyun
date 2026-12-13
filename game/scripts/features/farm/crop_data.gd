@@ -43,7 +43,7 @@ static func sell_price(id: String) -> int:
 ##   carrot, tomato : from the start
 ##   corn           : first sell quest "m_sell" (Pazar Günü) done - or house level 1 (old saves)
 ##   strawberry     : house level >= 2 (roof built)
-##   pumpkin        : house level >= 4 (garden + porch) - the LAST island-1 crop (boat chain needs it)
+##   pumpkin        : house level >= 3 (doors + windows) - the LAST island-1 crop (boat chain needs it)
 ##   watermelon     : quest "m_travel" done; exists on island 2 (autumn) only, see MAP_ONLY
 ##   cocoa          : no progress gate; exists on island 3 (winter) only
 ## Seeds already in the inventory stay plantable whatever the lock state.
@@ -51,13 +51,13 @@ const CORN_QUEST := "m_sell"
 const RULES := {
 	"corn": {"any": true, "quest": CORN_QUEST, "house": 1},
 	"strawberry": {"house": 2},
-	"pumpkin": {"house": 4},
+	"pumpkin": {"house": 3},
 	"watermelon": {"quest": "m_travel"},
 }
 const HINTS := {
 	"corn": "Pazar'da ürün satınca açılır",
 	"strawberry": "Evin çatısını (seviye 2) yapınca açılır",
-	"pumpkin": "Evin bahçe ve verandasını (seviye 4) yapınca açılır",
+	"pumpkin": "Evin kapı ve pencerelerini (seviye 3) yapınca açılır",
 	"watermelon": "Yeni adaya gidince açılır",
 }
 const SEEN_KEY := "crop_unlocks_seen"

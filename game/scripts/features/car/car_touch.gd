@@ -2,7 +2,6 @@ extends Control
 ## Arabadayken dokunmatik kontroller: sol altta ◀ ▶ direksiyon, sağ altta GAZ (üstte) ve FREN/GERİ (altta) pedalı.
 ## Her düğme çok dokunuşa duyarlı TouchButton'dır: direksiyon + gaz aynı anda basılabilir.
 ## Girdi araca `touch_throttle` / `touch_steer` olarak yazılır (CarVehicle.read_drive_input okur).
-## Araba seviyesi >= 5 iken gaz/fren pedallarının soluna TURBO düğmesi gelir ("run" eylemini basılı tutar).
 ## TouchUI oluşturur ve car_enter / car_exit'te set_active() çağırır. Boyut: ayarlardaki button_scale çarpanı
 ## (+ varsa button_scale_changed sinyali). Güvenli alan içinde kalır.
 
@@ -17,8 +16,6 @@ var btn_left: TouchUI.TouchButton
 var btn_right: TouchUI.TouchButton
 var btn_gas: TouchUI.TouchButton
 var btn_brake: TouchUI.TouchButton
-var btn_turbo: TouchUI.TouchButton   # TURBO: arabanın seviyesi >= 5 olunca görünür, "run" eylemini basılı tutar
-var _turbo_down: bool = false
 var active: bool = false
 var scale_factor: float = 1.0
 
@@ -36,9 +33,6 @@ func _ready() -> void:
 	btn_right.name = "SteerRight"
 	btn_gas.name = "Gas"
 	btn_brake.name = "Brake"
-	btn_turbo = _make("TURBO", "", Color(0.95, 0.6, 0.1), 8.0)
-	btn_turbo.name = "Turbo"
-	GameState.game_event.connect(_on_game_event)
 	scale_factor = _read_scale()
 	for sig_owner in [GameState, UI]:
 		if (sig_owner as Object).has_signal("button_scale_changed"):
@@ -87,9 +81,6 @@ func layout() -> void:
 	var rx := -(MARGIN + s.z) - ps
 	_place(btn_brake, rx, bottom - ps, ps)
 	_place(btn_gas, rx, bottom - ps - ps - gap * 0.7, ps)
-	# turbo: fren pedalının soluna (direksiyon düğmeleri ve gaz/fren ile çakışmaz)
-	_place(btn_turbo, rx - ps - gap, bottom - ps, ps)
-	refresh_turbo()
 
 
 func _place(b: Control, x: float, y: float, size_px: float) -> void:
@@ -99,32 +90,16 @@ func _place(b: Control, x: float, y: float, size_px: float) -> void:
 	b.offset_bottom = y + size_px
 
 
-func _on_game_event(ev: String, _p: Dictionary) -> void:
-	if ev == "car_upgrade" or ev == "car_buy" or ev == "car_enter":
-		refresh_turbo()
-
-
-## Turbo düğmesi yalnız araba seviyesi 5 ve üstündeyken görünür.
-func refresh_turbo() -> void:
-	if btn_turbo == null:
-		return
-	btn_turbo.visible = GameState.get_level("car_level") >= 5
-	if not btn_turbo.visible:
-		btn_turbo.reset_touch()
-
-
 func set_active(on: bool) -> void:
 	active = on
 	visible = on
-	if on:
-		refresh_turbo()
 	if not on:
 		release_all()
 
 
 ## Her parmağı unut (panel açıldı, arka plana gidildi, arabadan inildi).
 func release_all() -> void:
-	for b in [btn_left, btn_right, btn_gas, btn_brake, btn_turbo]:
+	for b in [btn_left, btn_right, btn_gas, btn_brake]:
 		if b != null:
 			(b as TouchUI.TouchButton).reset_touch()
 	_apply()
@@ -141,14 +116,6 @@ func _on_state(_down: bool) -> void:
 
 
 func _apply() -> void:
-	# "run" eylemi (car_vehicle.gd turbo için okur); klavye Shift'ini ezmemek için yalnız kendi bastığımızı bırakırız
-	var turbo := btn_turbo != null and btn_turbo.is_held()
-	if turbo and not _turbo_down:
-		_turbo_down = true
-		Input.action_press("run")
-	elif not turbo and _turbo_down:
-		_turbo_down = false
-		Input.action_release("run")
 	var veh := _vehicle()
 	if veh == null or btn_gas == null:
 		return
