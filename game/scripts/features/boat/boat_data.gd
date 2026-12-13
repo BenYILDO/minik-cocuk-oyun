@@ -15,7 +15,11 @@ const HITCH_RANGE := 14.0                     # car within this distance of HITC
 const RAMP_TOP := Vector2(-77.5, 70.5)
 const RAMP_END := Vector2(-84.0, 80.0)
 const RAMP_RANGE := 16.0                      # car with the trailer within this of the ramp centre
-const MOOR_ISLAND := Vector2(-86.5, 83.0)     # launched boat floats here (south of the pier boat)
+const MOOR_ISLAND := Vector2(-92.2, 77.3)     # launched boat moors here: the pier berth (= Layout.PIER_BOAT), reachable on foot
+const MOOR_YAW := -0.7                        # atan2(Layout.PIER_DIR.x, Layout.PIER_DIR.y): bow points out to sea
+const ROW_OUT := 9.0                          # trial row: how far the boat rows out along the pier line
+const ROW_SWAY := 3.5
+const SEAT := Vector3(0, 0.3, -0.2)           # rider position in boat-local space
 const PIER_LAMP_T := 16.8                     # metres along the pier for the "İskele Feneri"
 ## Windmill wood pile (Değirmenci trade), next to Layout.WINDMILL (62, -60).
 const WOODPILE := Vector2(55.0, -55.0)

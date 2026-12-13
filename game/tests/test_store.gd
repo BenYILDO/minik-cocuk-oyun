@@ -1,9 +1,8 @@
 extends SceneTree
 ## Run: godot --headless --path . --script res://tests/test_store.gd -- --profile=magaza
-## Fake store: gems, items, parent gate, test purchases, restore, ads, daily stamps, milestones, release lock.
+## Fake store: gems, items, test purchases, restore, ads, daily stamps, milestones, release lock.
 
 var StoreData: GDScript
-var ParentGate: GDScript
 
 var failed := false
 var gs: Node
@@ -27,7 +26,6 @@ func _frames(n: int) -> void:
 
 func _run() -> void:
 	StoreData = load("res://scripts/features/store/store_data.gd")
-	ParentGate = load("res://scripts/features/store/parent_gate.gd")
 	gs = root.get_node("GameState")
 	ui = root.get_node("UI")
 	var main: Node = (load("res://scenes/main.tscn") as PackedScene).instantiate()
@@ -35,7 +33,6 @@ func _run() -> void:
 	await _frames(5)
 	gs.call("reset_game")
 	ui.call("close_panels")
-	ParentGate.reset()
 	var store: Node = get_first_node_in_group("store_feature")
 	_check(store != null, "store feature loaded")
 	if store == null:
@@ -115,7 +112,6 @@ func _run() -> void:
 	store.call("open_panel", "packs")   # browsing is free: no gate, the panel itself opens
 	await _frames(3)
 	_check(ui.call("is_custom_open"), "packs tab opens without a gate")
-	_check(not ParentGate.is_valid(), "browsing the store never passes/asks the gate")
 	ui.call("close_panels")
 	# button size setting (HUD + touch buttons + car pedals read it)
 	_check(is_equal_approx(float(gs.call("get_button_scale")), 1.0), "button scale defaults to 1.0")
@@ -123,37 +119,31 @@ func _run() -> void:
 	_check(is_equal_approx(float((gs.get("data")["settings"] as Dictionary)["button_scale"]), 1.25), "button_scale saved in data.settings")
 	gs.call("set_button_scale", 1.0)
 
-	# 4. parent gate
-	var gate: VBoxContainer = (load("res://scripts/features/store/parent_gate.gd") as GDScript).new()
-	root.add_child(gate)
-	await _frames(2)
-	var wrong := (int(gate.get("target")) % 99) + 1
-	for ch in str(wrong):
-		gate.call("press", int(ch))
-	_check(not bool(gate.call("submit")), "wrong number does not pass")
-	for round in 2:
-		for ch in "1":
-			gate.call("press", int(ch))
-		gate.call("submit")
-	_check(bool(gate.call("is_locked")), "3 wrong answers lock the gate")
-	gate.queue_free()
-	await _frames(1)
-	StoreData.set_parent_value("gate_fail_until", 0)
-	var g2: VBoxContainer = (load("res://scripts/features/store/parent_gate.gd") as GDScript).new()
-	root.add_child(g2)
-	await _frames(2)
-	for ch in str(int(g2.get("target"))):
-		g2.call("press", int(ch))
-	_check(bool(g2.call("submit")), "right number passes")
-	_check(ParentGate.is_valid(), "gate stays open for a while")
-	g2.queue_free()
-	ParentGate.reset()
+	Engine.set_meta("store_platform", "Android")
+	StoreData.set_parent_value("ads_allowed", null)
+	_check(bool(store.call("watch_ad", "gem_well")) and ui.call("is_panel_open") and StoreData.parent()["ads_allowed"] == null,
+		"first ad permission: a simple yes/no dialog (no parent gate)")
+	ui.call("close_panels")
+	Engine.remove_meta("store_platform")
+	var gnow := int(gs.get("gems"))
+	gs.call("add_gems", 200, "test")
+	_check(StoreData.buy_with_gems("plots_plus2") == "ok" and not StoreData.refundable("plots_plus2"), "plots_plus2 bought, not refundable")
+	_check(not StoreData.refund_item("plots_plus2") and StoreData.owned("plots_plus2"), "refund_item refuses plots_plus2")
+	StoreData.buy_with_gems("barn_slot")
+	_check(not StoreData.refund_item("barn_slot") and StoreData.owned("barn_slot"), "refund_item refuses barn_slot")
+	store.call("buy_item", "golden_can")
+	_check(not bool(store.call("undo_available")) or str(store.get("_undo_id")) != "plots_plus2", "no undo window for no_undo perks")
+	var pr0: Dictionary = StoreData.premium()
+	(pr0["owned"] as Array).erase("plots_plus2")
+	(pr0["owned"] as Array).erase("barn_slot")
+	(pr0["owned"] as Array).erase("golden_can")
+	gs.call("set_data", "premium", pr0)
+	gs.call("set_data", "cosmetics", {})
+	gs.call("spend_gems", int(gs.get("gems")) - gnow, "test")
 
 	# 5. purchases
-	_check(store.call("purchase_product", "minik.elmas_60") == "gate", "no purchase without passing the gate")
-	ParentGate.mark_passed()
 	var g0 := int(gs.get("gems"))
-	_check(store.call("purchase_product", "minik.elmas_60") == "pending", "purchase starts after the gate")
+	_check(store.call("purchase_product", "minik.elmas_60") == "pending", "purchase starts at once (platform store confirms)")
 	_check(gs.get("gems") == g0 + 60, "60 gems bought")
 	_check(is_equal_approx(StoreData.month_spent(), 29.99), "month spending recorded (%.2f)" % StoreData.month_spent())
 	_check((StoreData.premium()["purchases"] as Array).size() == 1, "purchase logged")

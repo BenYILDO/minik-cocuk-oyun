@@ -7,6 +7,7 @@ extends CanvasLayer
 
 signal stroked(side: int, progress: float)
 signal finished
+signal canceled
 
 var mode: String = "row"
 var goal: int = 10
@@ -59,9 +60,27 @@ func _ready() -> void:
 		_add_btn(row, "Sağ kürek", 1, UI.COL_GREEN)
 	else:
 		_add_btn(row, "Vur!", 0, UI.COL_ORANGE)
+	if mode == "row":
+		var x: Button = UI.make_button("Vazgeç", Color(0.62, 0.62, 0.66), Vector2(170, 70), 26)
+		x.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		x.position = Vector2(-190, 24)
+		x.pressed.connect(cancel)
+		root.add_child(x)
 	var player := GameState.get_player()
 	if player != null and player.has_method("set_controls_enabled"):
 		player.call("set_controls_enabled", false, "boat_row")
+
+
+## "Vazgeç": hands the controls back and tells the owner (boat.gd puts the boat and the kid back).
+func cancel() -> void:
+	if done:
+		return
+	done = true
+	var player := GameState.get_player()
+	if player != null and is_instance_valid(player) and player.has_method("set_controls_enabled"):
+		player.call("set_controls_enabled", true, "boat_row")
+	canceled.emit()
+	queue_free()
 
 
 func _add_btn(row: HBoxContainer, text: String, side: int, col: Color) -> void:

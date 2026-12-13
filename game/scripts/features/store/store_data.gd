@@ -17,8 +17,6 @@ const AD_GEMS := 2
 const MONTHLY_LIMITS := [0, 100, 250, 500, -1]
 const DEFAULT_LIMIT := 250
 const GATE_FAIL_MAX := 3
-const GATE_LOCK_SEC := 30
-const GATE_VALID_MS := 90000   # after passing the parent gate the Packs tab stays open this long
 const UNDO_SEC := 5.0
 const FAMILY_BONUS_GEMS := 60
 
@@ -37,9 +35,9 @@ const ITEMS := {
 		"desc": "Nadir balık bulmak kolaylaşır!", "col": Color(1.0, 0.8, 0.2)},
 	"golden_bucket": {"name": "Altın Kova", "slot": "", "price": 70, "art": "golden_bucket", "tab": "alet", "perk": true,
 		"desc": "Bütün hayvanların ürününü tek dokunuşta toplar!", "col": Color(1.0, 0.8, 0.2)},
-	"plots_plus2": {"name": "Ekstra Tarla Parseli", "slot": "", "price": 60, "art": "plots", "tab": "alet", "perk": true,
+	"plots_plus2": {"name": "Ekstra Tarla Parseli", "slot": "", "price": 60, "art": "plots", "tab": "alet", "perk": true, "no_undo": true,
 		"desc": "Ada 1'de 2 parsel daha, hemen!", "col": Color(0.55, 0.8, 0.35)},
-	"barn_slot": {"name": "Ekstra Ahır Bölmesi", "slot": "", "price": 60, "art": "barn", "tab": "alet", "perk": true,
+	"barn_slot": {"name": "Ekstra Ahır Bölmesi", "slot": "", "price": 60, "art": "barn", "tab": "alet", "perk": true, "no_undo": true,
 		"desc": "Ahırda her hayvandan 1 tane daha yer!", "col": Color(0.9, 0.45, 0.35)},
 	"hat_captain": {"name": "Kaptan Şapkası", "slot": "hat", "price": 30, "art": "hat_captain", "tab": "sus",
 		"desc": "Başına tak!", "col": Color(0.2, 0.4, 0.85)},
@@ -286,10 +284,17 @@ static func buy_with_gems(id: String) -> String:
 	return "ok"
 
 
+## Items with "no_undo" are one-shot perks that change the world when bought (extra plots are opened, barn capacity
+## grows): they have no 5 s undo window and refund_item refuses them (a refund would leave the plots open / animals over capacity).
+static func refundable(id: String) -> bool:
+	var it := item(id)
+	return not it.is_empty() and not bool(it.get("no_undo", false))
+
+
 ## Undo window after a gem purchase: gives the gems back and removes the item.
 static func refund_item(id: String) -> bool:
 	var it := item(id)
-	if it.is_empty() or not owned(id):
+	if it.is_empty() or not owned(id) or not refundable(id):
 		return false
 	var p := premium()
 	(p["owned"] as Array).erase(id)

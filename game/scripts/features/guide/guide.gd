@@ -13,6 +13,7 @@ const Icons := preload("res://scripts/core/icons.gd")
 const GuideDraw := preload("res://scripts/features/guide/guide_draw.gd")
 const SD := preload("res://scripts/features/story/story_data.gd")
 const RD := preload("res://scripts/features/requests/request_data.gd")
+const WaterCan := preload("res://scripts/features/farm/water_can.gd")
 ## Story-chain targets per map: event -> world spot (HIKAYE 3.1, 4.7). Island boat spots: near the house / pier.
 const STORY_SPOTS := {
 	"island": {"boathouse_build": Vector2(58.0, 18.0), "boat_built": Vector2(58.0, 18.0), "boat_hitch": Vector2(58.0, 18.0),
@@ -194,6 +195,10 @@ func compute_target(q: Dictionary, from: Vector3) -> Dictionary:
 			else:
 				kind = "seedshop"
 		"water":
+			if WaterCan.is_empty():   # empty can: go fill it first
+				var src := WaterCan.nearest_source(get_tree(), from)
+				if src != null:
+					return _res(src.global_position, "pump")
 			var pw := _nearest_plot(["dry", "needs_water"], from)
 			if pw != null:
 				return _res(pw.global_position, "plot_dry")

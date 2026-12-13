@@ -9,7 +9,6 @@ extends Node
 
 const StoreData := preload("res://scripts/features/store/store_data.gd")
 const StorePanel := preload("res://scripts/features/store/store_panel.gd")
-const ParentGate := preload("res://scripts/features/store/parent_gate.gd")
 const FakePurchase := preload("res://scripts/features/store/fake_purchase_backend.gd")
 const FakeAd := preload("res://scripts/features/store/fake_ad_backend.gd")
 
@@ -92,17 +91,22 @@ func _gem_toast(n: int) -> void:
 
 # ---------------------------------------------------------------- panel
 func open_panel(tab: String = "dost") -> void:
-	StoreData.mark_store_seen()
+	if not StoreData.store_seen():
+		StoreData.mark_store_seen()
+		GameState.emit_event("store_seen", {})   # the HUD "Yeni!" badge listens
 	StorePanel.open(self, tab)
 
 
 # ---------------------------------------------------------------- diamond items (child-facing, no parent gate)
-## Spends gems. Returns StoreData.buy_with_gems result. On success a 5 s undo window starts.
+## Spends gems. Returns StoreData.buy_with_gems result. On success a 5 s undo window starts (not for "no_undo" perks).
 func buy_item(id: String) -> String:
 	var r := StoreData.buy_with_gems(id)
 	if r == "ok":
-		_undo_id = id
-		_undo_until = Time.get_ticks_msec() / 1000.0 + StoreData.UNDO_SEC
+		if StoreData.refundable(id):
+			_undo_id = id
+			_undo_until = Time.get_ticks_msec() / 1000.0 + StoreData.UNDO_SEC
+		else:
+			_undo_id = ""   # one-shot perks (extra plots / barn slot) cannot be undone
 		var nm := str(StoreData.item(id).get("name", ""))
 		UI.celebrate(nm, "Seninle geliyor!" if str(StoreData.item(id).get("slot", "")) == "pet" else "Hemen kullanabilirsin!", "gift")
 	return r
@@ -123,7 +127,7 @@ func undo_last() -> bool:
 
 # ---------------------------------------------------------------- real-money products (fake)
 ## Starts the purchase of `sku`. Needs a passed parent gate. cb(status) with
-## "ok" | "gate" | "disabled" | "limit" | "unknown" | "cancelled" | "failed" | "unavailable".
+## "ok" | "disabled" | "limit" | "unknown" | "cancelled" | "failed" | "unavailable".
 func purchase_product(sku: String, cb: Callable = Callable()) -> String:
 	var res := _precheck(sku)
 	if res != "ok":
@@ -150,8 +154,6 @@ func _precheck(sku: String) -> String:
 		return "unknown"
 	if not bool(purchase_backend.call("is_available")):
 		return "unavailable"
-	if not ParentGate.is_valid():
-		return "gate"
 	return StoreData.can_spend_tl(float(pr["tl"]))
 
 
@@ -166,23 +168,27 @@ func restore_purchases() -> int:
 
 # ---------------------------------------------------------------- rewarded ad (Android only, optional)
 ## Watch a rewarded ad for +2 gems. Family Pack owners get it without an ad. Returns false if not allowed right now.
-## Asks a simple yes/no the first time (no parent gate; that is for real money only) - `ads_allowed` null = not asked yet.
+## The first time (`ads_allowed` null = not asked yet) a yes/no dialog asks.
 func watch_ad(slot: String = "gem_well", done: Callable = Callable()) -> bool:
 	if not StoreData.ad_button_visible():
 		return false
 	var allowed: Variant = StoreData.parent()["ads_allowed"]
 	if allowed == null:
-		UI.open_dialog("Reklam izni", "Kısa ödüllü reklam izleyebilsin mi? (Reklamlar isteğe bağlıdır.)",
-			[{"id": "yes", "text": "Evet", "icon": "check"}, {"id": "no", "text": "Hayır", "color": UI.COL_RED}],
-			func(id: String) -> void:
-				StoreData.set_parent_value("ads_allowed", id == "yes")
-				if id == "yes":
-					_run_ad(slot, done)
-				elif done.is_valid():
-					done.call(false), null, "lock")
+		_ask_ad_permission(slot, done)
 		return true
 	_run_ad(slot, done)
 	return true
+
+
+func _ask_ad_permission(slot: String, done: Callable) -> void:
+	UI.open_dialog("Reklam izni", "Kısa ödüllü reklam izleyebilsin mi? (Reklamlar isteğe bağlıdır.)",
+		[{"id": "yes", "text": "Evet", "icon": "check"}, {"id": "no", "text": "Hayır", "color": UI.COL_RED}],
+		func(id: String) -> void:
+			StoreData.set_parent_value("ads_allowed", id == "yes")
+			if id == "yes":
+				_run_ad(slot, done)
+			elif done.is_valid():
+				done.call(false), null, "lock")
 
 
 func _run_ad(slot: String, done: Callable) -> void:

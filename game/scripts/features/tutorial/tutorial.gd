@@ -13,6 +13,7 @@ extends Node
 ## through `--script` (all headless test scripts) unless MINIK_TUTORIAL=1 forces it on (test_tutorial.gd).
 
 const View := preload("res://scripts/features/tutorial/tutorial_view.gd")
+const WaterCan := preload("res://scripts/features/farm/water_can.gd")
 
 const WALK_GOAL := 6.0
 const FLAG := "tutorial_done"
@@ -230,6 +231,10 @@ func get_target() -> Dictionary:
 			if p != null:
 				return {"pos": p.global_position, "icon": "sprout", "ok": true}
 		"water":
+			if WaterCan.is_empty():   # (the can starts full; just in case) never strand the child: point at the pump
+				var src := WaterCan.nearest_source(get_tree(), from)
+				if src != null:
+					return {"pos": src.global_position, "icon": "water", "ok": true}
 			var p2 := _nearest_plot(["dry", "needs_water"], from)
 			if p2 == null:
 				p2 = _nearest_plot(["growing", "empty"], from)

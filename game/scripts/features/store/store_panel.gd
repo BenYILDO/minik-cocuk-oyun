@@ -1,13 +1,13 @@
 extends VBoxContainer
 ## Store panel content. Tabs: "dost" (companions), "alet" (golden tools + early unlocks), "sus" (decor / cosmetics),
-## "packs" (Elmas Paketleri: real-money products, spending limit, ad permission, restore - behind the parent gate).
+## "packs" (Elmas Paketleri: real-money products, spending limit, ad permission, restore). No in-game parent gate:
+## the platform store (Play Store / App Store) asks for the password / confirmation on real-money purchases.
 ## "closet" (everything owned, wear / take off) is still reachable by id. "gems" is an alias of "dost".
 ##   StorePanel.open(store_node, "dost")
 ## Picture first: every card has a big drawn picture (StoreArt), prices are gem pictures + numbers.
 
 const StoreData := preload("res://scripts/features/store/store_data.gd")
 const StoreArt := preload("res://scripts/features/store/store_art.gd")
-const ParentGate := preload("res://scripts/features/store/parent_gate.gd")
 
 var store: Node = null
 var tab: String = "dost"
@@ -57,7 +57,7 @@ func _clear() -> void:
 func _build() -> void:
 	_clear()
 	_build_tabs()
-	if store != null and bool(store.call("undo_available")):
+	if store != null and bool(store.call("undo_available")) and StoreData.refundable(str(store.get("_undo_id"))):
 		_build_undo()
 	match tab:
 		"closet":
@@ -245,7 +245,8 @@ func _confirm_buy(id: String) -> void:
 	box.add_theme_constant_override("separation", 8)
 	box.add_child(holder)
 	box.add_child(row)
-	UI.open_dialog("Alalım mı?", str(it["name"]),
+	var ask := str(it["name"]) if StoreData.refundable(id) else "%s\nBir kere alınır, geri alınmaz." % str(it["name"])
+	UI.open_dialog("Alalım mı?", ask,
 		[{"id": "yes", "text": "Evet", "icon": "check"}, {"id": "no", "text": "Hayır", "color": UI.COL_RED}],
 		func(choice: String) -> void:
 			if choice == "yes":
@@ -356,15 +357,15 @@ func _product_card(sku: String) -> Control:
 	return parts[0]
 
 
-## The ONLY place the parent gate is asked: real money. One small question, then the (fake) purchase.
+## Real-money purchase: straight to the platform store, which shows its own confirmation / password.
 func _confirm_product(sku: String) -> void:
-	var pr: Dictionary = StoreData.PRODUCTS[sku]
-	var why := "%s  -  %s" % [str(pr["name"]), StoreData.tl_text(float(pr["tl"]))]
-	ParentGate.open(why, func() -> void:
-		store.call("purchase_product", sku, func(_st: String) -> void:
-			ParentGate.reset()
-			open(store, "packs")),
-		func() -> void: open(store, "packs"))
+	store.call("purchase_product", sku, func(_st: String) -> void: open(store, "packs"))
+
+
+## Parent-corner setting change, then the packs tab is rebuilt.
+func _change_setting(_why: String, change: Callable) -> void:
+	change.call()
+	_build()
 
 
 func _parent_corner() -> Control:
@@ -379,23 +380,23 @@ func _parent_corner() -> Control:
 	v.add_child(row)
 	var lim := UI.make_button("Aylık sınır: %s" % StoreData.limit_text(StoreData.monthly_limit()), UI.COL_BLUE, Vector2(330, 64), 24)
 	lim.pressed.connect(func() -> void:
-		StoreData.set_parent_value("monthly_limit_tl", StoreData.next_limit())
-		_build())
+		_change_setting("Aylık sınır", func() -> void:
+			StoreData.set_parent_value("monthly_limit_tl", StoreData.next_limit())))
 	row.add_child(lim)
 	var on := StoreData.purchases_enabled()
 	var en := UI.make_button("Satın alma: %s" % ("Açık" if on else "Kapalı"), UI.COL_GREEN if on else UI.COL_RED, Vector2(300, 64), 24)
 	en.pressed.connect(func() -> void:
-		StoreData.set_parent_value("purchases_enabled", not on)
-		_build())
+		_change_setting("Satın alma açık/kapalı", func() -> void:
+			StoreData.set_parent_value("purchases_enabled", not StoreData.purchases_enabled())))
 	row.add_child(en)
 	if StoreData.platform() == "Android":
 		var a: Variant = StoreData.parent()["ads_allowed"]
 		var txt := "Reklam: sorulmadı" if a == null else ("Reklam: izinli" if bool(a) else "Reklam: kapalı")
 		var ab := UI.make_button(txt, UI.COL_ORANGE, Vector2(300, 64), 24)
 		ab.pressed.connect(func() -> void:
-			var cur: Variant = StoreData.parent()["ads_allowed"]
-			StoreData.set_parent_value("ads_allowed", true if cur == null else not bool(cur))
-			_build())
+			_change_setting("Reklam izni", func() -> void:
+				var cur: Variant = StoreData.parent()["ads_allowed"]
+				StoreData.set_parent_value("ads_allowed", true if cur == null else not bool(cur))))
 		row.add_child(ab)
 	var rs := UI.make_button("Geri yükle", UI.COL_PURPLE, Vector2(240, 64), 24)
 	rs.pressed.connect(func() -> void:

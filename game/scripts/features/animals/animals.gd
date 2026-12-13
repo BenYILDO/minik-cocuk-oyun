@@ -111,6 +111,7 @@ func count_of(type: String) -> int:
 	return n
 
 
+## "barn_slot" is "no_undo" (never refunded), so capacity can not shrink below the animals already owned.
 func slots_of(type: String) -> int:
 	return AnimalData.slots(maxi(barn_level(), 1), type) + (1 if StoreData.has_perk("barn_slot") else 0)
 

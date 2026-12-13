@@ -55,6 +55,8 @@ var _inside: bool = false
 var _busy: bool = false
 var _row: CanvasLayer
 var _row_tw: Tween
+var _rider: Node3D                # the player while sitting in the boat (trial row)
+var _row_prev := Vector3.ZERO
 var _panel: String = ""
 var _t: float = 0.0
 var _hint_t: float = 0.0
@@ -219,7 +221,7 @@ func _refresh_island() -> void:
 		_ramp_ia.enabled = bool(st["on_trailer"]) and not bool(st["launched"])
 	_set_lamp(bool(st["launched"]))
 	if bool(st["launched"]) and _moored == null:
-		_spawn_moored(Vector3(BoatData.MOOR_ISLAND.x, WATER_Y, BoatData.MOOR_ISLAND.y), -0.6)
+		_spawn_moored(Vector3(BoatData.MOOR_ISLAND.x, WATER_Y, BoatData.MOOR_ISLAND.y), BoatData.MOOR_YAW)
 	if _moored != null:
 		(_moored.get_child(0) as MeshInstance3D).mesh = BoatModel.boat(maxi(1, level()), BoatData.paint_color(st))
 		_moor_ia.set_prompt(_moor_prompt())
@@ -375,7 +377,7 @@ func _moor_prompt() -> String:
 		return "Kürek çek"
 	if level() < 2:
 		return "Kayığı yelkenli yap"
-	return "Kayığım"
+	return "Yelken aç"
 
 
 # ================================================================ boathouse lot
@@ -735,7 +737,7 @@ func launch(force: bool = false) -> bool:
 	var tw := create_tween()
 	tw.tween_property(_moored, "position", Vector3(e.x, WATER_Y, e.y), 1.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_property(_moored, "position", Vector3(BoatData.MOOR_ISLAND.x, WATER_Y, BoatData.MOOR_ISLAND.y), 1.4).set_trans(Tween.TRANS_SINE)
-	tw.parallel().tween_property(_moored, "rotation:y", -0.6, 1.4)
+	tw.parallel().tween_property(_moored, "rotation:y", BoatData.MOOR_YAW, 1.4)
 	tw.finished.connect(func() -> void:
 		_moor_base = _moored.position
 		_moor_ia.enabled = true
@@ -761,49 +763,142 @@ func open_moored() -> void:
 	elif level() < 2:
 		open_sv2()
 	else:
-		UI.open_dialog("Yelkenlim", "Yelkenlin hazır! İskelenin ucundan yelken aç.", [], Callable(), null, "boat")
+		# the single entry on the island: the travel feature's "Yelken aç" menu
+		var tr := get_tree().get_first_node_in_group("travel") if is_inside_tree() else null
+		if tr != null and tr.has_method("open_sail_menu"):
+			tr.call("open_sail_menu")
+		else:
+			UI.open_dialog("Yelkenlim", "Yelkenin hazır! Yelken açabilirsin.", [], Callable(), null, "boat")
 
 
 func start_row() -> bool:
-	if not bool(st["launched"]) or _row != null:
+	if not bool(st["launched"]) or _row != null or _moored == null:
 		return false
 	_row = RowUI.new()
 	_row.setup("row", BoatData.ROW_STROKES)
 	_row.stroked.connect(_row_step)
 	_row.finished.connect(finish_row)
+	_row.canceled.connect(cancel_row)
+	_row.tree_exited.connect(_on_row_gone.bind(_row))
 	get_tree().root.add_child(_row)
+	_board()
 	return true
 
 
-## Small loop around the mooring point (progress 0..1 = one full circle).
+## The player sits in the boat: body parked (no physics, no input), carried along every frame.
+func _board() -> void:
+	var player := GameState.get_player()
+	if player == null:
+		return
+	_rider = player
+	if player.has_method("set_controls_enabled"):
+		player.call("set_controls_enabled", false, "boat_row")
+	if player.has_method("set_body_visible"):
+		player.call("set_body_visible", false)
+		var vis: Variant = player.get("visual")
+		if vis is Node3D:
+			(vis as Node3D).visible = true   # stays visible, sitting in the boat
+	_seat_rider()
+	_row_prev = _moored.position
+
+
+func _seat_rider() -> void:
+	if _rider == null or not is_instance_valid(_rider) or _moored == null:
+		return
+	var p := _moored.global_transform * BoatData.SEAT
+	if _rider.has_method("teleport"):
+		_rider.call("teleport", p)
+	else:
+		_rider.global_position = p
+	_rider.rotation.y = _moored.rotation.y
+
+
+## Back on the pier (safe ground next to the boat), controls restored.
+func _dismount() -> void:
+	var player := _rider
+	_rider = null
+	if player == null or not is_instance_valid(player):
+		return
+	if player.has_method("set_body_visible"):
+		player.call("set_body_visible", true)
+	var d := Layout.PIER_DIR.normalized()
+	var p := BoatData.MOOR_ISLAND - d * 3.2
+	var pos := Vector3(p.x, maxf(_gy(p.x, p.y), 0.6) + 0.4, p.y)
+	if player.has_method("teleport"):
+		player.call("teleport", pos)
+	else:
+		player.global_position = pos
+	if player.has_method("set_controls_enabled"):
+		player.call("set_controls_enabled", true, "boat_row")
+
+
+func row_path(pr: float) -> Vector3:
+	var d := Layout.PIER_DIR.normalized()
+	var fwd := Vector3(d.x, 0, d.y)
+	var side := Vector3(d.y, 0, -d.x)
+	var base := Vector3(BoatData.MOOR_ISLAND.x, WATER_Y, BoatData.MOOR_ISLAND.y)
+	var u := clampf(pr, 0.0, 1.0)
+	return base + fwd * BoatData.ROW_OUT * sin(PI * u) + side * BoatData.ROW_SWAY * sin(TAU * u) * sin(PI * u)
+
+
+## Purposeful loop: out along the pier line and back to the berth (progress 0..1).
 func _row_step(side: int, pr: float) -> void:
 	if _moored == null:
 		return
-	var a := pr * TAU
-	var c := Vector3(BoatData.MOOR_ISLAND.x, WATER_Y, BoatData.MOOR_ISLAND.y) + Vector3(-3.0, 0, 0)
-	var target := c + Vector3(cos(a) * 3.0, 0, sin(a) * 3.0)
+	var target := row_path(pr)
+	var mv := target - _row_prev
 	if _row_tw != null and _row_tw.is_valid():
 		_row_tw.kill()
-	_row_tw = create_tween()
-	_row_tw.tween_property(_moored, "position", target, 0.3)
-	_moored.rotation.y = -a + side * 0.08
+	_row_tw = create_tween().set_parallel(true)
+	_row_tw.tween_property(_moored, "position", target, 0.35).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	if Vector2(mv.x, mv.z).length() > 0.05:
+		var yaw := lerp_angle(_moored.rotation.y, atan2(mv.x, mv.z), 1.0)
+		_row_tw.tween_property(_moored, "rotation:y", _moored.rotation.y + angle_difference(_moored.rotation.y, yaw), 0.35)
+	_moored.rotation.z = side * 0.06
+	_row_prev = target
 
 
-func finish_row() -> void:
-	_row = null
-	if bool(st["rowed"]):
-		return
-	st["rowed"] = true
-	_save()
+func _park_boat() -> void:
 	if _row_tw != null and _row_tw.is_valid():
 		_row_tw.kill()
 	_row_tw = null
 	if _moored != null:
 		_moored.position = _moor_base
+		_moored.rotation = Vector3(0, BoatData.MOOR_YAW, 0)
+
+
+func finish_row() -> void:
+	_row = null
+	_park_boat()
+	_dismount()
+	if bool(st["rowed"]):
+		return
+	st["rowed"] = true
+	_save()
 	GameState.emit_event("boat_row", {})
 	if map_id == "island":
 		_refresh_island()
 	UI.celebrate("Süper kürekçi!", "Kayığını yelkenli yapabilirsin.", "boat")
+
+
+## Closed early: boat back to the berth, player back on the pier, trial still open.
+func cancel_row() -> void:
+	var r := _row
+	_row = null
+	if r != null and is_instance_valid(r):
+		r.queue_free()
+	_park_boat()
+	_dismount()
+
+
+func _on_row_gone(gone: Node) -> void:
+	if _row == gone:
+		cancel_row()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED and _row != null:
+		cancel_row()
 
 
 func open_sv2() -> void:
@@ -1074,8 +1169,26 @@ func upgrade_sv3() -> bool:
 
 
 # ================================================================ events + per-frame
+## The dealer (car.gd) may have written trailer_owned: one trailer, never bought twice.
+func _sync_trailer_from_data() -> void:
+	var raw: Variant = GameState.get_data(BoatData.SAVE_KEY, null)
+	if typeof(raw) != TYPE_DICTIONARY:
+		return
+	var d: Dictionary = raw
+	if (bool(d.get("trailer_owned", false)) or bool(d.get("trailer", false))) and not bool(st["trailer"]):
+		st["trailer"] = true
+		st["trailer_owned"] = true
+		_save()
+		if map_id == "island":
+			_refresh_island()
+		if _panel == "bench" and UI.is_panel_open():
+			UI.refresh_panel(bench_items())
+
+
 func _on_game_event(ev: String, payload: Dictionary) -> void:
 	match ev:
+		"trailer_buy":
+			_sync_trailer_from_data()
 		"boat_part_reward":
 			var p := BoatData.part(str(payload.get("part", "")))
 			if not p.is_empty():
@@ -1094,13 +1207,18 @@ func _on_game_event(ev: String, payload: Dictionary) -> void:
 					_toast("Evinin yanında kayıkhane arsası açıldı!", "hammer")
 
 
-func _on_data_changed(key: String, _v: Variant) -> void:
+func _on_data_changed(key: String, v: Variant) -> void:
+	# someone else (a dealer fallback, an old save loader) wrote data "boat": never let our in-memory state lose it
+	if key == BoatData.SAVE_KEY and typeof(v) == TYPE_DICTIONARY and not is_same(v, st):
+		_sync_trailer_from_data()
 	if key == "car_level" and map_id == "island" and _panel == "bench" and UI.is_panel_open():
 		UI.refresh_panel(bench_items())
 
 
 func _process(delta: float) -> void:
 	_t += delta
+	if _rider != null:
+		_seat_rider()
 	if _moored != null and map_id == "island" and not _busy and _row == null:
 		_moored.position.y = _moor_base.y + 0.1 + sin(_t * 1.6) * 0.06
 		_moored.rotation.z = sin(_t * 1.3) * 0.04

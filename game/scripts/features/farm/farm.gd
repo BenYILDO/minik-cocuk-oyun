@@ -11,6 +11,7 @@ const HouseParts := preload("res://scripts/features/house/house_parts.gd")
 const SignBuilder := preload("res://scripts/core/sign_builder.gd")
 const Props := preload("res://scripts/world/props.gd")
 const StoreData := preload("res://scripts/features/store/store_data.gd")
+const WaterCan := preload("res://scripts/features/farm/water_can.gd")
 
 const SPACING := 2.6
 const START_UNLOCKED := 6
@@ -99,6 +100,7 @@ func _ready() -> void:
 
 ## Ekstra Tarla Parseli (gem item): once bought, unlocks the next 2 locked plots of this farm for free (an early
 ## unlock only: the same plots can still be bought with coins). Applied once per save ("plots_plus2_applied").
+## The item is "no_undo" (StoreData.refundable): no 5 s refund, so the opened plots can never be left open after a refund.
 func _apply_extra_plots() -> void:
 	if autumn or not StoreData.has_perk("plots_plus2"):
 		return
@@ -160,6 +162,7 @@ func skip_time(seconds: float) -> void:
 		return
 	for p in all_plots():
 		(p as Node).call("fast_forward", seconds)
+	WaterCan.refill()   # a night's sleep: the can is full again in the morning (never strands a child)
 	save_data()
 
 
@@ -191,14 +194,53 @@ func _build_stalls() -> void:
 	add_child(market)
 	_market_ia = _make_ia(market, "Pazar", Vector3(0, 1.0, 1.8), 2.2)
 	_market_ia.interacted.connect(func(_p: Node) -> void: open_market())
-	if not autumn:
-		var pump := Stalls.build_pump()
-		pump.position = _ground(_pump_pos)
-		add_child(pump)
-		var ia := _make_ia(pump, "Su doldur", Vector3(0, 0.8, 0.6), 1.8)
-		ia.interacted.connect(func(_p: Node) -> void:
-			can_full = true
-			UI.toast("Kova su doldu!", Color(0.5, 0.8, 1.0)))
+	# water source for the watering can: island = the pump beside the field, autumn = a pump east of the plots
+	var pump := Stalls.build_pump()
+	pump.position = _ground(_pump_pos if not autumn else Vector3(_center.x + 5.6, 0, _center.z))
+	pump.add_to_group(WaterCan.GROUP)
+	add_child(pump)
+	var ia := _make_ia(pump, "Kabı doldur", Vector3(0, 0.8, 0.6), 1.8)
+	ia.interacted.connect(func(_p: Node) -> void: refill_can())
+
+
+## Fills the watering can at the pump (splash toast + haptics); a full can just says so.
+func refill_can() -> int:
+	var added := WaterCan.refill()
+	if added > 0:
+		can_full = true
+		Haptics.play("medium")
+		UI.toast("Kap su doldu!", Color(0.5, 0.8, 1.0))
+		_splash()
+	else:
+		UI.toast("Kabın zaten dolu!", Color(0.5, 0.8, 1.0))
+	return added
+
+
+func _splash() -> void:
+	var pl: Node3D = GameState.get_player()
+	if pl == null or not pl.is_inside_tree():
+		return
+	var ps := CPUParticles3D.new()
+	ps.amount = 24
+	ps.lifetime = 0.6
+	ps.one_shot = true
+	ps.explosiveness = 0.9
+	ps.direction = Vector3.UP
+	ps.spread = 50.0
+	ps.initial_velocity_min = 1.5
+	ps.initial_velocity_max = 3.0
+	ps.gravity = Vector3(0, -9, 0)
+	var pm := SphereMesh.new()
+	pm.radius = 0.05
+	pm.height = 0.1
+	pm.radial_segments = 4
+	pm.rings = 2
+	ps.mesh = pm
+	ps.material_override = Props.mat_unshaded(Color(0.4, 0.7, 1.0))
+	add_child(ps)
+	ps.global_position = pl.global_position + Vector3(0, 0.8, 0)
+	ps.emitting = true
+	get_tree().create_timer(1.2).timeout.connect(ps.queue_free)
 
 
 func _make_ia(parent: Node3D, prompt: String, pos: Vector3, radius: float) -> Interactable:

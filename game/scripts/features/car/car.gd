@@ -56,17 +56,26 @@ func _ready() -> void:
 		vehicle.place(pos, yaw)
 	_refresh_owned()
 	GameState.game_event.connect(_on_game_event)
+	GameState.data_changed.connect(_on_data_changed)
 
 
 func _on_game_event(ev: String, _p: Dictionary) -> void:
-	if ev == "store_grant" or ev == "store_equip" or ev == "car_upgrade" or ev == "car_buy":
+	if ev == "store_grant" or ev == "store_equip" or ev == "store_unequip" or ev == "store_refund" or ev == "car_upgrade" or ev == "car_buy":
+		_refresh_legend()
+
+
+## Equip / unequip / refund all write "cosmetics" or "premium" (unequip emits no event).
+func _on_data_changed(key: String, _v: Variant) -> void:
+	if key == "cosmetics" or key == "premium":
 		_refresh_legend()
 
 
 ## Efsane seviye: Yıldız Turbo (elmasla alınan) sahipliği + 5. seviye araba = arabanın gerçek en hızlı kademesi.
 func _refresh_legend() -> void:
 	if vehicle != null:
-		vehicle.legend = StoreData.owned("car_legend") and GameState.get_level("car_level") >= 5
+		# same rule as the look (cosmetics.gd): speed only while the legend is worn AND usable
+		vehicle.legend = StoreData.usable("car_legend") and StoreData.equipped("car_legend") == "car_legend" \
+				and GameState.get_level("car_level") >= 5
 
 
 func is_owned() -> bool:
@@ -210,7 +219,9 @@ func _shop_items() -> Array:
 
 func trailer_owned() -> bool:
 	var b: Variant = GameState.get_data("boat", {})
-	return typeof(b) == TYPE_DICTIONARY and bool((b as Dictionary).get("trailer_owned", false))
+	if typeof(b) != TYPE_DICTIONARY:
+		return false
+	return bool((b as Dictionary).get("trailer_owned", false)) or bool((b as Dictionary).get("trailer", false))
 
 
 func _trailer_item() -> Dictionary:
@@ -252,13 +263,21 @@ func on_shop_select(id: String) -> void:
 	elif id == "trailer":
 		if lvl < 1 or trailer_owned():
 			return
-		if not GameState.spend_coins(TRAILER_PRICE, "trailer"):
-			UI.toast("Yetersiz altın!", Color(1, 0.4, 0.3))
-			return
-		var b: Dictionary = (GameState.get_data("boat", {}) as Dictionary).duplicate(true)
-		b["trailer_owned"] = true
-		GameState.set_data("boat", b)
-		GameState.emit_event("buy", {"item": "trailer", "price": TRAILER_PRICE})
+		# one source of truth: the boat feature (when loaded) owns the purchase, so its in-memory state never overwrites it
+		var bf := get_tree().get_first_node_in_group("boat_feature")
+		if bf != null and bf.has_method("buy_trailer"):
+			if not bool(bf.call("buy_trailer")):
+				return
+		else:
+			if not GameState.spend_coins(TRAILER_PRICE, "trailer"):
+				UI.toast("Yetersiz altın!", Color(1, 0.4, 0.3))
+				return
+			var raw: Variant = GameState.get_data("boat", {})
+			var b: Dictionary = (raw as Dictionary).duplicate(true) if typeof(raw) == TYPE_DICTIONARY else {}
+			b["trailer_owned"] = true
+			b["trailer"] = true
+			GameState.set_data("boat", b)
+			GameState.emit_event("buy", {"item": "trailer", "price": TRAILER_PRICE})
 		GameState.emit_event("trailer_buy", {})
 		UI.toast("Römork senin!", Color(0.5, 1, 0.5))
 	elif id.begins_with("up"):

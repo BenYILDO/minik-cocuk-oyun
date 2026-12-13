@@ -59,7 +59,4 @@ func _run() -> void:
 	store.call("open_panel", "packs")
 	await _frames(5)
 	await _shot("store_packs")
-	var G: GDScript = load("res://scripts/features/store/parent_gate.gd")
-	G.call("open", "Aile Paketi  -  99,99 TL", func() -> void: pass)
-	await _shot("gate")
 	quit()

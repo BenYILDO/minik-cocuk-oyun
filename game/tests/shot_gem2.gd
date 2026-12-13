@@ -70,8 +70,6 @@ func _run() -> void:
 	store.call("open_panel", "alet")
 	await _shot("gem2_tab_alet_owned", true)
 	ui.close_panels()
-	var gate_cls: GDScript = load("res://scripts/features/store/parent_gate.gd")
-	gate_cls.call("mark_passed")
 	store.call("open_panel", "packs")
 	await _shot("gem2_tab_packs", true)
 	ui.close_panels()

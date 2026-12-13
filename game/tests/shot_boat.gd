@@ -102,6 +102,8 @@ func _run() -> void:
 	await create_timer(3.5).timeout
 	_hide_ui(true)
 	await _shot("boat_07_launched", Vector3(rt.x + 6, 9, rt.y - 4), Vector3(BD.MOOR_ISLAND.x, -0.4, BD.MOOR_ISLAND.y - 4))
+	# the single boat at the pier berth, seen from the pier
+	await _shot("boat_075_berth", Vector3(BD.MOOR_ISLAND.x + 7, 3.5, BD.MOOR_ISLAND.y - 2), Vector3(BD.MOOR_ISLAND.x, 0.2, BD.MOOR_ISLAND.y))
 	# three boat levels side by side (for the model look)
 	var row := Node3D.new()
 	root.add_child(row)

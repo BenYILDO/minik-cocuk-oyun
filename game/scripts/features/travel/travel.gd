@@ -145,6 +145,8 @@ func _refresh_boats() -> void:
 			(bd["root"] as Node3D).add_child(boat)
 			bd["boat"] = boat
 		(bd["it"] as Area3D).set("prompt", "Yelken aç" if show else "İskele")
+		# island 1: boat.gd's boat owns the single interaction (row -> sail upgrade -> "Yelken aç" via open_sail_menu)
+		(bd["it"] as Area3D).set("enabled", not (map_id == "island" and (ext & (1 << i)) != 0))
 	_boat = _berths[0].get("boat") if not _berths.is_empty() else null
 	if _sign != null and is_instance_valid(_sign):
 		_sign.queue_free()
@@ -174,7 +176,8 @@ func _external_boat_mask() -> int:
 				continue
 			var a := on.global_position
 			var b := root.global_position
-			if Vector2(a.x - b.x, a.z - b.z).length() < EXT_BOAT_RADIUS:
+			# island 1: boat.gd moors its boat at this berth (or is still launching it there): it is the one boat
+			if map_id == "island" or Vector2(a.x - b.x, a.z - b.z).length() < EXT_BOAT_RADIUS:
 				mask |= 1 << i
 				break
 	return mask
@@ -322,6 +325,11 @@ func destinations() -> Array:
 # ---------------------------------------------------------------- dialog
 
 func _on_interacted(_player: Node) -> void:
+	open_sail_menu()
+
+
+## The "Yelken aç" menu (also called by boat.gd's moored boat once the boat is sail-ready).
+func open_sail_menu() -> void:
 	if _busy:
 		return
 	_sync_unlocks(true)

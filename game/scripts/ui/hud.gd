@@ -10,6 +10,7 @@ const SettingsPanel := preload("res://scripts/ui/settings_panel.gd")
 const StoreHud := preload("res://scripts/features/store/store_hud.gd")
 const StoreArt := preload("res://scripts/features/store/store_art.gd")
 const StoreData := preload("res://scripts/features/store/store_data.gd")
+const WaterCanHud := preload("res://scripts/features/farm/water_can_hud.gd")
 
 const HUD_BTN := 66.0   # top-right icon button size at "Orta" (720p reference); x GameState.get_button_scale()
 const HUD_EYE := 40.0   # small hide/show-guide icon on the quest card
@@ -212,6 +213,7 @@ func _build_top_left() -> void:
 	tv.add_child(_guide_row)
 	_tracker.visible = false
 	vb.add_child(_tracker)
+	vb.add_child(WaterCanHud.new())   # watering-can level (drops); hidden until something is planted
 
 
 ## Tap on the diamond half of the money capsule -> store.

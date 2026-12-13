@@ -8,6 +8,7 @@ const Props := preload("res://scripts/world/props.gd")
 const SignBuilder := preload("res://scripts/core/sign_builder.gd")
 const PlotTimer := preload("res://scripts/features/farm/plot_timer.gd")
 const StoreData := preload("res://scripts/features/store/store_data.gd")
+const WaterCan := preload("res://scripts/features/farm/water_can.gd")
 
 const SOIL_DRY := Color(0.48, 0.32, 0.18)
 const SOIL_WET := Color(0.26, 0.16, 0.09)
@@ -264,19 +265,34 @@ func plant(crop: String) -> bool:
 	return true
 
 
+## One watering action = ONE can charge. Empty can: no water, friendly hint (the guide / tutorial point at the pump).
+## Golden can: the same single charge also waters the 3x3 block around the plot. Every plot that actually gets
+## water emits its own "water" event ({"count": 1}), so a "water N plots" quest counts plots watered.
 func water() -> bool:
+	var st := get_state()
+	if st != "dry" and st != "needs_water":
+		return false
+	if WaterCan.is_empty():
+		Haptics.play("light")
+		UI.toast("Kabın boş! Sudan doldur.", Color(0.5, 0.8, 1.0))
+		return false
 	if not _water_one(true):
 		return false
-	# Altın Sulama Kabı: one watering waters the whole 3x3 block around this plot
+	var n := 1
 	if StoreData.has_perk("golden_can") and farm != null and farm.has_method("all_plots"):
 		for o in farm.call("all_plots"):
-			var n := o as Node3D
-			if n != null and n != self and n.global_position.distance_to(global_position) <= SIZE * 1.9:
-				n.call("_water_one", false)
+			var nb := o as Node3D
+			if nb != null and nb != self and nb.global_position.distance_to(global_position) <= SIZE * 1.9:
+				if bool(nb.call("_water_one", false)):
+					n += 1
+	WaterCan.use()
+	if n > 1:
+		UI.toast("Sulandı! %d parsel" % n, Color(0.5, 0.8, 1.0))
 	return true
 
 
-## Waters this plot once. Golden can: the watering also gives a 20 % head start on this phase.
+## Waters this plot once (no can bookkeeping). Golden can: the phase also runs 20 % faster
+## (t is set back by phase - phase / 1.2, i.e. about a 16.7 % head start; balance unchanged).
 func _water_one(feedback: bool) -> bool:
 	var st0 := get_state()
 	if st0 != "dry" and st0 != "needs_water":
@@ -287,7 +303,7 @@ func _water_one(feedback: bool) -> bool:
 		var info: Dictionary = CropData.CROPS[get_crop()]
 		var phase := float(info["grow"]) / float(info["waters"])
 		data["t"] = GameState.now() - (phase - phase / (1.0 + StoreData.GOLDEN_CAN_BONUS))
-	GameState.emit_event("water", {})
+	GameState.emit_event("water", {"count": 1})
 	_play_water_anim()
 	if feedback:
 		Haptics.play("light")

@@ -31,12 +31,26 @@ func _ready() -> void:
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	add_child(_label)
 	_shown = GameState.gems
+	_badge = UI.make_label("Yeni!", 18, Color.WHITE, true)
+	_badge.position = Vector2(-4, -16)
+	_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_gem.add_child(_badge)
 	GameState.gems_changed.connect(_on_gems)
+	GameState.game_event.connect(func(ev: String, _p: Dictionary) -> void:
+		if ev == "store_seen":
+			_update_badge())
 	_update_visible()
 
 
 func _update_visible() -> void:
 	visible = StoreData.hud_unlocked()
+	_update_badge()
+
+
+## "Yeni!" on the diamond until the store was opened ANY way (HUD button, capsule tap, a hint, ...): store.gd emits "store_seen".
+func _update_badge() -> void:
+	if _badge != null:
+		_badge.visible = not StoreData.store_seen()
 
 
 func _on_gems(g: int) -> void:

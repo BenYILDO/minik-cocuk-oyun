@@ -86,6 +86,7 @@ func _refresh_cat() -> void:
 	var id := StoreData.active_pet()
 	var want := id.substr(4) if id != "" else ""
 	if has_pet() and want != pet_kind:
+		remove_child(pet)   # out of the tree first so the new pet keeps a clean name (no "@Cat@2")
 		pet.queue_free()
 		pet = null
 		cat_model = null
