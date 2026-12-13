@@ -41,12 +41,17 @@ func _process(_d: float) -> bool:
 		feat._on_menu_select("feed")
 		feat._on_menu_select("water")
 		_p("data=%s" % str(gs.get_data("dog")))
+		_p("default state=%s (pet/roam expected, never follow)" % dog.get_state_name())
 		return false
 	var t := Engine.get_physics_frames() - t0   # physics frames
 	if t == last:
 		return false
 	last = t
-	if t > 120 and t < 900 and t % 60 == 0:
+	if t == 300:
+		_p("call -> %s state=%s called=%s" % [feat.call_dog(), dog.get_state_name(), dog.is_called()])
+	elif t == 900:
+		_p("after call window state=%s called=%s dist=%.1f" % [dog.get_state_name(), dog.is_called(), dog.global_position.distance_to(player.global_position)])
+	elif t > 120 and t < 900 and t % 60 == 0:
 		player.global_position += Vector3(3.0, 0, 0)   # walk away ~3 m/s
 		_p("t=%ds dist=%.1f state=%s" % [t / 60, dog.global_position.distance_to(player.global_position), dog.get_state_name()])
 	elif t == 1000:

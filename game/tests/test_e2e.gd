@@ -107,6 +107,19 @@ func _run() -> void:
 	dogf.call("buy_item", "kennel")
 	ui.call("close_panels")
 	check(bool(dogf.call("owned")), "dog owned")
+	var dg: Node3D = dogf.get("dog")
+	check(dg != null and dg.call("get_state_name") != "follow", "dog roams freely by default (not glued to the player)")
+	check(not bool(dg.call("is_called")), "dog not called by default")
+	await wait(0.3)
+	var call_btn_visible := false
+	for n in root.find_children("*", "CanvasLayer", true, false):
+		if n.has_method("_on_call_dog"):
+			call_btn_visible = bool(n.get("_call_btn").visible)
+	check(call_btn_visible, "Cagir (call dog) HUD button visible once dog is owned")
+	check(bool(dogf.call("call_dog")), "call_dog makes the dog follow")
+	check(dg.call("get_state_name") == "follow" and bool(dg.call("is_called")), "called dog is in follow state")
+	check(not bool(dogf.call("call_dog")), "calling again sends the dog back to roaming")
+	check(dg.call("get_state_name") == "roam", "dog back to roam after second call")
 
 	# --- car: buy, then enter/exit with real E presses
 	var carf := root.get_tree().get_first_node_in_group("car_feature")
@@ -115,6 +128,8 @@ func _run() -> void:
 	await wait(0.3)
 	var veh: Node3D = carf.get("vehicle")
 	await go_near(veh.global_position, Vector3(-1, 0, 0) * 1.5)
+	dg.global_position = player().global_position + Vector3(0.4, 0.2, 0)   # dog right next to the player
+	await wait(0.2)
 	await press_e()
 	check(bool(carf.get("driving")), "E next to the car enters it")
 	await wait(0.5)

@@ -1,5 +1,5 @@
 extends SceneTree
-## Run: Godot --path . --resolution 960x540 --script res://tests/shot_car.gd -- <out_dir>
+#
 
 var out_dir := "user://shots"
 var gs: Node
@@ -21,10 +21,13 @@ func _look(level: int, from: Vector3) -> void:
 
 func _process(_d: float) -> bool:
 	frame += 1
+	if frame == 20 and get_first_node_in_group("car_feature") == null:
+		frame = 19      # dünya henüz yüklenmedi: araba özelliği gelene kadar bekle
+		return false
 	if frame > 5 and root.get_node("UI").is_panel_open(): root.get_node("UI").close_panels()
 	if frame == 1:
 		var args := OS.get_cmdline_user_args()
-		if args.size() > 0:
+		if args.size() > 0 and not args[0].begins_with("--"):
 			out_dir = args[0]
 		DirAccess.make_dir_recursive_absolute(out_dir)
 		gs = root.get_node("GameState")
@@ -52,16 +55,32 @@ func _process(_d: float) -> bool:
 		cam.look_at(Vector3(-14, 1.5, -10))
 	elif frame == 170: _shot("dealer")
 	elif frame == 171:
+		# Arabaya bin: oyuncu hazır olmalı; ana kamera rig'e geçsin, panel kapalı olsun.
 		root.get_node("UI").close_panels()
+		print("enter_car owned=", car.is_owned(), " player=", gs.get_player())
 		car.enter_car()
+		print("driving=", car.driving)
 		var rig := get_first_node_in_group("camera_rig")
 		rig.camera.make_current()
+		cam.queue_free()
+	elif frame == 200:
 		Input.action_press("move_forward")
-		Input.action_press("run")
-	elif frame == 250:
+	elif frame == 280:
 		Input.action_press("move_right")
-	elif frame == 300: _shot("driving")
-	elif frame == 310:
+	elif frame == 320:
+		var ct := root.find_child("CarTouch", true, false) as Control
+		print("CarTouch vis=", ct.visible, " in_tree=", ct.is_visible_in_tree(), " size=", ct.size, " gas=", ct.btn_gas.get_global_rect(), " left=", ct.btn_left.get_global_rect(), " parentvis=", ct.get_parent().visible)
+		_shot("driving_turn")
+	elif frame == 321:
+		Input.action_release("move_right")
+		var rig2 := get_first_node_in_group("camera_rig")
+		rig2.call("_rotate_by", Vector2(250.0, 0.0), 0.005)
+	elif frame == 340: _shot("driving_cam_side")
+	elif frame == 360:
+		Input.action_release("move_forward")
+		Input.action_press("move_back")
+	elif frame == 420: _shot("reversing")
+	elif frame == 421:
 		print("speed=", car.vehicle.speed, " pos=", car.vehicle.global_position)
 		return true
 	return false

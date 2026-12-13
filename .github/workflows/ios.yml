@@ -1,0 +1,113 @@
+name: iOS unsigned IPA
+
+on:
+  push:
+    branches: [gelistirme-10-aralik, worktree-agent-a1d4bb03fe47a4d2c]
+    paths:
+      - 'game/**'
+      - 'plugins/ios/**'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: 4.7.2
+  GODOT_TAG: 4.7.2-stable
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot downloads
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ~/godot-dl
+          key: godot-${{ env.GODOT_TAG }}-macos
+
+      - name: Download Godot editor and export templates
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot-dl
+          base=https://github.com/godotengine/godot/releases/download/${GODOT_TAG}
+          curl -fL --retry 3 -o ~/godot-dl/editor.zip  $base/Godot_v${GODOT_TAG}_macos.universal.zip
+          curl -fL --retry 3 -o ~/godot-dl/templates.tpz $base/Godot_v${GODOT_TAG}_export_templates.tpz
+
+      - name: Install Godot and templates
+        run: |
+          cd ~/godot-dl
+          unzip -q -o editor.zip -d editor
+          mkdir -p ~/bin "$HOME/Library/Application Support/Godot/export_templates"
+          ln -sf "$(pwd)/editor/Godot.app/Contents/MacOS/Godot" ~/bin/godot
+          unzip -q -o templates.tpz -d tpl
+          rm -rf "$HOME/Library/Application Support/Godot/export_templates/${GODOT_TAG/-/.}"
+          mv tpl/templates "$HOME/Library/Application Support/Godot/export_templates/${GODOT_TAG/-/.}"
+          ls "$HOME/Library/Application Support/Godot/export_templates/${GODOT_TAG/-/.}"
+          ~/bin/godot --version
+
+      - name: Build MinikNotify iOS plugin (local notifications)
+        run: |
+          # Engine headers: official 4.7.2 source tarball; the generated headers appear within the first
+          # seconds of a scons run, so we start it, wait for them and stop it (no full engine build).
+          mkdir -p ~/godot-src && cd ~/godot-src
+          curl -fL --retry 3 -o src.tar.gz https://github.com/godotengine/godot/archive/refs/tags/${GODOT_TAG}.tar.gz
+          tar xzf src.tar.gz --strip-components=1
+          python3 -m venv ~/sconsvenv
+          ~/sconsvenv/bin/pip install --quiet scons
+          (~/sconsvenv/bin/scons platform=ios target=template_release arch=arm64 vulkan=no -j4 > scons.log 2>&1 &) 
+          for i in $(seq 1 90); do
+            if [ -f core/version_generated.gen.h ] && [ -f modules/modules_enabled.gen.h ]; then break; fi
+            sleep 4
+          done
+          sleep 10
+          pkill -f scons || true
+          tail -5 scons.log || true
+          find . -name '*.gen.h' | head -20
+          cd "$GITHUB_WORKSPACE"
+          bash plugins/ios/build.sh ~/godot-src game/ios/plugins
+
+      - name: Import project
+        run: ~/bin/godot --headless --path game --import || true
+
+      - name: Export Xcode project
+        run: |
+          mkdir -p build/ios
+          ~/bin/godot --headless --path game --export-release "iOS" "$GITHUB_WORKSPACE/build/ios/MinikDunya.xcodeproj" \
+            || ~/bin/godot --headless --path game --export-debug "iOS" "$GITHUB_WORKSPACE/build/ios/MinikDunya.xcodeproj"
+          ls -la build/ios
+          grep -c "MinikNotify" build/ios/MinikDunya.xcodeproj/project.pbxproj || true
+
+      - name: Build unsigned app
+        run: |
+          cd build/ios
+          xcodebuild -project MinikDunya.xcodeproj -scheme MinikDunya -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" build
+
+      - name: Package IPA
+        run: |
+          cd build/ios
+          app=$(find dd/Build/Products -maxdepth 2 -name '*.app' | head -1)
+          echo "app: $app"
+          mkdir -p Payload
+          exe=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$app/Info.plist")
+          echo "executable: $exe"
+          nm -gU "$app/$exe" | grep -i minik_notify || echo "(no exported minik_notify symbol; checking strings)"
+          strings "$app/$exe" | grep "MinikNotify: plugin init" || { echo "::error::MinikNotify plugin NOT linked into the app"; exit 1; }
+          echo "MinikNotify plugin is linked into $exe"
+          cp -R "$app" Payload/
+          # Godot writes the ASCII project name; set the home-screen name with the Turkish "ü".
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Minik Dünya" Payload/*.app/Info.plist
+          /usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" Payload/*.app/Info.plist
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" Payload/*.app/Info.plist
+          zip -qry MinikDunya-unsigned.ipa Payload
+          ls -la MinikDunya-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MinikDunya-unsigned-ipa
+          path: build/ios/MinikDunya-unsigned.ipa
+          retention-days: 14

@@ -6,9 +6,14 @@ extends CanvasLayer
 ## button_icon, locked:bool.
 
 const Icons := preload("res://scripts/core/icons.gd")
+const DragScrollScript := preload("res://scripts/ui/drag_scroll.gd")
+const Layout := preload("res://scripts/core/layout.gd")
 
 signal panel_opened
 signal panel_closed
+## Central input gate: true while anything owns the screen (a modal panel or a full-screen overlay such
+## as sleep / piano / fishing / transition / loading). Touch controls hide, the player stays frozen.
+signal blocking_changed(blocked: bool)
 
 const FONT_SIZE := 24
 const COL_PANEL := Color(0.99, 0.96, 0.88)
@@ -21,7 +26,26 @@ const COL_ORANGE := Color(1.0, 0.6, 0.15)
 const COL_GOLD := Color(1.0, 0.8, 0.15)
 const COL_PURPLE := Color(0.62, 0.42, 0.95)
 const COL_NIGHT := Color(0.15, 0.12, 0.28)
-const MAX_TOASTS := 5
+const MAX_TOASTS := Layout.UI_MAX_TOASTS
+const TOAST_TOP := Layout.UI_TOAST_TOP   # top-centre strip between the HUD clusters (+ safe-area top)
+const TOAST_MIN_SEC := 3.5
+const TOAST_MAX_SEC := 5.5
+
+signal safe_area_changed
+
+## Safe-area insets in canvas (viewport) pixels: x=left, y=top, z=right, w=bottom.
+var safe_insets: Vector4 = Vector4.ZERO
+## Ids of everything that currently blocks gameplay input, oldest first. "panel" = the UI modal panel;
+## overlays register with push_overlay(id, node) (sleep, piano, fishing, transition, loading ...).
+var modal_stack: Array[String] = []
+var _overlay_nodes: Dictionary = {}     # id -> Node (auto-pop when it leaves the tree)
+var _overlay_closers: Dictionary = {}   # id -> Callable (close_panels / back button can close it)
+## Screen rects of the HUD clusters (canvas px), published by hud.gd: messages are placed around them.
+var hud_left_rect: Rect2 = Rect2(0, 0, Layout.UI_HUD_LEFT_W, Layout.UI_HUD_LEFT_H)
+var hud_right_rect: Rect2 = Rect2(-1, 0, Layout.UI_HUD_RIGHT_W, Layout.UI_HUD_RIGHT_H)   # x<0 = unknown
+signal hud_rects_changed
+var _safe_poll: float = 0.0
+var _toast_by_key: Dictionary = {}
 
 var _root: Control
 var _toasts: VBoxContainer
@@ -45,6 +69,7 @@ var _lay: Dictionary = {}
 
 func _ready() -> void:
 	layer = 10
+	get_tree().set_quit_on_go_back(false)   # back button handled in _notification
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_theme = Theme.new()
 	_theme.default_font_size = FONT_SIZE
@@ -60,9 +85,13 @@ func _ready() -> void:
 	_toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toasts.anchor_left = 0.0
 	_toasts.anchor_right = 1.0
-	_toasts.offset_top = 14.0
+	_toasts.offset_top = TOAST_TOP
 	_toasts.add_theme_constant_override("separation", 8)
 	_root.add_child(_toasts)
+
+	get_tree().root.size_changed.connect(refresh_safe_area)
+	get_tree().root.size_changed.connect(_layout_toasts)
+	refresh_safe_area()
 
 	_fx_layer = Control.new()
 	_fx_layer.name = "FxLayer"
@@ -77,9 +106,88 @@ func _ready() -> void:
 		gs.connect("coins_changed", _on_coins_changed)
 
 
+## Android back button: closes the open panel / closable overlay (the game only quits when nothing is open).
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if _modal != null:
+			_close_modal()
+		elif is_blocking():
+			_close_top_overlay()
+		elif OS.has_feature("android"):
+			get_tree().quit()
+
+
+# ================================================================ input gate (modal stack)
+## Registers a full-screen overlay that owns the input (touch controls hide, player freezes).
+## With `node` the entry pops itself when the node leaves the tree (queue_free can never leave a stale lock).
+## `closer` (optional) lets close_panels() / the Android back button close it.
+func push_overlay(id: String, node: Node = null, closer: Callable = Callable()) -> void:
+	if id == "":
+		return
+	var was := is_blocking()
+	if not modal_stack.has(id):
+		modal_stack.append(id)
+	if closer.is_valid():
+		_overlay_closers[id] = closer
+	if node != null and is_instance_valid(node) and _overlay_nodes.get(id) != node:
+		_overlay_nodes[id] = node
+		# one handler per node (it pops every id that node owns)
+		var cb := _on_overlay_node_exit.bind(node)
+		if not node.tree_exiting.is_connected(cb):
+			node.tree_exiting.connect(cb)
+	_after_stack_change(was)
+
+
+func pop_overlay(id: String) -> void:
+	if not modal_stack.has(id):
+		return
+	var was := is_blocking()
+	modal_stack.erase(id)
+	_overlay_nodes.erase(id)
+	_overlay_closers.erase(id)
+	_after_stack_change(was)
+
+
+func has_overlay(id: String) -> bool:
+	return modal_stack.has(id)
+
+
+## True while a modal panel or any overlay owns the screen (gameplay input must wait).
+func is_blocking() -> bool:
+	return not modal_stack.is_empty()
+
+
+func _on_overlay_node_exit(node: Node) -> void:
+	for id in _overlay_nodes.keys():
+		if _overlay_nodes[id] == node:
+			pop_overlay(id)
+	if is_instance_valid(node):
+		var cb := _on_overlay_node_exit.bind(node)
+		if node.tree_exiting.is_connected(cb):
+			node.tree_exiting.disconnect(cb)
+
+
+func _after_stack_change(was: bool) -> void:
+	var now := is_blocking()
+	_layout_toasts()
+	if now != was:
+		blocking_changed.emit(now)
+
+
+func _close_top_overlay() -> void:
+	for i in range(modal_stack.size() - 1, -1, -1):
+		var id := modal_stack[i]
+		if _overlay_closers.has(id):
+			var c: Callable = _overlay_closers[id]
+			if c.is_valid():
+				c.call()
+			pop_overlay(id)
+			return
+
+
 func _input(event: InputEvent) -> void:
 	if _modal != null and event.is_action_pressed("cancel_ui"):
-		close_panels()
+		_close_modal()
 		get_viewport().set_input_as_handled()
 
 
@@ -176,6 +284,7 @@ func _note_press(c: Control) -> void:
 		return
 	_last_press_pos = c.global_position + c.size * 0.5
 	_last_press_ms = Time.get_ticks_msec()
+	Sfx.play("ui_click")
 	bounce(c)
 
 
@@ -338,13 +447,22 @@ func toast(text: String, color: Color = Color.WHITE) -> void:
 	toast_icon(Icons.resolve_toast(text), text, color)
 
 
-## Toast with an explicit icon name ("" = none).
+## Toast with an explicit icon name ("" = none). A new toast with the same icon replaces the
+## older one (no stacking); it lasts 3.5-5.5 s depending on text length and a tap dismisses it.
 func toast_icon(icon_name: String, text: String, color: Color = Color.WHITE) -> void:
 	if _toasts == null:
 		print("[toast] ", text)
 		return
+	var hp := get_node_or_null("/root/Haptics")
+	if hp != null:
+		hp.for_toast(text)
+	var key := icon_name if icon_name != "" else "plain"
+	if _toast_by_key.has(key):
+		var oldp = _toast_by_key[key]
+		if is_instance_valid(oldp):
+			_kill_toast(oldp)
 	var pill := PanelContainer.new()
-	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.mouse_filter = Control.MOUSE_FILTER_STOP
 	pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	pill.add_theme_stylebox_override("panel", make_style(Color(0.13, 0.1, 0.25, 0.92), 34, color.darkened(0.1), 3, 18, 6, 8))
 	var h := HBoxContainer.new()
@@ -355,24 +473,176 @@ func toast_icon(icon_name: String, text: String, color: Color = Color.WHITE) -> 
 		h.add_child(make_icon(icon_name, 46))
 	var l := make_label(text, 26, color)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var max_w := maxf(toast_strip().size.x - (92.0 if icon_name != "" else 40.0), 180.0)
+	l.custom_minimum_size.x = minf(float(text.length()) * 14.0, max_w)
 	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
 	l.add_theme_constant_override("outline_size", 4)
 	h.add_child(l)
 	pill.modulate.a = 0.0
 	pill.scale = Vector2(0.7, 0.7)
+	pill.set_meta("key", key)
+	_toast_by_key[key] = pill
+	pill.gui_input.connect(func(ev: InputEvent) -> void:
+		if _is_tap(ev):
+			pill.accept_event()
+			_kill_toast(pill))
 	_toasts.add_child(pill)
 	while _toasts.get_child_count() > MAX_TOASTS:
-		var old := _toasts.get_child(0)
-		_toasts.remove_child(old)
-		old.queue_free()
+		_kill_toast(_toasts.get_child(0) as Control)
 	pill.resized.connect(func() -> void: pill.pivot_offset = pill.size * 0.5)
+	var hold := clampf(TOAST_MIN_SEC + maxf(0.0, text.length() - 24.0) * 0.04, TOAST_MIN_SEC, TOAST_MAX_SEC)
+	pill.set_meta("hold", hold)
 	var tw := pill.create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(pill, "modulate:a", 1.0, 0.18)
 	tw.tween_property(pill, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.chain().tween_interval(1.6)
+	tw.chain().tween_interval(hold)
 	tw.chain().tween_property(pill, "modulate:a", 0.0, 0.3)
-	tw.chain().tween_callback(pill.queue_free)
+	tw.chain().tween_callback(func() -> void: _kill_toast(pill))
+
+
+func _is_tap(ev: InputEvent) -> bool:
+	if ev is InputEventMouseButton:
+		return (ev as InputEventMouseButton).pressed and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT
+	return ev is InputEventScreenTouch and (ev as InputEventScreenTouch).pressed
+
+
+func _kill_toast(pill: Control) -> void:
+	if pill == null or not is_instance_valid(pill) or pill.is_queued_for_deletion():
+		return
+	var key = pill.get_meta("key", "")
+	if _toast_by_key.get(key) == pill:
+		_toast_by_key.erase(key)
+	if pill.get_parent() != null:
+		pill.get_parent().remove_child(pill)
+	pill.queue_free()
+
+
+## Number of toasts currently on screen.
+func toast_count() -> int:
+	return _toasts.get_child_count() if _toasts != null else 0
+
+
+## True when a screen position is on a toast / message card (touch controls must ignore it).
+func blocks_touch(pos: Vector2) -> bool:
+	var nt := get_node_or_null("/root/Notifier")
+	if nt != null and nt.has_method("blocks_touch") and nt.blocks_touch(pos):
+		return true
+	if _toasts == null:
+		return false
+	for c in _toasts.get_children():
+		if c is Control and (c as Control).get_global_rect().has_point(pos):
+			return true
+	return false
+
+
+# ================================================================ safe area
+## Reads MINIK_SAFE_INSET="left,top,right,bottom" (canvas px) or the OS display cutout/safe area.
+func _compute_safe_insets() -> Vector4:
+	var env := OS.get_environment("MINIK_SAFE_INSET")
+	var vp := get_tree().root.get_visible_rect().size
+	if env != "":
+		var p := env.split(",")
+		if p.size() == 4:
+			return Vector4(float(p[0]), float(p[1]), float(p[2]), float(p[3]))
+	if not OS.has_feature("mobile"):
+		return Vector4.ZERO
+	var scr := Vector2(DisplayServer.screen_get_size())
+	var win := Vector2(DisplayServer.window_get_size())
+	var r := Rect2(DisplayServer.get_display_safe_area())
+	if scr.x <= 0.0 or win.x <= 0.0 or r.size.x <= 0.0:
+		return Vector4.ZERO
+	var k := vp.x / win.x
+	var v := Vector4(r.position.x, r.position.y, scr.x - r.end.x, scr.y - r.end.y) * k
+	var mx := vp.x * 0.2
+	var my := vp.y * 0.2
+	return Vector4(clampf(v.x, 0, mx), clampf(v.y, 0, my), clampf(v.z, 0, mx), clampf(v.w, 0, my))
+
+
+func refresh_safe_area() -> void:
+	set_safe_insets(_compute_safe_insets())
+
+
+## Applies insets (also used by tests to fake a notch).
+func set_safe_insets(v: Vector4) -> void:
+	if v != safe_insets:
+		safe_insets = v
+		_apply_modal_safe()
+		safe_area_changed.emit()
+	_layout_toasts()
+
+
+# ================================================================ message placement
+## Called by the HUD whenever its top-left (coins + quest tracker) / top-right (icon buttons) clusters move.
+func set_hud_rects(left: Rect2, right: Rect2) -> void:
+	if left.is_equal_approx(hud_left_rect) and right.is_equal_approx(hud_right_rect):
+		return
+	hud_left_rect = left
+	hud_right_rect = right
+	_layout_toasts()
+	hud_rects_changed.emit()
+
+
+func _view_size() -> Vector2:
+	var vs := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2.ZERO
+	return vs if vs.x > 10.0 else Vector2(1280, 720)
+
+
+## Screen rect the toasts live in: the top-centre strip between the two HUD clusters (inside the safe area).
+## When that strip is too narrow, toasts drop below the HUD rows (still above the touch buttons).
+## While a modal panel is open, toasts sit on top of it (shop feedback like "Yetersiz altın!" must show).
+func toast_strip() -> Rect2:
+	var vs := _view_size()
+	var s := safe_insets
+	var m := Layout.UI_MARGIN
+	if _modal != null:
+		var w := minf(Layout.UI_TOAST_MAX_W, vs.x - s.x - s.z - 2.0 * m)
+		return Rect2((vs.x - w) * 0.5 + (s.x - s.z) * 0.5, s.y + 6.0, w, 0.0)
+	var left := maxf(s.x + m, hud_left_rect.end.x + 12.0)
+	var right_x := hud_right_rect.position.x if hud_right_rect.position.x >= 0.0 else vs.x - s.z - m - Layout.UI_HUD_RIGHT_W
+	var right := minf(vs.x - s.z - m, right_x - 12.0)
+	var top := s.y + TOAST_TOP
+	if right - left < Layout.UI_TOAST_MIN_W:
+		# narrow screen: below both HUD rows, between the card column and the right edge
+		top = maxf(hud_left_rect.end.y, hud_right_rect.end.y) + 10.0
+		left = s.x + m + Layout.UI_CARD_W + 12.0
+		right = vs.x - s.z - m
+	var w2 := minf(right - left, Layout.UI_TOAST_MAX_W)
+	var cx := (left + right) * 0.5
+	return Rect2(cx - w2 * 0.5, top, w2, 0.0)
+
+
+func _layout_toasts() -> void:
+	if _toasts == null:
+		return
+	var r := toast_strip()
+	_toasts.anchor_left = 0.0
+	_toasts.anchor_right = 0.0
+	_toasts.offset_left = r.position.x
+	_toasts.offset_right = r.end.x
+	_toasts.offset_top = r.position.y
+	# toasts draw above an open modal panel (feedback must stay visible), below the FX layer
+	if _toasts.get_parent() == _root and _toasts.get_index() != _root.get_child_count() - 1:
+		_root.move_child(_toasts, -1)
+
+
+func _apply_modal_safe() -> void:
+	if _panel == null or _modal == null or _panel.get_parent() != _modal:
+		return
+	var vp := _root.size if _root.size.x > 10.0 else Vector2(1280, 720)
+	_panel.offset_left = maxf(0.0, safe_insets.x - vp.x * 0.05)
+	_panel.offset_right = -maxf(0.0, safe_insets.z - vp.x * 0.05)
+	_panel.offset_top = maxf(0.0, safe_insets.y - vp.y * 0.04)
+	_panel.offset_bottom = -maxf(0.0, safe_insets.w - vp.y * 0.04)
+
+
+func _process(delta: float) -> void:
+	# Landscape-left <-> landscape-right keeps the window size: poll the OS safe area.
+	_safe_poll += delta
+	if _safe_poll >= 0.5:
+		_safe_poll = 0.0
+		refresh_safe_area()
 
 
 # ================================================================ modal frame
@@ -392,14 +662,21 @@ func _free_modal() -> void:
 ## Creates dim background + rounded panel. Returns the VBox body (title row already added).
 func _begin_modal(title: String, dialog: bool, icon_name: String = "", show_coins: bool = false) -> VBoxContainer:
 	var was_open := _modal != null
+	if not was_open:
+		Sfx.play("ui_open")
 	_free_modal()
 	if was_open:
 		panel_closed.emit()
+		# a panel_closed listener may already have opened its own panel: this newer request wins,
+		# never leave two modals on screen (the stack keeps exactly one "panel" entry)
+		if _modal != null:
+			_free_modal()
 	_modal = Control.new()
 	_modal.name = "Modal"
 	_modal.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_modal.mouse_filter = Control.MOUSE_FILTER_STOP
 	_root.add_child(_modal)
+	push_overlay("panel")   # one entry for the panel, also when it replaces another one
 	var dim := ColorRect.new()
 	dim.color = Color(0.05, 0.03, 0.15, 0.55)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -425,6 +702,7 @@ func _begin_modal(title: String, dialog: bool, icon_name: String = "", show_coin
 		_panel.offset_bottom = 0.0
 		_modal.add_child(_panel)
 
+	_apply_modal_safe()
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 10)
 	_panel.add_child(body)
@@ -449,7 +727,7 @@ func _begin_modal(title: String, dialog: bool, icon_name: String = "", show_coin
 			_hdr_coin_chip.get_child(0).add_child(_hdr_coin_label)
 			head.add_child(_hdr_coin_chip)
 		var x := make_button("X", COL_RED, Vector2(72, 72), 36)
-		x.pressed.connect(close_panels)
+		x.pressed.connect(_close_modal)
 		head.add_child(x)
 
 	_panel.modulate.a = 0.0
@@ -470,13 +748,40 @@ func _make_scroll(body: VBoxContainer) -> ScrollContainer:
 	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	body.add_child(sc)
+	enable_drag_scroll(sc)
 	return sc
 
 
-func close_panels() -> void:
-	if _modal == null:
+## Makes a ScrollContainer scroll by dragging (mouse or finger), even when the drag starts on a Button/Slider.
+## Every panel scroll built by the game goes through _make_scroll(), which calls this.
+func enable_drag_scroll(sc: ScrollContainer) -> void:
+	if sc.find_child("DragScroll", false, false) != null:
 		return
+	var ds: Node = DragScrollScript.new()
+	ds.name = "DragScroll"
+	sc.add_child(ds)
+
+
+## Closes the modal panel and every closable overlay (piano, fishing ...). Non-closable overlays
+## (sleep, transition, loading) finish on their own.
+func close_panels() -> void:
+	for id in modal_stack.duplicate():
+		if id != "panel" and _overlay_closers.has(id):
+			var c: Callable = _overlay_closers[id]
+			if c.is_valid():
+				c.call()
+			pop_overlay(id)
+	_close_modal()
+
+
+## Closes only the modal panel (X button, dialog choice, Esc, back button): an overlay under it stays.
+func _close_modal() -> void:
+	if _modal == null:
+		pop_overlay("panel")
+		return
+	Sfx.play("ui_close")
 	_free_modal()
+	pop_overlay("panel")   # before the signal: a listener may open the next panel right away
 	panel_closed.emit()
 
 
@@ -749,6 +1054,9 @@ func _press_origin() -> Vector2:
 func _on_coins_changed(coins: int) -> void:
 	var delta := coins - _last_coins
 	_last_coins = coins
+	var hp := get_node_or_null("/root/Haptics")
+	if hp != null and delta != 0:
+		hp.play("coin" if delta > 0 else "medium")
 	if _hdr_coin_label != null and is_instance_valid(_hdr_coin_label):
 		_hdr_coin_label.text = str(coins)
 		if _hdr_coin_chip != null:
@@ -844,8 +1152,9 @@ func update_custom(content: Control) -> void:
 		return
 	var keep := _scroll.scroll_vertical
 	for c in _scroll.get_children():
-		_scroll.remove_child(c)
-		c.queue_free()
+		if c is Control:      # keep the DragScroll helper node
+			_scroll.remove_child(c)
+			c.queue_free()
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(content)
 	_scroll.set_deferred("scroll_vertical", keep)
@@ -857,12 +1166,15 @@ func is_custom_open() -> bool:
 
 # ================================================================ dialog
 ## Simple modal with a message and buttons. options: Array of {id, text, icon (opt), color (opt)}
-func open_dialog(title: String, message: String, options: Array, on_select: Callable) -> void:
+## `extra` (optional Control) is shown between the message and the buttons; `icon_name` overrides the
+## icon that is otherwise guessed from the title / message.
+func open_dialog(title: String, message: String, options: Array, on_select: Callable, extra: Control = null,
+		icon_name: String = "") -> void:
 	var body := _begin_modal(title, true)
 	_modal_kind = "dialog"
 	_on_select = on_select
 	body.add_theme_constant_override("separation", 14)
-	var ic := Icons.resolve_title(title)
+	var ic := icon_name if icon_name != "" else Icons.resolve_title(title)
 	if ic == "":
 		ic = Icons.resolve_toast(message)
 	var title_l := make_label(title, 34, Color(0.72, 0.36, 0.05), true)
@@ -879,6 +1191,8 @@ func open_dialog(title: String, message: String, options: Array, on_select: Call
 	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	msg.custom_minimum_size.x = 520
 	body.add_child(msg)
+	if extra != null:
+		body.add_child(extra)
 	var row := HFlowContainer.new()
 	row.add_theme_constant_override("h_separation", 12)
 	row.add_theme_constant_override("v_separation", 12)
@@ -905,14 +1219,14 @@ func open_dialog(title: String, message: String, options: Array, on_select: Call
 		row.add_child(b)
 	if options.is_empty():
 		var ok := make_button("Tamam", COL_GREEN, Vector2(170, 76), 28, "check")
-		ok.pressed.connect(close_panels)
+		ok.pressed.connect(_close_modal)
 		row.add_child(ok)
 	panel_opened.emit()
 
 
 func _on_dialog_pressed(id: String) -> void:
 	var cb := _on_select
-	close_panels()
+	_close_modal()
 	if cb.is_valid():
 		cb.call(id)
 
@@ -924,6 +1238,8 @@ func celebrate(title: String, subtitle: String = "", icon_name: String = "") -> 
 	if _root == null:
 		print("[celebrate] ", title, " ", subtitle)
 		return
+	Sfx.play("celebrate")
+	Haptics.play("success")
 	if _fx != null and is_instance_valid(_fx):
 		_fx.queue_free()
 	var fx := Control.new()

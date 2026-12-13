@@ -4,6 +4,7 @@ extends Node3D
 const Parts := preload("res://scripts/features/house/house_parts.gd")
 const Props := preload("res://scripts/world/props.gd")
 const Layout := preload("res://scripts/core/layout.gd")
+const SignBuilder := preload("res://scripts/core/sign_builder.gd")
 const InteractableScript := preload("res://scripts/core/interactable.gd")
 const Furn := preload("res://scripts/features/house/house_furniture.gd")
 const SleepScreen := preload("res://scripts/features/house/sleep_screen.gd")
@@ -133,29 +134,13 @@ func _build_mailbox() -> void:
 	var mbl := Vector2(cos(YAW) * wd.x - sin(YAW) * wd.y, sin(YAW) * wd.x + cos(YAW) * wd.y)
 	mb.position = Vector3(mbl.x, _gy(mbl), mbl.y)
 	add_child(mb)
-	var wood := Props.mat(Color(0.6, 0.4, 0.25))
-	Props.add_box(mb, Vector3(0.14, 1.3, 0.14), wood, Vector3(0, 0.65, 0))
-	Props.add_box(mb, Vector3(0.5, 0.35, 0.8), Props.mat(Color(0.25, 0.5, 0.9)), Vector3(0, 1.4, 0))
-	var roofm := CylinderMesh.new()
-	roofm.top_radius = 0.25
-	roofm.bottom_radius = 0.25
-	roofm.height = 0.8
-	roofm.radial_segments = 8
-	roofm.rings = 1
-	Props.add_mesh(mb, roofm, Props.mat(Color(0.25, 0.5, 0.9)), Vector3(0, 1.58, 0), Vector3(90, 0, 0))
-	Props.add_box(mb, Vector3(0.05, 0.3, 0.05), Props.mat(Color(0.9, 0.2, 0.2)), Vector3(0.3, 1.65, 0.1))
-	Props.add_box(mb, Vector3(0.05, 0.12, 0.25), Props.mat(Color(0.9, 0.2, 0.2)), Vector3(0.3, 1.82, 0.0))
-	# construction sign board
-	Props.add_box(mb, Vector3(0.08, 0.7, 1.1), Props.mat(Color(1.0, 0.8, 0.2)), Vector3(0, 2.2, 0))
-	var lab := Label3D.new()
-	lab.text = "Evi\ngeliştir"
-	lab.font_size = 48
-	lab.pixel_size = 0.009
-	lab.modulate = Color(0.25, 0.15, 0.05)
-	lab.outline_size = 0
-	lab.position = Vector3(-0.06, 2.2, 0)
-	lab.rotation_degrees.y = -90.0
-	mb.add_child(lab)
+	# "Evi geliştir" signpost: one opaque framed board with a hammer icon on a post.
+	# Rotated so the front faces house-local -X (street side); the back is readable too.
+	var post_sign := SignBuilder.make_post_sign("Evi geliştir", 3.0, 0.85, 1.7, {
+		"icon": "hammer", "icon_bg": Color(1, 1, 1), "board": Color(1.0, 0.82, 0.25),
+		"border": Color(0.45, 0.25, 0.08), "text": Color(0.3, 0.14, 0.04), "font_size": 96})
+	post_sign.rotation_degrees.y = -90.0
+	mb.add_child(post_sign)
 	var it: Area3D = InteractableScript.new()
 	it.set("prompt", "Evi geliştir")
 	it.set("radius", 2.6)
@@ -282,15 +267,8 @@ func _construct(new_level: int) -> void:
 func _finish(new_level: int) -> void:
 	_busy = false
 	GameState.emit_event("house_upgrade", {"level": new_level})
-	if new_level >= Parts.MAX_LEVEL:
-		var maps: Array = GameState.get_data("unlocked_maps", [])
-		if not maps.has("autumn"):
-			maps.append("autumn")
-		GameState.set_data("unlocked_maps", maps)
-		GameState.emit_event("map_unlocked", {"map": "autumn"})
-		UI.celebrate("Yeni harita açıldı: Sonbahar Adası!", "Ev seviye %d!" % new_level)
-	else:
-		UI.celebrate("Ev seviye %d!" % new_level, Parts.NAMES[new_level - 1])
+	# the second island now opens with the sailboat (boat.level >= 2, see travel.gd), not with house level 5
+	UI.celebrate("Ev seviye %d!" % new_level, Parts.NAMES[new_level - 1])
 
 
 func _make_scaffold(new_level: int) -> Node3D:
@@ -497,6 +475,21 @@ func buy_furniture(id: String) -> bool:
 	return true
 
 
+## Gift furniture (villager friendship): free, but only if the house level allows it and it is not owned.
+func grant_furniture(id: String) -> bool:
+	var d := Furn.get_def(id)
+	if d.is_empty() or id == "bed" or has_furniture(id):
+		return false
+	if GameState.get_level("house_level") < int(d["level"]):
+		return false
+	var list: Array = owned_furniture().duplicate()
+	list.append(id)
+	GameState.set_data("furniture", list)
+	if _furn_root != null and visual_level >= 1:
+		_add_furniture(id, true)
+	return true
+
+
 func _rebuild_furniture() -> void:
 	if _furn_root == null:
 		return
@@ -575,13 +568,13 @@ func _begin_activity(player: Node) -> bool:
 	_activity_busy = true
 	_skip_requested = false
 	_activity_t0 = Time.get_ticks_msec()
-	player.call("set_controls_enabled", false)
+	player.call("set_controls_enabled", false, "house_activity")
 	return true
 
 
 func _end_activity(player: Node) -> void:
 	if player != null and is_instance_valid(player):
-		player.call("set_controls_enabled", true)
+		player.call("set_controls_enabled", true, "house_activity")
 	_activity_busy = false
 
 
@@ -610,6 +603,14 @@ func _wait_activity(seconds: float) -> void:
 
 
 # ================================================================ activity: sleep
+const SLEEP_SKIP_S := 120.0
+
+
+func _is_game_night() -> bool:
+	var dn := get_tree().get_first_node_in_group("day_night")
+	return dn != null and dn.has_method("is_night") and bool(dn.call("is_night"))
+
+
 func start_sleep() -> bool:
 	var player := _player()
 	if player == null or _activity_busy:
@@ -625,13 +626,15 @@ func start_sleep() -> bool:
 	_begin_activity(player)
 	_last_sleep_ms = now_ms
 	var growing := 0
-	for p in get_tree().get_nodes_in_group("farm_plot"):
+	var all_plots: Array = get_tree().get_nodes_in_group("farm_plot")
+	all_plots.append_array(get_tree().get_nodes_in_group("farm_plot2"))
+	for p in all_plots:
 		if p.has_method("get_state") and str(p.call("get_state")) == "growing":
 			growing += 1
 	var bonus := 0
 	var today := GameState.today_key()
 	if str(GameState.get_data("sleep_last_day", "")) != today:
-		bonus = 10
+		bonus = GameState.island_earn(10)
 		GameState.set_data("sleep_last_day", today)
 	var bed_node: Node3D = _furn_nodes.get(bid)
 	_kid = null
@@ -645,10 +648,15 @@ func start_sleep() -> bool:
 	else:
 		_hide_player_at(player, to_global(Vector3(2.3, 0.8, -2.0)))
 	GameState.emit_event("sleep", {})
-	GameState.emit_event("time_skip", {"seconds": 300.0})
+	# Sleeping only fast-forwards crops/animals when it is night in the game (a nap by day does not skip anything),
+	# and by 120 s instead of the old 300 s, so it cannot replace watering/waiting. Cooldown + wake-up at 07:00
+	# mean a night skip happens at most once per day-night cycle.
+	var skip := SLEEP_SKIP_S if _is_game_night() else 0.0
+	if skip > 0.0:
+		GameState.emit_event("time_skip", {"seconds": skip})
 	var scr := SleepScreen.new()
 	get_tree().root.add_child(scr)
-	scr.start(5, growing > 0, bonus)
+	scr.start(int(SLEEP_SKIP_S / 60.0) if skip > 0.0 else 0, growing > 0 and skip > 0.0, bonus)
 	scr.finished.connect(_on_sleep_finished.bind(bonus))
 	return true
 

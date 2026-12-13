@@ -60,6 +60,7 @@ func start(p_minutes: int, p_grew: bool, p_bonus: int) -> void:
 	grew = p_grew
 	bonus = p_bonus
 	layer = 20
+	UI.push_overlay("sleep", self)   # input gate until the sequence frees itself
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build()
 	_player = AudioStreamPlayer.new()
@@ -157,7 +158,8 @@ func _build_card() -> void:
 	chips.alignment = BoxContainer.ALIGNMENT_CENTER
 	chips.add_theme_constant_override("separation", 14)
 	chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	chips.add_child(UI.make_chip("calendar", "+%d dk" % minutes, UI.COL_BLUE, int(36 * _k), 48.0 * _k))
+	if minutes > 0:
+		chips.add_child(UI.make_chip("calendar", "+%d dk" % minutes, UI.COL_BLUE, int(36 * _k), 48.0 * _k))
 	if bonus > 0:
 		chips.add_child(UI.make_chip("coin", "+%d altın" % bonus, UI.COL_ORANGE, int(36 * _k), 48.0 * _k))
 	v.add_child(chips)

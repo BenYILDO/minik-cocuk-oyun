@@ -25,15 +25,25 @@ var _benches: Array = []
 var _doors: Array = []                 # per house: {pivot, angle, count}
 var _sparks: Array = []
 var _spark_i: int = 0
+## Map the villagers live on ("island" = Ada 1 with its hand-built graph, houses and door overlays).
+var map_id: String = "island"
+var _homes: Array = []                 # other maps: [[Vector2 centre, yaw], ...]
+var _pier: Array = []                  # other maps: [min, max] of a walkable pier deck (Vector2)
 
 
 func _ready() -> void:
 	add_to_group("villager_manager")
-	_build_graph()
-	_build_doors()
+	map_id = str(GameState.get_data("current_map", "island"))
+	if VData.graph_for(map_id).is_empty():
+		map_id = "island"
+	if map_id == "island":
+		_build_graph()
+		_build_doors()
+		_build_step()
+	else:
+		_build_map_graph(map_id)
 	_build_sparks()
-	_build_step()
-	var defs := VData.villagers()
+	var defs := defs_for_map()
 	for i in defs.size():
 		var v := CharacterBody3D.new()
 		v.set_script(VillagerScript)
@@ -80,12 +90,76 @@ func _chain(names: Array) -> void:
 
 
 func house_pos(i: int) -> Vector2:
+	if map_id != "island":
+		return _homes[i][0] if i >= 0 and i < _homes.size() else Vector2.ZERO
 	return Layout.HOUSES[i][0]
 
 
 func house_fwd(i: int) -> Vector2:
-	var yaw: float = Layout.HOUSES[i][1]
+	var yaw: float = Layout.HOUSES[i][1] if map_id == "island" else (float(_homes[i][1]) if i >= 0 and i < _homes.size() else 0.0)
 	return Vector2(sin(yaw), cos(yaw))
+
+
+## Villager definitions for the current map. Without homes, "home" steps become a short stand at the
+## villager's first spot (no house to go into).
+func defs_for_map() -> Array:
+	var defs: Array = VData.villagers_for(map_id)
+	if map_id == "island":
+		return defs
+	var out: Array = []
+	for d0 in defs:
+		var d: Dictionary = (d0 as Dictionary).duplicate(true)
+		var steps: Array = d["steps"]
+		var fixed: Array = []
+		var first: Dictionary = steps[0]
+		for st in steps:
+			var sd: Dictionary = st
+			if str(sd["t"]) == "home" and (_homes.is_empty() or int(d["house"]) >= _homes.size()):
+				var stand := {"t": "do", "n": str(first["n"]), "a": "stand", "d": float(sd.get("d", 15.0)), "yaw": float(first.get("yaw", 0.0))}
+				if first.has("s"):
+					stand["s"] = first["s"]   # stand on the first spot, not wherever the previous step left _spot
+				fixed.append(stand)
+			else:
+				fixed.append(sd)
+		d["steps"] = fixed
+		out.append(d)
+	return out
+
+
+## Generic graph for Ada 2 / Ada 3 (VData.GRAPH_*); "villager_home_<i>" world markers override homes.
+func _build_map_graph(mid: String) -> void:
+	var g: Dictionary = VData.graph_for(mid)
+	var nodes: Dictionary = g["nodes"]
+	for k in nodes:
+		_node(str(k), nodes[k])
+	for l in g["links"]:
+		_link(str(l[0]), str(l[1]))
+	_pier = g.get("pier", [])
+	_homes = (g.get("homes", []) as Array).duplicate(true)
+	var w := GameState.get_world()
+	if w != null:
+		var mk: Array = []
+		for i in 8:
+			var m := w.find_child("villager_home_%d" % i, true, false) as Node3D
+			if m == null:
+				break
+			mk.append([Vector2(m.global_position.x, m.global_position.z), m.global_rotation.y])
+		if not mk.is_empty():
+			_homes = mk
+	for i in _homes.size():
+		var hp := house_pos(i)
+		var f := house_fwd(i)
+		var dn := "door%d" % i
+		_node(dn, hp + f * 5.2)
+		# link the door to the nearest graph node
+		var best := ""
+		var bd := INF
+		for k in nodes:
+			var dd: float = (nodes[k] as Vector2).distance_to(hp + f * 5.2)
+			if dd < bd:
+				bd = dd
+				best = str(k)
+		_link(dn, best)
 
 
 func _build_graph() -> void:
@@ -191,6 +265,13 @@ func bench_info(k: int) -> Dictionary:
 
 func ground(x: float, z: float) -> float:
 	var y := GameState.ground_y(x, z)
+	if map_id != "island":
+		if _pier.size() == 2:
+			var a: Vector2 = _pier[0]
+			var b: Vector2 = _pier[1]
+			if x > a.x and x < b.x and z > a.y and z < b.y:
+				y = maxf(y, 0.85)
+		return y
 	if absf(x) < 15.0 and absf(z) < 15.0:
 		y += 0.045
 	# little step behind the market counter so the seller is seen over it
@@ -202,6 +283,8 @@ func ground(x: float, z: float) -> float:
 
 
 func market_counter_pos() -> Vector3:
+	if map_id != "island":
+		return Vector3.ZERO
 	var p: Vector2 = Layout.MARKET + Vector2(-0.35, 0.0)
 	return Vector3(p.x, ground(p.x, p.y) + 1.15, p.y)
 
@@ -273,6 +356,8 @@ func door_request(house: int, delta_count: int) -> void:
 
 
 func door_angle(house: int) -> float:
+	if house < 0 or house >= _doors.size():
+		return 0.0
 	return float(_doors[house]["angle"])
 
 

@@ -13,6 +13,12 @@ const NAMES: Array = ["carrot", "tomato", "corn", "strawberry", "pumpkin", "wate
 	"backpack", "gift", "house", "car", "dog", "hammer", "shop", "lock", "check", "trophy", "calendar",
 	"boat", "tap", "upgrade", "basket"]
 
+const FishArt := preload("res://scripts/features/harbor/fish_art.gd")
+const BoatIcons := preload("res://scripts/features/boat/boat_icons.gd")
+## Boat chain items -> procedural "bp_" icons (boat feature).
+const BOAT_ITEMS := {"boat_wood": "bp_wood", "boat_rope": "bp_rope", "boat_nails": "bp_nails", "boat_oar": "bp_oar",
+	"boat_paint": "bp_paint", "sail_cloth": "bp_sail", "cabin_plank": "bp_wood", "iron_bow": "bp_bow", "boat_lamp": "bp_lamp"}
+
 static var _cache: Dictionary = {}
 
 
@@ -23,14 +29,20 @@ static func tex(icon_name: String) -> Texture2D:
 		return _cache[icon_name]
 	var path := DIR + icon_name + ".png"
 	var t: Texture2D = null
-	if ResourceLoader.exists(path):
+	if icon_name.begins_with("fish_") or icon_name.begins_with("fishsil_"):
+		# procedural fish pictures (harbor feature): "fish_<id>" and "fishsil_<id>" (undiscovered silhouette)
+		var sil := icon_name.begins_with("fishsil_")
+		t = FishArt.texture(icon_name.substr(8 if sil else 5), sil)
+	elif icon_name.begins_with("bp_"):
+		t = BoatIcons.texture(icon_name.substr(3))
+	elif ResourceLoader.exists(path):
 		t = load(path) as Texture2D
 	_cache[icon_name] = t
 	return t
 
 
 static func has(icon_name: String) -> bool:
-	return NAMES.has(icon_name)
+	return NAMES.has(icon_name) or icon_name.begins_with("fish_") or icon_name.begins_with("fishsil_") or icon_name.begins_with("bp_")
 
 
 static func _crop_in(s: String) -> String:
@@ -61,9 +73,15 @@ static func resolve(id: String, context: String = "") -> String:
 	var ctx := context.to_lower()
 	if s == "":
 		return resolve_title(context) if context != "" else ""
+	if s.begins_with("fish_") or s.begins_with("fishsil_"):
+		return s
+	if s.begins_with("bp_"):
+		return s
+	if BOAT_ITEMS.has(s):
+		return str(BOAT_ITEMS[s])
 	# ---- exact / generic ids
 	if s == "buy" or s == "bring" or (s.begins_with("up") and s.length() == 3 and s.substr(2).is_valid_int()):
-		if ctx.find("galeri") >= 0 or ctx.find("oto") >= 0 or ctx.find("araba") >= 0 or ctx == "":
+		if ctx.find("galeri") >= 0 or ctx.find("oto") >= 0 or _has_car(ctx) or ctx == "":
 			return "upgrade" if s.begins_with("up") else "car"
 		return "upgrade" if s.begins_with("up") else "basket"
 	if s.begins_with("done_") or s == "check":
@@ -104,9 +122,18 @@ static func resolve(id: String, context: String = "") -> String:
 	return _resolve_text(s)
 
 
+## True when the text mentions "araba" as a word start ("Karabaş" must not match).
+static func _has_car(s: String) -> bool:
+	return s.begins_with("araba") or s.find(" araba") >= 0
+
+
 static func _resolve_text(s: String) -> String:
 	if s.begins_with("[e]"):
 		s = s.substr(3).strip_edges()
+	if s.find("balık") >= 0:
+		return "fish_levrek" if s.find("albüm") < 0 else "star"
+	if s.find("liman") >= 0 or s.begins_with("gemi") or s.find("rıhtım") >= 0:
+		return "boat"
 	if s == "ek" or s.begins_with("ek ") or s.find("ekelim") >= 0 or s.find("tohum ek") >= 0:
 		return "sprout"
 	if s.find("büyüyor") >= 0:
@@ -123,7 +150,7 @@ static func _resolve_text(s: String) -> String:
 		return "dog"
 	if s.find("evi geliştir") >= 0 or s.find("evin") >= 0:
 		return "hammer"
-	if s.find("araba") >= 0 or s.find("galeri") >= 0 or s.find("oto") >= 0:
+	if _has_car(s) or s.find("galeri") >= 0 or s.find("oto") >= 0:
 		return "car"
 	if s.begins_with("kaldır") or s.begins_with("bırak") or s.find("fırlat") >= 0:
 		return "tap"
@@ -135,6 +162,12 @@ static func _resolve_text(s: String) -> String:
 		return "water"
 	if s.find("yelken") >= 0 or s.find("tekne") >= 0 or s.find("iskele") >= 0:
 		return "boat"
+	if s.find("kayı") >= 0 or s.find("kayığ") >= 0 or s.find("tersane") >= 0 or s.find("rampa") >= 0:
+		return "boat"
+	if s.find("kereste") >= 0 or s.find("tezgâh") >= 0:
+		return "bp_wood" if s.find("kereste") >= 0 else "hammer"
+	if s.find("sandık") >= 0:
+		return "gift"
 	if s.find("parsel") >= 0:
 		return "lock"
 	if s.begins_with("ev "):
@@ -151,12 +184,14 @@ static func resolve_title(title: String) -> String:
 		return "shop"
 	if t.find("evcil") >= 0 or t.find("köpek") >= 0 or t.find("tüyü") >= 0:
 		return "dog"
-	if t.find("galeri") >= 0 or t.find("araba") >= 0 or t.find("oto") >= 0:
+	if t.find("galeri") >= 0 or _has_car(t) or t.find("oto") >= 0:
 		return "car"
 	if t.find("ev") >= 0 and (t.find("geliş") >= 0 or t.find("hazır") >= 0 or t.begins_with("ev")):
 		return "house"
 	if t.find("parsel") >= 0:
 		return "lock"
+	if t.find("tarla") >= 0:
+		return "sprout"
 	if t.find("yelken") >= 0 or t.find("harita") >= 0:
 		return "boat"
 	if t.find("günlük ödül") >= 0 or t.find("ödül") >= 0:
@@ -230,11 +265,11 @@ static func resolve_toast(text: String) -> String:
 		return "dog_food"
 	if l.find("köpek") >= 0 or l.find("yavru") >= 0:
 		return "dog"
-	if l.find("araba") >= 0:
+	if _has_car(l):
 		return "car"
 	if l.find("ev") >= 0 and (l.find("seviye") >= 0 or l.find("evin") >= 0):
 		return "house"
-	if l.find("parsel") >= 0:
+	if l.find("parsel") >= 0 or l.find("tarla") >= 0:
 		return "sprout"
 	if l.find("top") >= 0 and l.find("oyuncak") >= 0:
 		return "toy_ball"
@@ -274,6 +309,22 @@ static func resolve_quest(q: Dictionary) -> String:
 			return "dog" if ev == "dog_buy" else "heart"
 		"dog_feed":
 			return "dog_food"
+		"barn_build", "barn_upgrade":
+			return "house"
+		"animal_collect":
+			return "basket"
+		"animal_feed", "animal_buy":
+			return "sprout"
+		"animal_pet":
+			return "heart"
+		"fish_catch", "fish_sell":
+			return "fish_levrek"
+		"album_new":
+			return "star"
+		"ship_done":
+			return "boat"
+		"rod_upgrade":
+			return "upgrade"
 		"dog_water":
 			return "water"
 		"doghouse_upgrade":
@@ -286,17 +337,23 @@ static func resolve_quest(q: Dictionary) -> String:
 			return "boat"
 		"push_prop":
 			return "toy_ball"
+		"request_done", "request_target":
+			return "heart"
 		"plot_unlock":
 			return "lock"
+		"field_buy":
+			return "sprout"
 	return "quest"
 
 
 ## Icon for a celebrate() banner (house level -> house, car -> car, quest -> trophy, new map -> boat ...).
 static func resolve_celebrate(title: String, subtitle: String = "") -> String:
 	var l := (title + " " + subtitle).to_lower()
+	if l.find("tarla") >= 0 and l.find("görev") < 0:
+		return "sprout"
 	if l.find("görev") >= 0:
 		return "trophy"
-	if l.find("araba") >= 0 or l.find("turbo") >= 0:
+	if _has_car(l) or l.find("turbo") >= 0:
 		return "car"
 	if l.find("ada") >= 0 or l.find("harita") >= 0 or l.find("tekne") >= 0 or l.find("yelken") >= 0:
 		return "boat"

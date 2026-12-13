@@ -5,6 +5,8 @@ extends RefCounted
 const TEX_DIR := "res://assets/textures/"
 
 static var _mat_cache: Dictionary = {}
+static var _window_mat: StandardMaterial3D = null
+static var _house_glass: StandardMaterial3D = null
 
 
 # ---------------------------------------------------------------- materials
@@ -42,6 +44,32 @@ static func mat_emissive(color: Color, energy: float = 1.5) -> StandardMaterial3
 	m.emission_energy_multiplier = energy
 	_mat_cache[key] = m
 	return m
+
+
+## Shared window glass of village houses; DayNight raises its emission at night.
+static func window_material() -> StandardMaterial3D:
+	if _window_mat == null:
+		_window_mat = StandardMaterial3D.new()
+		_window_mat.albedo_color = Color(0.62, 0.86, 1.0)
+		_window_mat.roughness = 0.2
+		_window_mat.emission_enabled = true
+		_window_mat.emission = Color(1.0, 0.8, 0.42)
+		_window_mat.emission_energy_multiplier = 0.0
+	return _window_mat
+
+
+## Semi-transparent glass of the player's house (see through to the rooms by day); DayNight raises
+## its emission and opacity at night so the windows glow warm like the villagers' houses.
+static func house_glass_material() -> StandardMaterial3D:
+	if _house_glass == null:
+		_house_glass = StandardMaterial3D.new()
+		_house_glass.albedo_color = Color(0.62, 0.86, 1.0, 0.5)
+		_house_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_house_glass.roughness = 0.1
+		_house_glass.emission_enabled = true
+		_house_glass.emission = Color(1.0, 0.8, 0.42)
+		_house_glass.emission_energy_multiplier = 0.0
+	return _house_glass
 
 
 static func mat_unshaded(color: Color) -> StandardMaterial3D:
@@ -103,7 +131,8 @@ static func add_cylinder_collider(parent: Node3D, radius: float, height: float, 
 	return body
 
 
-static func make_multimesh(mesh: Mesh, m: Material, xf: Array[Transform3D], cols: Array[Color] = []) -> MultiMeshInstance3D:
+## `thin` = purely decorative instances: only the first Quality.density fraction is drawn.
+static func make_multimesh(mesh: Mesh, m: Material, xf: Array[Transform3D], cols: Array[Color] = [], thin: bool = false) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	var use_cols: bool = xf.size() > 0 and cols.size() == xf.size()
@@ -114,10 +143,54 @@ static func make_multimesh(mesh: Mesh, m: Material, xf: Array[Transform3D], cols
 		mm.set_instance_transform(i, xf[i])
 		if use_cols:
 			mm.set_instance_color(i, cols[i])
+	if thin and Quality.density < 0.999:
+		mm.visible_instance_count = int(ceil(xf.size() * Quality.density))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
 	mmi.material_override = m
+	if thin:
+		mmi.set_meta("thin_total", xf.size())   # Quality re-applies density live
 	return mmi
+
+
+## Same as make_multimesh but split into spatial cells (frustum culling per cell, optional far
+## visibility range on LOW). Returns a Node3D holding one MultiMeshInstance3D per non-empty cell.
+static func make_multimesh_chunked(mesh: Mesh, m: Material, xf: Array[Transform3D], cols: Array[Color] = [], thin: bool = false, cell: float = 36.0) -> Node3D:
+	var root := Node3D.new()
+	root.name = "MMChunks"
+	var use_cols: bool = xf.size() > 0 and cols.size() == xf.size()
+	var cells := {}
+	for i in xf.size():
+		var o := xf[i].origin
+		var key := Vector2i(int(floor(o.x / cell)), int(floor(o.z / cell)))
+		# NB: packed arrays are value types; `(cells[key] as PackedInt32Array).append(i)` appends to a copy.
+		var bucket: PackedInt32Array = cells.get(key, PackedInt32Array())
+		bucket.append(i)
+		cells[key] = bucket
+	var vis := Quality.vis_range * 1.6 if Quality.vis_range > 0.0 else 0.0
+	for key in cells:
+		var idx: PackedInt32Array = cells[key]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = use_cols
+		mm.mesh = mesh
+		mm.instance_count = idx.size()
+		for k in idx.size():
+			mm.set_instance_transform(k, xf[idx[k]])
+			if use_cols:
+				mm.set_instance_color(k, cols[idx[k]])
+		if thin and Quality.density < 0.999:
+			mm.visible_instance_count = int(ceil(idx.size() * Quality.density))
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = m
+		if vis > 0.0:
+			mmi.visibility_range_end = vis
+		mmi.set_meta("qvis_mm", true)           # Quality re-applies the visibility range live
+		if thin:
+			mmi.set_meta("thin_total", idx.size())
+		root.add_child(mmi)
+	return root
 
 
 # ---------------------------------------------------------------- house
@@ -131,7 +204,7 @@ static func make_house(wall: Color, roof: Color, door: Color) -> Node3D:
 	var roof_m := mat(roof, "roof")
 	var trim_m := mat(Color(0.78, 0.76, 0.72), "wall")
 	var door_m := mat(door, "wood")
-	var glass_m := mat(Color(0.62, 0.86, 1.0), "", 0.2)
+	var glass_m := window_material()
 	var frame_m := mat(Color(1.0, 1.0, 1.0))
 	var brick_m := mat(Color(0.8, 0.38, 0.32), "wall")
 
@@ -314,6 +387,7 @@ static func make_bench() -> Node3D:
 static func make_lamp() -> Node3D:
 	var root := Node3D.new()
 	root.name = "Lamp"
+	root.add_to_group("street_lamp")
 	var post := CylinderMesh.new()
 	post.top_radius = 0.07
 	post.bottom_radius = 0.1
@@ -326,7 +400,7 @@ static func make_lamp() -> Node3D:
 	bulb.height = 0.6
 	bulb.radial_segments = 8
 	bulb.rings = 4
-	add_mesh(root, bulb, mat_emissive(Color(1.0, 0.9, 0.5), 1.6), Vector3(0, 3.6, 0))
+	add_mesh(root, bulb, mat_emissive(Color(1.0, 0.9, 0.5), 1.6), Vector3(0, 3.6, 0)).name = "Bulb"
 	var cap := CylinderMesh.new()
 	cap.top_radius = 0.0
 	cap.bottom_radius = 0.4

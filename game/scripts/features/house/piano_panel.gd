@@ -20,6 +20,8 @@ var _done: bool = false
 
 func _ready() -> void:
 	layer = 18
+	# input gate: touch controls hide (the piano keys are the controls), back button / close_panels close it
+	UI.push_overlay("piano", self, close_panel)
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE

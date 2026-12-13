@@ -11,6 +11,22 @@ const Layout := preload("res://scripts/core/layout.gd")
 const QD := preload("res://scripts/features/quests/quest_data.gd")
 const Icons := preload("res://scripts/core/icons.gd")
 const GuideDraw := preload("res://scripts/features/guide/guide_draw.gd")
+const SD := preload("res://scripts/features/story/story_data.gd")
+const RD := preload("res://scripts/features/requests/request_data.gd")
+const WaterCan := preload("res://scripts/features/farm/water_can.gd")
+## Story-chain targets per map: event -> world spot (HIKAYE 3.1, 4.7). Island boat spots: near the house / pier.
+const STORY_SPOTS := {
+	"island": {"boathouse_build": Vector2(58.0, 18.0), "boat_built": Vector2(58.0, 18.0), "boat_hitch": Vector2(58.0, 18.0),
+		"boat_launch": Vector2(-70.0, 68.0), "boat_launched": Vector2(-70.0, 68.0), "boat_row": Vector2(-70.0, 68.0),
+		"boat_upgrade": Vector2(-70.0, 68.0), "boat_upgraded": Vector2(-70.0, 68.0)},
+	"autumn": {"lighthouse_lit": Vector2(-46.0, 40.0), "smoke_done": Vector2(-26.0, -4.0), "bait_use": Vector2(-38.0, 62.0),
+		"deep_fish": Vector2(-38.0, 62.0), "album_new": Vector2(-38.0, 62.0), "harbor_level": Vector2(-27.0, 47.5),
+		"ship_done": Vector2(-27.0, 47.5), "boat_upgrade": Vector2(-44.0, -40.0), "boat_upgraded": Vector2(-44.0, -40.0),
+		"travel": Vector2(54.0, -34.0)},
+	"winter": {"cook": Vector2(-8.0, 15.0), "cafe_serve": Vector2(-8.0, 15.0), "cafe_upgrade": Vector2(-8.0, 15.0),
+		"greenhouse_build": Vector2(-26.0, 22.0), "sled_run": Vector2(0.0, -28.0), "snowman_build": Vector2(24.0, 22.0),
+		"wood_deliver": Vector2(-26.0, -10.0), "lighthouse3_lit": Vector2(-34.0, -36.0), "travel": Vector2(0.0, 44.0)},
+}
 
 signal changed
 
@@ -24,6 +40,11 @@ var _t_acc: float = 0.0
 var _time: float = 0.0
 var _on: bool = true
 var _debug_quest: Dictionary = {}
+## Tutorial override: while on, the guide points at _ov_pos instead of the quest target.
+var _ov_on: bool = false
+var _ov_pos: Vector3 = Vector3.ZERO
+var _ov_icon: String = "quest"
+var _ov_ok: bool = true
 var _quest: Dictionary = {}
 var _quest_key: String = ""
 var _has_target: bool = false
@@ -104,6 +125,26 @@ func get_origin_pos() -> Vector3:
 	return _origin
 
 
+## Tutorial hook: point the guide at `pos` (ok=false = show nothing) instead of the quest target.
+func set_override(pos: Vector3, icon: String = "quest", ok: bool = true) -> void:
+	var changed_now := not _ov_on or _ov_ok != ok or _ov_icon != icon
+	_ov_on = true
+	_ov_pos = pos
+	_ov_icon = icon
+	_ov_ok = ok
+	if changed_now:
+		refresh_now()
+	else:
+		_target = pos
+
+
+func clear_override() -> void:
+	if not _ov_on:
+		return
+	_ov_on = false
+	refresh_now()
+
+
 ## Tests / debugging: force a quest dict (QD format) as the guided quest ({} = back to the real one).
 func set_debug_quest(q: Dictionary) -> void:
 	_debug_quest = q
@@ -114,10 +155,28 @@ func set_debug_quest(q: Dictionary) -> void:
 func compute_target(q: Dictionary, from: Vector3) -> Dictionary:
 	var ev := str(q.get("event", ""))
 	var f: Dictionary = q.get("filter", {})
+	var st := _story_target(ev, f, from)
+	if not st.is_empty():
+		return st
 	var kind := ""
 	var pos := Vector3.ZERO
 	var ok := true
 	match ev:
+		"request_target", "request_done":
+			var rm := get_tree().get_first_node_in_group("request_manager")
+			if rm != null:
+				var tp := Vector3.ZERO
+				var found := false
+				if ev == "request_target" and rm.has_method("villager_pos"):
+					tp = rm.call("villager_pos", str(q.get("villager", "")))
+					found = tp != Vector3.ZERO
+				elif rm.has_method("nearest_request_pos"):
+					var nr: Dictionary = rm.call("nearest_request_pos", from)
+					tp = nr["pos"]
+					found = bool(nr["ok"])
+				if found:
+					return _res(tp, "villager", str(GameState.get_data("current_map", "island")) == "island")
+			kind = "square"
 		"buy":
 			var item := str(f.get("item", ""))
 			if item.find("dog") >= 0:
@@ -136,6 +195,10 @@ func compute_target(q: Dictionary, from: Vector3) -> Dictionary:
 			else:
 				kind = "seedshop"
 		"water":
+			if WaterCan.is_empty():   # empty can: go fill it first
+				var src := WaterCan.nearest_source(get_tree(), from)
+				if src != null:
+					return _res(src.global_position, "pump")
 			var pw := _nearest_plot(["dry", "needs_water"], from)
 			if pw != null:
 				return _res(pw.global_position, "plot_dry")
@@ -178,6 +241,8 @@ func compute_target(q: Dictionary, from: Vector3) -> Dictionary:
 			kind = "boat"
 		"plot_unlock":
 			kind = "farm"
+		"field_buy":
+			kind = "farm2"
 		"walk", "jump", "push_prop":
 			kind = "playground"
 		_:
@@ -186,6 +251,50 @@ func compute_target(q: Dictionary, from: Vector3) -> Dictionary:
 	if str(GameState.get_data("current_map", "island")) != "island" and not kind in ["farm"]:
 		ok = false
 	return _res(pos, kind, ok)
+
+
+## Story chain targets (villagers by id, story places, boat / harbor / winter spots). {} = not a story event.
+func _story_target(ev: String, f: Dictionary, from: Vector3) -> Dictionary:
+	var m := str(GameState.get_data("current_map", "island"))
+	match ev:
+		"talk":
+			var vm := get_tree().get_first_node_in_group("villager_manager")
+			if vm != null:
+				for v in vm.get("villagers"):
+					var d: Dictionary = v.get("data")
+					if str(d.get("id", "")) == str(f.get("who", "")):
+						return _res((v as Node3D).global_position, "villager")
+			return {}
+		"reach":
+			var places: Dictionary = SD.PLACES.get(m, {})
+			if places.has(str(f.get("place", ""))):
+				return _res(_g(places[str(f["place"])][0]), "place")
+			return {}
+		"boat_part_earned", "boat_part":
+			var rm := get_tree().get_first_node_in_group("request_manager")
+			var part := str(f.get("part", ""))
+			if rm != null and part != "" and RD.STORY.has(part) and rm.has_method("villager_pos"):
+				var vp: Vector3 = rm.call("villager_pos", str(RD.STORY[part]["villager"]))
+				if vp != Vector3.ZERO:
+					return _res(vp, "villager")
+			# no specific part: the boat feature (boathouse board) first, then the nearest villager request
+			var bf := get_tree().get_first_node_in_group("boat_feature")
+			if part == "" and bf != null and bf.has_method("guide_pos") and bf.call("guide_pos", ev) is Vector3:
+				return _res(bf.call("guide_pos", ev), "boat")
+			if rm != null and rm.has_method("nearest_request_pos"):
+				var nr: Dictionary = rm.call("nearest_request_pos", from)
+				if bool(nr.get("ok", false)):
+					return _res(nr["pos"], "villager")
+			return {}
+	var boat := get_tree().get_first_node_in_group("boat_feature")
+	if boat != null and boat.has_method("guide_pos"):
+		var bp: Variant = boat.call("guide_pos", ev)
+		if bp is Vector3:
+			return _res(bp, "boat")
+	var spots: Dictionary = STORY_SPOTS.get(m, {})
+	if spots.has(ev) and not (m == "island" and ev == "travel"):
+		return _res(_g(spots[ev]), "boat" if ev.begins_with("boat") or ev == "travel" else "place")
+	return {}
 
 
 func refresh_now() -> void:
@@ -222,6 +331,8 @@ func _layout_pos(kind: String) -> Vector3:
 			return _g(Layout.PLAYGROUND)
 		"farm":
 			return _g(Layout.FARM_CENTER)
+		"farm2":
+			return _g(Layout.FIELD2_CENTER)
 		"boat":
 			return Layout.PIER_BOAT
 		_:
@@ -240,7 +351,9 @@ func _have_seed(seed_id: String) -> bool:
 func _nearest_plot(states: Array, from: Vector3) -> Node3D:
 	var best: Node3D = null
 	var bd := INF
-	for n in get_tree().get_nodes_in_group("farm_plot"):
+	var all_plots: Array = get_tree().get_nodes_in_group("farm_plot")
+	all_plots.append_array(get_tree().get_nodes_in_group("farm_plot2"))
+	for n in all_plots:
 		var p := n as Node3D
 		if p == null or not p.is_inside_tree() or not p.has_method("get_state"):
 			continue
@@ -290,6 +403,11 @@ func _origin_node() -> Node3D:
 func _current_quest() -> Dictionary:
 	if not _debug_quest.is_empty():
 		return _debug_quest
+	var rm := get_tree().get_first_node_in_group("request_manager")
+	if rm != null and rm.has_method("get_guide_quest"):
+		var rq: Dictionary = rm.call("get_guide_quest")
+		if not rq.is_empty():
+			return rq
 	var m := get_tree().get_first_node_in_group("quest_manager")
 	if m != null and m.has_method("get_guide_quest"):
 		return m.call("get_guide_quest")
@@ -298,7 +416,7 @@ func _current_quest() -> Dictionary:
 
 # ================================================================ update
 func _on_data_changed(key: String, _v: Variant) -> void:
-	if key == "quests":
+	if key == "quests" or key.begins_with("requests"):
 		refresh_now()
 
 
@@ -320,7 +438,7 @@ func _tick() -> void:
 		_apply_visibility()
 		return
 	_origin = o.global_position
-	_quest = _current_quest()
+	_quest = {"_ov": true} if _ov_on else _current_quest()
 	if _quest.is_empty() or not _on:
 		_has_target = false
 		if _quest_key != "":
@@ -328,11 +446,13 @@ func _tick() -> void:
 		_apply_visibility()
 		changed.emit()
 		return
-	var r := compute_target(_quest, _origin)
+	var r := {"pos": _ov_pos, "kind": "override", "ok": _ov_ok} if _ov_on else compute_target(_quest, _origin)
 	_has_target = bool(r["ok"])
 	_target = r["pos"]
-	var ic := Icons.resolve_quest(_quest)
-	if str(r["kind"]) == "dog":
+	var ic := _ov_icon if _ov_on else Icons.resolve_quest(_quest)
+	if _ov_on:
+		pass
+	elif str(r["kind"]) == "dog":
 		ic = "dog"
 	elif str(r["kind"]) == "petshop":
 		ic = "dog"
