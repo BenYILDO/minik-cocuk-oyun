@@ -260,9 +260,12 @@ func _style_slider(sl: HSlider) -> void:
 
 # ================================================================ feedback (haptics)
 func _build_feedback() -> Control:
-	var s := _section("Titreşim")
+	var s := _section("Pırpır ve titreşim")
 	var v: VBoxContainer = s[1]
 	v.add_child(_toggle_row("haptics", "Dokunma titreşimi", Haptics.enabled, func(on: bool) -> void: Haptics.set_enabled(on)))
+	v.add_child(_toggle_row("pirpir", "Pırpır’ın sesi", not GameState.get_flag("pirpir_muted"), func(on: bool) -> void:
+		GameState.set_flag("pirpir_muted", not on)
+		GameState.emit_event("voice_setting", {"on": on})))
 	# Replay the first-launch tutorial (closes the settings so the guide bubbles are visible).
 	var replay := UI.make_button("Rehberi tekrar göster", UI.COL_BLUE, Vector2(0, 56), 24)
 	replay.pressed.connect(func() -> void:

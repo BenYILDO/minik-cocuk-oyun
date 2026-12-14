@@ -168,7 +168,7 @@ func _ready() -> void:
 	_bubble.anchor_left = 0.5
 	_bubble.anchor_right = 0.5
 	_bubble.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_bubble.position.y = 190.0
+	_bubble.position.y = 22.0 + UI.safe_insets.y
 	_root.add_child(_bubble)
 
 	var v := VBoxContainer.new()
@@ -273,12 +273,18 @@ func get_skip_button() -> Button:
 
 
 func _layout_demo() -> void:
-	var vs := _root.size if _root.size.x > 10 else Vector2(1280, 720)
+	if _demo_kind == "":
+		return
+	var controls := get_tree().get_first_node_in_group("touch_controls")
+	if controls == null:
+		return
+	var button: Control = controls.get("interact_button")
+	var center := button.get_global_rect().get_center()
 	if _demo_kind == "joystick":
-		_demo.position = Vector2(vs.x * 0.2, vs.y * 0.62) - _demo.size * 0.5
-	elif _demo_kind == "interact":
-		# TouchUI interact button: right edge -350..-210, bottom -260..-120 -> centre (-280, -190)
-		_demo.position = Vector2(vs.x - 280.0, vs.y - 190.0) - _demo.size * 0.5
+		var stick: Control = controls.get("joystick")
+		center = stick.global_position + Vector2(stick.call("_rest_center"))
+		demo_enabled = not stick.call("is_active")
+	_demo.position = center - _demo.size * 0.5
 
 
 func _process(delta: float) -> void:
@@ -287,6 +293,7 @@ func _process(delta: float) -> void:
 	(_demo as Demo).t = _time
 	(_keys as Keys).t = _time
 	# demos are hidden while a panel (shop/dialog) is open so they never cover it
+	_bubble.visible = not UI.is_panel_open()
 	_demo.visible = _demo_kind != "" and demo_enabled and not UI.is_panel_open()
 	if _demo.visible:
 		_demo.queue_redraw()

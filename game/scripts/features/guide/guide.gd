@@ -25,7 +25,7 @@ const STORY_SPOTS := {
 		"travel": Vector2(54.0, -34.0)},
 	"winter": {"cook": Vector2(-8.0, 15.0), "cafe_serve": Vector2(-8.0, 15.0), "cafe_upgrade": Vector2(-8.0, 15.0),
 		"greenhouse_build": Vector2(-26.0, 22.0), "sled_run": Vector2(0.0, -28.0), "snowman_build": Vector2(24.0, 22.0),
-		"wood_deliver": Vector2(-26.0, -10.0), "lighthouse3_lit": Vector2(-34.0, -36.0), "travel": Vector2(0.0, 44.0)},
+		"wood_deliver": Vector2(-26.0, -10.0), "lighthouse3_lit": Vector2(-39.0, -37.4), "travel": Vector2(0.0, 44.0)},
 }
 
 signal changed

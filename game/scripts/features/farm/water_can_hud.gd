@@ -36,6 +36,9 @@ func _process(delta: float) -> void:
 
 ## True when the pill should show: a farm exists and something is planted, or the can is not full.
 func wanted() -> bool:
+	var lesson := get_tree().get_first_node_in_group("tutorial")
+	if lesson != null and lesson.call("is_active"):
+		return false
 	var farm := get_tree().get_first_node_in_group("farm")
 	if farm == null:
 		return false

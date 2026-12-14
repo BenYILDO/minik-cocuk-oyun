@@ -800,6 +800,16 @@ func _on_spot(_player: Node, id: String) -> void:
 	if sp.is_empty():
 		return
 	GameState.emit_event("winter_spot", {"id": id})
+	if id == "lighthouse":
+		if GameState.get_flag("lighthouse3_lit"):
+			UI.toast("Işık Yolu açık! Tekneler eve dönebiliyor.")
+		elif not GameState.get_flag("north_key"):
+			UI.toast("Anahtar Deniz Nine’de. Yanındaki evin önünde seni bekliyor!")
+		else:
+			GameState.set_flag("lighthouse3_lit", true)
+			GameState.emit_event("lighthouse3_lit", {})
+			GameState.save_game()
+		return
 	if Engine.has_singleton("UI") or get_tree().root.has_node("UI"):
 		UI.open_dialog(str(sp["prompt"]), str(sp["text"]), [{"id": "ok", "text": "Tamam"}], Callable(), null, str(sp.get("icon", "")))
 

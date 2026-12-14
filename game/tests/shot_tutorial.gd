@@ -40,19 +40,22 @@ func _run() -> void:
 	for i in 20:
 		player.global_position += Vector3(0, 0, -1.5)
 		await process_frame
-	await until(func(): return str(t.call("current_step_id")) == "talk")
-	var tg: Dictionary = t.call("get_target")
-	player.global_position = tg["pos"] + Vector3(4, 0, 0)
-	await shot("2_talk")
-	gs.call("emit_event", "villager_talk", {"name": "x"})
 	await until(func(): return str(t.call("current_step_id")) == "plant")
-	await shot("3_plant")
-	gs.call("emit_event", "plant", {"crop": "carrot"})
-	await until(func(): return str(t.call("current_step_id")) == "water")
+	await shot("2_plant")
+	var target: Dictionary = t.call("get_target")
+	var plot: Node3D = null
+	for p in get_nodes_in_group("farm_plot"):
+		if p.global_position == target["pos"]:
+			plot = p
+			break
+	player.global_position = plot.global_position + Vector3(0, 0.8, 1)
+	await shot("3_plot")
+	plot.call("_on_interacted", player)
 	await shot("4_water")
-	gs.call("emit_event", "water", {})
-	await until(func(): return str(t.call("current_step_id")) == "done")
-	await create_timer(0.8).timeout
+	plot.call("water")
+	plot.call("fast_forward", 15.0)
+	await shot("4_ripe")
+	plot.call("harvest")
 	await shot("5_done")
 	gs.call("reset_game")
 	quit()

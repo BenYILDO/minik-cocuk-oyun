@@ -25,10 +25,22 @@ var _letter_n: int = 0
 var _bird: Dictionary = {}
 var _from: Vector3 = Vector3.ZERO
 var _board: Node3D = null
+var _voice := AudioStreamPlayer.new()
+var _pending_clip := ""
+var _last_clip := ""
+var _stationary := 0.0
+var _last_pos := Vector3.INF
+var _hint_cooldown := 0.0
+var _escort := 0.0
+var _ready_to_speak := false
 
 
 func _ready() -> void:
 	add_to_group("story")
+	_voice.name = "PirpirVoice"
+	_voice.bus = &"SFX"
+	add_child(_voice)
+	get_parent().loading_finished.connect(_begin_voice, CONNECT_ONE_SHOT)
 	map_id = str(GameState.get_data("current_map", "island"))
 	_load()
 	_bird = Pirpir.build(self)
@@ -113,11 +125,32 @@ func is_delivering() -> bool:
 # ================================================================ events
 func _on_event(ev: String, p: Dictionary) -> void:
 	match ev:
+		"voice_setting":
+			if not p.get("on", true):
+				_pending_clip = ""
+				_voice.stop()
+			else:
+				_say("hello")
+		"lesson_step":
+			_say(str(p["clip"]))
+		"tutorial_done":
+			if p.get("skipped", false):
+				_pending_clip = ""
+				_voice.stop()
+			elif not p.get("replay", false):
+				_say("sell")
+		"reach":
+			if p.get("place") == "lighthouse3" and not GameState.get_flag("north_key") and not _voice.playing:
+				_say("nine")
+		"dog_buy":
+			_say("dog")
 		"map_piece":
 			_add_piece(int(p.get("n", 0)), true)
 		"boathouse_build":
 			_add_piece(1, true)    # the old chest in the boathouse holds piece 1 (boat package may also emit map_piece)
 		"boat_launch", "boat_launched":
+			if not _st["lights"].get("island", false):
+				_say("boat")
 			_light("island")
 		"lighthouse_lit":
 			_light("autumn")
@@ -154,9 +187,55 @@ func _light(m: String) -> void:
 	UI.toast_icon("star", "%s yandı!" % str(SD.LIGHT_NAMES.get(m, "Fener")), Color(1.0, 0.92, 0.5))
 
 
-## Villager hook (villager.gd talk): no story line takes over the conversation for now.
-func on_villager_talk(_v: Node) -> bool:
-	return false
+func _begin_voice() -> void:
+	_ready_to_speak = true
+
+
+func _say(clip: String) -> void:
+	if GameState.get_flag("pirpir_muted"):
+		return
+	if clip in ["win", "ripe", "water", "grow", "north", "friend"] and not _last_clip.begins_with("letter"):
+		_voice.stop()
+	_pending_clip = clip
+	_stationary = 0.0
+
+
+func _speak_next() -> void:
+	if not _ready_to_speak or _pending_clip == "" or _voice.playing:
+		return
+	var clip := _pending_clip
+	_pending_clip = ""
+	var path := "res://assets/audio/pirpir/%s.ogg" % clip
+	if not ResourceLoader.exists(path):
+		push_warning("Pırpır: " + path)
+		return
+	_voice.stream = load(path)
+	_voice.play()
+	_last_clip = clip
+	_escort = _voice.stream.get_length() + 1.0
+
+
+func on_villager_talk(v: Node) -> bool:
+	if map_id != "winter" or GameState.get_flag("lighthouse3_lit"):
+		return false
+	match str(v.get("data").get("id", "")):
+		"findik":
+			if GameState.get_flag("north_directions"):
+				return false
+			GameState.set_flag("north_directions", true)
+			_say("friend")
+			UI.open_dialog("Fındık Teyze", "Deniz Nine kuzeyde, fenerin yanında. Ona selamımı götür!", [{"id":"ok", "text":"Yola çık"}], Callable(), null, "heart")
+		"nine":
+			if GameState.get_flag("north_key"):
+				return false
+			GameState.set_flag("north_key", true)
+			_say("north")
+			UI.open_dialog("Deniz Nine", "Hoş geldin kuzum! İşte anahtar, birlikte Kuzey Feneri’ni yakalım.", [{"id":"ok","text":"Anahtarı al"}], Callable(), null, "star")
+		_:
+			return false
+	GameState.emit_event("winter_story", {})
+	GameState.save_game()
+	return true
 
 
 # ================================================================ letters
@@ -181,12 +260,14 @@ func deliver_pending_now() -> int:
 
 
 func _can_deliver() -> bool:
-	if UI.is_panel_open() or _phase != "":
+	if UI.is_panel_open() or _phase != "" or _voice.playing or _pending_clip != "" or not _ready_to_speak:
 		return false
 	# headless test runs: letters only when a test asks (Engine meta "story_auto"), so they never pop over other tests
 	if DisplayServer.get_name() == "headless" and not Engine.has_meta("story_auto"):
 		return false
 	var tut := get_tree().get_first_node_in_group("tutorial")
+	if tut == null or not get_parent().loaded:
+		return false
 	if tut != null and tut.has_method("is_active") and bool(tut.call("is_active")):
 		return false
 	return GameState.get_player() != null
@@ -220,6 +301,7 @@ func show_letter(n: int) -> void:
 	if str(L.get("pic", "")) == "map":
 		opts.push_front({"id": "map", "text": "Harita", "icon": "star", "color": UI.COL_BLUE})
 	UI.open_dialog(str(L["title"]), str(L["text"]), opts, Callable(self, "_on_letter_dialog"), _letter_picture(L), str(L["icon"]))
+	_say("letter%d" % n)
 	GameState.emit_event("letter_read", {"n": n})
 
 
@@ -300,6 +382,9 @@ func open_map_panel() -> void:
 # ================================================================ frame
 func _process(delta: float) -> void:
 	_t += delta
+	_speak_next()
+	_escort = maxf(0.0, _escort - delta)
+	_hint_cooldown = maxf(0.0, _hint_cooldown - delta)
 	if not (_bird.is_empty()):
 		_tick_bird(delta)
 	_poll += delta
@@ -314,6 +399,7 @@ func _process(delta: float) -> void:
 func _tick_bird(delta: float) -> void:
 	var r := _bird["root"] as Node3D
 	if _phase == "":
+		_guide_flight(r, delta)
 		return
 	_phase_t += delta
 	var pl := GameState.get_player()
@@ -379,3 +465,42 @@ func _check_places() -> void:
 		if inside and not bool(_inside.get(id, false)):
 			GameState.emit_event("reach", {"place": str(id)})
 		_inside[id] = inside
+
+# A companion stays beside the child, then scouts a few steps ahead when they pause.
+func _guide_flight(r: Node3D, delta: float) -> void:
+	var pl := GameState.get_player()
+	if pl == null or not _ready_to_speak:
+		r.hide()
+		return
+	var tut := get_tree().get_first_node_in_group("tutorial")
+	var teaching: bool = tut != null and tut.call("is_active")
+	var g := get_tree().get_first_node_in_group("guide")
+	var guiding: bool = g != null and g.call("is_on") and g.call("has_target")
+	var pos := pl.global_position
+	if UI.is_panel_open() or not guiding or pos.distance_to(_last_pos) > 0.6:
+		_stationary = 0.0
+		_last_pos = pos
+	else:
+		_stationary += delta
+	var aim: Vector3 = g.call("get_target_pos") - pos if guiding else Vector3.ZERO
+	aim.y = 0.0
+	if _stationary > 9.0 and _pending_clip == "" and _hint_cooldown <= 0 and not _voice.playing and aim.length() > 5.0:
+		_hint_cooldown = 65.0
+		_escort = 5.0
+		_last_clip = "hint"
+		_say("hint")
+	if teaching and _last_clip == "hello" and not _voice.playing and _pending_clip == "" and tut.call("current_step_id") == "walk":
+		_say("walk")
+	if not teaching and _escort <= 0.0:
+		r.hide()
+		return
+	var offset := Vector3(1.3, 1.9, 0.2)
+	if guiding and aim.length() > 3.0 and (teaching or _last_clip == "hint"):
+		offset = aim.normalized() * minf(3.4, aim.length() * 0.55) + Vector3.UP * 1.65
+	var target := pos + offset + Vector3.UP * (sin(_t * 3.4) * 0.18)
+	if not r.visible or r.global_position.distance_to(target) > 14:
+		r.global_position = target + Vector3(2, 2, 0)
+	r.show()
+	_face(r, target - r.global_position)
+	r.global_position = r.global_position.lerp(target, 1.0 - exp(-5.0 * delta))
+	Pirpir.flap(_bird, _t, 0.8)

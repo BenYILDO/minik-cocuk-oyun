@@ -47,6 +47,7 @@ var _guide_btn: Button
 var _guide_eye: Control
 var _call_btn: Control
 var _settings_btn: Button
+var _store_dot: Control
 var _store_btn: Control
 var _store_hud: HBoxContainer
 var _btns: Array = []
@@ -59,6 +60,7 @@ var _last_qid: String = ""
 
 
 func _ready() -> void:
+	add_to_group("play_hud")
 	layer = 5
 	_is_touch = DisplayServer.is_touchscreen_available() or OS.has_feature("mobile") \
 		or OS.get_environment("MINIK_TOUCH") == "1"
@@ -331,13 +333,11 @@ func _build_top_right() -> void:
 	_store_btn.visible = StoreData.hud_unlocked()
 	hb.add_child(_store_btn)
 	# "new" dot on the store button until the store was opened once (same red dot as quests / gifts)
-	var store_dot := _make_dot()
-	store_dot.name = "StoreDot"
-	(_store_btn.get_meta("holder") as Control).add_child(store_dot)
-	store_dot.visible = not StoreData.store_seen()
-	GameState.game_event.connect(func(ev: String, _p: Dictionary) -> void:
-		if ev == "store_seen" and is_instance_valid(store_dot):
-			store_dot.visible = false)
+	_store_dot = _make_dot()
+	_store_dot.name = "StoreDot"
+	(_store_btn.get_meta("holder") as Control).add_child(_store_dot)
+	_store_dot.visible = not StoreData.store_seen()
+	GameState.game_event.connect(_on_store_event)
 	# settings gear: same size and style as the others
 	var gear := GuideDraw.new()
 	gear.set("kind", "gear")
@@ -704,3 +704,13 @@ func _inventory_tile(sid: String) -> Control:
 	nl.custom_minimum_size.x = 110
 	v.add_child(nl)
 	return card
+
+
+func _on_store_event(ev: String, _payload: Dictionary) -> void:
+	if ev == "store_seen":
+		_store_dot.hide()
+
+
+func focus_lesson(on: bool) -> void:
+	_top_left.visible = not on
+	_top_right.visible = not on

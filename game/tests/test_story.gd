@@ -127,7 +127,7 @@ func _run() -> void:
 	for q in QD.MAIN:
 		if str(q["id"]).begins_with("m_w_"):
 			w_count += 1
-	_check(w_count == 11, "Ada 3 chain has 11 quests (%d)" % w_count)
+	_check(w_count == 4, "Ada 3 has four playable quests (%d)" % w_count)
 
 	# ---------------- fresh game: letter 1 waits, Pırpır delivers
 	gs.call("reset_game")
@@ -148,6 +148,10 @@ func _run() -> void:
 	_check(bool(ui.call("is_panel_open")), "map board opens Deniz Nine's map")
 	ui.call("close_panels")
 	# Pırpır flight (real delivery path) works while the panel is closed
+	await _frames(3)
+	var narration: AudioStreamPlayer = story.get_node("PirpirVoice")
+	_check(narration.stream != null, "first letter has a narration stream")
+	narration.stop() # fixed FPS runs faster than audio playback
 	Engine.set_meta("story_auto", true)
 	story.call("queue_letter", 3)
 	await _frames(40)
@@ -215,7 +219,7 @@ func _run() -> void:
 	_check(_drive_until(qm, "m_travel"), "Ada 1 chain finishes with the trip to Sonbahar Limanı")
 	_check(_drive_until(qm, "m_a2_sail"), "Ada 2 chain (harbor, lighthouse, boat 3) ends with the trip north")
 	_check((story.call("pieces") as Array).has(2) and bool((story.call("lights") as Dictionary).get("autumn", false)), "lighthouse_lit -> map piece 2 + light")
-	_check(_drive_until(qm, "m_w_lighthouse"), "Ada 3 chain (cafe events) ends at the North Lighthouse")
+	_check(_drive_until(qm, "m_w_lighthouse"), "Ada 3 chain (Nine and key) ends at the North Lighthouse")
 	_check((story.call("pieces") as Array).size() == 3, "all three map pieces")
 	_check((qm.call("main_quest") as Dictionary).is_empty() and bool((qm.call("get_tracker") as Dictionary)["done"]), "every main quest done")
 	ui.call("close_panels")

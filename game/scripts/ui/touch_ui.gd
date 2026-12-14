@@ -181,6 +181,7 @@ static func touch_mode() -> bool:
 
 
 func _ready() -> void:
+	add_to_group("touch_controls")
 	layer = 6
 	is_touch = touch_mode()
 

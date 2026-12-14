@@ -1,6 +1,6 @@
 extends Node
 ## First-launch tutorial (new save only). 5 icon-first steps:
-##   1 walk a few metres  2 talk to a villager  3 plant a seed  4 water it  5 celebration.
+##   1 walk  2 plant  3 water  4 harvest  5 celebration.
 ## Each step shows a bubble (tutorial_view.gd) and points the guide (arrow/trail/beacon) at the target
 ## through guide.set_override(). A "Geç" button skips everything.
 ## Only for genuinely new players: GameState.has_progress() (coins changed, crops planted, house level...)
@@ -27,8 +27,10 @@ var _walked: float = 0.0
 var _last_pos: Vector3 = Vector3.ZERO
 var _have_last: bool = false
 var _t_acc: float = 0.0
-var _advancing: bool = false
-var _near_target: bool = false
+var _ripe := false
+var _replay := false
+var _pump := false
+var _seed_hint := false
 
 var steps: Array = []
 
@@ -55,17 +57,14 @@ func _ready() -> void:
 	add_to_group("tutorial")
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var touch := DisplayServer.is_touchscreen_available() or OS.has_feature("mobile") or OS.get_environment("MINIK_TOUCH") == "1"
+	var key := "" if touch else "e"
 	steps = [
-		{"id": "walk", "icon": "tap", "keys": "" if touch else "wasd", "demo": "joystick",
-			"text": "Yürümek için joystick'i sürükle!" if touch else "Yürümek için W A S D tuşlarına bas!"},
-		{"id": "talk", "icon": "heart", "keys": "" if touch else "e", "demo": "interact",
-			"text": "Köylüye git ve Etkileşim düğmesine dokun!" if touch else "Köylüye git ve E tuşuna bas!"},
-		{"id": "plant", "icon": "seed_bag", "keys": "", "demo": "",
-			"text": "Tarlaya git ve bir tohum ek!"},
-		{"id": "water", "icon": "water", "keys": "", "demo": "",
-			"text": "Şimdi ekinine su ver!"},
-		{"id": "done", "icon": "star", "keys": "", "demo": "",
-			"text": "Harika! Şimdi kendi dünyanı keşfet!"},
+		{"id":"walk", "icon":"tap", "keys":"" if touch else "wasd", "demo":"joystick",
+			"text":"Parmağını kaydır, yürüyelim!" if touch else "W A S D ile yürüyelim!"},
+		{"id":"plant", "icon":"carrot", "keys":key, "demo":"interact", "text":"Sarı yolu izle. Havuç ekelim!"},
+		{"id":"water", "icon":"watering_can", "keys":key, "demo":"interact", "text":"Havuca su verelim!"},
+		{"id":"harvest", "icon":"sprout", "keys":"", "demo":"", "text":"Havucumuz büyüyor…"},
+		{"id":"done", "icon":"star", "keys":"", "demo":"", "text":"İlk hasadın hazır!"},
 	]
 	if should_auto_skip() or GameState.get_flag(FLAG):
 		return
@@ -74,9 +73,8 @@ func _ready() -> void:
 		GameState.set_flag(FLAG, true)
 		return
 	GameState.game_event.connect(_on_event)
-	get_tree().create_timer(1.2).timeout.connect(func() -> void:
-		if not active and not GameState.get_flag(FLAG):
-			start(int(GameState.get_data(STEP_KEY, 0)), false))
+	if GameState.get_data("current_map", "island") == "island":
+		start(int(GameState.get_data(STEP_KEY, 0)), false)
 
 
 # ================================================================ public API
@@ -92,6 +90,10 @@ func current_step_id() -> String:
 
 ## Begin (or resume) at `from_step`. force=true also clears the done flag (replay).
 func start(from_step: int = 0, force: bool = false) -> void:
+	if GameState.get_data("current_map", "island") != "island":
+		UI.toast("Tarlayı birlikte gezmek için Ana Ada’ya dön.")
+		return
+	_replay = force
 	if force:
 		GameState.set_flag(FLAG, false)
 	elif GameState.get_flag(FLAG):
@@ -104,10 +106,20 @@ func start(from_step: int = 0, force: bool = false) -> void:
 		_view.skip_pressed.connect(skip)
 	active = true
 	_hide_notifier(true)
-	_advancing = false
 	_walked = 0.0
 	_have_last = false
-	_go(clampi(from_step, 0, 3))
+	if from_step == 4:
+		_finish(false)
+		return
+	var i := clampi(from_step, 0, 3)
+	if i > 0:
+		if _nearest_plot(["ripe", "growing"], Vector3.ZERO) != null:
+			i = 3
+		elif _nearest_plot(["dry", "needs_water"], Vector3.ZERO) != null:
+			i = 2
+		else:
+			i = 1
+	_go(i)
 
 
 func skip() -> void:
@@ -119,73 +131,60 @@ func skip() -> void:
 # ================================================================ steps
 func _go(i: int) -> void:
 	step = i
-	_advancing = false
 	GameState.set_data(STEP_KEY, i)
 	var s: Dictionary = steps[i]
-	if s["id"] == "plant" and not _has_any_seed():
+	if i == 1 and GameState.get_count("seed_carrot") == 0 and not GameState.get_flag("lesson_seeds"):
 		GameState.add_item("seed_carrot", 2)
+		GameState.set_flag("lesson_seeds", true)
+	_ripe = false
+	_focus(i)
 	_view.show_step(i, steps.size(), str(s["text"]), str(s["icon"]), str(s["keys"]), str(s["demo"]))
 	_update_target()
+	GameState.emit_event("lesson_step", {"clip": ["hello", "plant", "water", "grow", "win"][i]})
 
 
-func _has_any_seed() -> bool:
-	for k in GameState.inventory.keys():
-		if str(k).begins_with("seed_") and GameState.get_count(str(k)) > 0:
-			return true
-	return false
+func _focus(i: int) -> void:
+	get_tree().call_group("play_hud", "focus_lesson", i >= 0)
+	var controls := get_tree().get_first_node_in_group("touch_controls")
+	if controls == null:
+		return
+	controls.get("hint_label").visible = i < 0 and not controls.get("is_touch")
+	controls.get("interact_button").visible = i != 0
+	for button in ["jump_button", "run_button"]:
+		controls.get(button).visible = i != 0 and controls.get("joystick").visible
 
 
 func _on_event(ev: String, _p: Dictionary) -> void:
-	if not active or _advancing:
+	if not active:
 		return
-	match current_step_id():
-		"talk":
-			if ev == "villager_talk":
-				_complete_step()
-		"plant":
-			if ev == "plant":
-				_complete_step()
-		"water":
-			if ev == "water":
-				_complete_step()
+	if ev == "plant" and step <= 1:
+		_go(2)
+	elif ev == "water" and step == 2:
+		_go(3)
+	elif ev == "harvest" and step == 3:
+		_go(4)
+		_clear_guide()
+		get_tree().create_timer(3.6).timeout.connect(_end_celebration)
 
 
-func _complete_step() -> void:
-	if _advancing:
-		return
-	_advancing = true
-	get_tree().create_timer(0.7).timeout.connect(func() -> void:
-		if not active:
-			return
-		if step + 1 >= steps.size() - 1:
-			_celebrate()
-		else:
-			_go(step + 1))
-
-
-func _celebrate() -> void:
-	step = steps.size() - 1
-	GameState.set_data(STEP_KEY, step)
-	var s: Dictionary = steps[step]
-	_view.show_step(step, steps.size(), str(s["text"]), str(s["icon"]), "", "")
-	_clear_guide()
-	UI.celebrate("Harika!", "Şimdi kendi dünyanı keşfet")
-	get_tree().create_timer(4.0).timeout.connect(func() -> void:
-		if active:
-			_finish(false))
+func _end_celebration() -> void:
+	if active and step == 4:
+		_finish(false)
 
 
 func _finish(skipped: bool) -> void:
 	active = false
+	step = -1
+	_focus(-1)
 	_hide_notifier(false)
 	_clear_guide()
 	GameState.set_flag(FLAG, true)
 	GameState.set_data(STEP_KEY, 0)
-	GameState.save_game()
 	if _view != null and is_instance_valid(_view):
 		_view.queue_free()
 	_view = null
-	GameState.emit_event("tutorial_done", {"skipped": skipped})
+	GameState.emit_event("tutorial_done", {"skipped": skipped, "replay": _replay})
+	GameState.save_game()
 	var g := get_tree().get_first_node_in_group("guide")
 	if g != null and g.has_method("refresh_now"):
 		g.call("refresh_now")
@@ -205,8 +204,8 @@ func _process(delta: float) -> void:
 				_walked += d
 		_last_pos = pl.global_position
 		_have_last = true
-		if _walked >= WALK_GOAL and not _advancing:
-			_complete_step()
+		if _walked >= WALK_GOAL and step == 0:
+			_go(1)
 	_t_acc += delta
 	if _t_acc >= 0.25:
 		_t_acc = 0.0
@@ -222,10 +221,12 @@ func get_target() -> Dictionary:
 	var pl := get_tree().get_first_node_in_group("player") as Node3D
 	var from := pl.global_position if pl != null else Vector3.ZERO
 	match current_step_id():
-		"talk":
-			var v := _nearest_villager(from)
-			if v != null:
-				return {"pos": v.global_position, "icon": "heart", "ok": true}
+		"harvest":
+			var crop := _nearest_plot(["ripe"], from)
+			if crop == null:
+				crop = _nearest_plot(["growing"], from)
+			if crop != null:
+				return {"pos": crop.global_position, "icon": "carrot", "ok": true}
 		"plant":
 			var p := _nearest_plot(["empty"], from)
 			if p != null:
@@ -249,34 +250,34 @@ func _update_target() -> void:
 		return
 	var t := get_target()
 	g.call("set_override", t["pos"], str(t["icon"]), bool(t["ok"]))
-	if _view != null and current_step_id() == "talk":
-		var pl := get_tree().get_first_node_in_group("player") as Node3D
-		var near: bool = pl != null and bool(t["ok"]) and Vector2(pl.global_position.x - t["pos"].x, pl.global_position.z - t["pos"].z).length() < 7.0
-		_view.set("demo_enabled", near)
-	elif _view != null:
-		_view.set("demo_enabled", true)
+	if _view == null:
+		return
+	var pl := GameState.get_player()
+	if pl == null:
+		return
+	if step == 2 and _pump != WaterCan.is_empty():
+		_pump = WaterCan.is_empty()
+		_view.show_step(step, steps.size(), "Çeşmeden su dolduralım!" if _pump else "Havuca su verelim!", "water", steps[2]["keys"], "interact")
+		GameState.emit_event("lesson_step", {"clip": "pump" if _pump else "water"})
+	if step == 3 and not _ripe:
+		if _nearest_plot(["ripe"], pl.global_position) != null:
+			_ripe = true
+			_view.show_step(step, steps.size(), "Havucu toplayalım!", "carrot", steps[2]["keys"], "interact")
+			GameState.emit_event("lesson_step", {"clip": "ripe"})
+		elif not t["ok"]:
+			_go(2 if _nearest_plot(["dry", "needs_water"], pl.global_position) != null else 1)
+			return
+	var near: bool = t["ok"] and pl.global_position.distance_to(t["pos"]) < 2.8
+	if step == 1 and near and not _seed_hint and GameState.get_count("seed_carrot") > 0:
+		_seed_hint = true
+		GameState.emit_event("lesson_step", {"clip": "seed"})
+	_view.set("demo_enabled", step == 0 or near)
 
 
 func _clear_guide() -> void:
 	var g := get_tree().get_first_node_in_group("guide")
 	if g != null and g.has_method("clear_override"):
 		g.call("clear_override")
-
-
-func _nearest_villager(from: Vector3) -> Node3D:
-	var best: Node3D = null
-	var bd := INF
-	for n in get_tree().get_nodes_in_group("villagers"):
-		var v := n as Node3D
-		if v == null or not v.is_inside_tree() or bool(v.get("inside")):
-			continue
-		if _has_request(v):
-			continue
-		var d := Vector2(v.global_position.x - from.x, v.global_position.z - from.z).length_squared()
-		if d < bd:
-			bd = d
-			best = v
-	return best
 
 
 func _nearest_plot(states: Array, from: Vector3) -> Node3D:
@@ -293,14 +294,6 @@ func _nearest_plot(states: Array, from: Vector3) -> Node3D:
 			bd = d
 			best = p
 	return best
-
-
-func _has_request(v: Node) -> bool:
-	var rm := get_tree().get_first_node_in_group("request_manager")
-	if rm == null or not rm.has_method("request_for"):
-		return false
-	var r: Variant = rm.call("request_for", str(v.get("vname")))
-	return typeof(r) == TYPE_DICTIONARY and not (r as Dictionary).is_empty()
 
 
 ## Notifier cards (top left) are hidden while the tutorial bubble is up.

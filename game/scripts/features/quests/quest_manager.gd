@@ -113,6 +113,19 @@ func _yesterday_key(today: String) -> String:
 
 # ================================================================ events
 func _on_event(ev: String, p: Dictionary) -> void:
+	if ev == "tutorial_done" and not p.get("skipped", false) and not p.get("replay", false) and not GameState.get_flag("first_harvest_route"):
+		GameState.set_flag("first_harvest_route", true)
+		# The guided crop replaces the introductory drills. No duplicate payouts on replay.
+		var market := QD.main_index_of("m_sell")
+		if int(_q["main_index"]) < market:
+			for i in market:
+				var id: String = QD.MAIN[i]["id"]
+				if not _q["completed"].has(id):
+					_q["completed"].append(id)
+			_q["main_index"] = market
+			_q["main_progress"] = 0
+			_save()
+			_refresh_panel()
 	if ev == "quest_complete" or ev == "daily_reward":
 		return
 	# Rolled over midnight while playing.
@@ -180,6 +193,9 @@ func _complete_main(celebrate: bool) -> void:
 		GameState.add_item(str(it["id"]), int(it.get("n", 1)))
 		rewards += ", " + QD.item_name(str(it["id"]))
 	GameState.emit_event("quest_complete", {"id": mq["id"]})
+	var lesson := get_tree().get_first_node_in_group("tutorial")
+	if lesson != null and lesson.call("is_active"):
+		return
 	UI.toast("Görev tamam: %s  %s" % [mq["title"], rewards], Color(1.0, 0.9, 0.3))
 	if celebrate:
 		UI.celebrate("Görev Tamamlandı!", "%s  (%s)" % [mq["title"], rewards])
@@ -238,6 +254,9 @@ func state_value(key: String) -> int:
 	var b := _boat()
 	var lvl := int(b.get("level", 0))
 	match key:
+		"has_dog":
+			var dog: Variant = GameState.get_data("dog", {})
+			return 1 if dog is Dictionary and dog.get("owned", false) else 0
 		"boathouse":
 			return 1 if bool(b.get("boathouse", false)) or bool(b.get("built", false)) or lvl >= 1 else 0
 		"boat_parts":
@@ -270,7 +289,7 @@ func state_value(key: String) -> int:
 			if typeof(h2) != TYPE_DICTIONARY or typeof((h2 as Dictionary).get("album")) != TYPE_DICTIONARY:
 				return 0
 			return ((h2 as Dictionary)["album"] as Dictionary).size()
-		"lighthouse_lit", "lighthouse3_lit", "boat_launched_flag":
+		"north_key", "north_directions", "lighthouse_lit", "lighthouse3_lit", "boat_launched_flag":
 			return 1 if GameState.get_flag(key) else 0
 	return GameState.get_level(key)
 
@@ -477,10 +496,9 @@ func _claim_daily_login() -> void:
 
 
 func _auto_open_daily() -> void:
-	# first-launch tutorial running: check again later (daily reward waits until it ends)
+	# first-launch tutorial running: leave the reward in the menu
 	var tut := get_tree().get_first_node_in_group("tutorial")
 	if tut != null and tut.has_method("is_active") and bool(tut.call("is_active")):
-		get_tree().create_timer(2.0).timeout.connect(_auto_open_daily)
 		return
 	if not UI.is_panel_open() and not _daily_claimed_today():
 		open_daily_panel()
@@ -642,9 +660,32 @@ func _build_quest_panel() -> Control:
 	return root
 
 
+func _show_route() -> void:
+	var story := get_tree().get_first_node_in_group("story")
+	if story != null:
+		UI.close_panels()
+		story.call_deferred("open_map_panel")
+
+
 func _build_quests_tab() -> Control:
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 12)
+	var story := get_tree().get_first_node_in_group("story")
+	if story != null:
+		var lit := 0
+		for on in story.call("lights").values():
+			if on:
+				lit += 1
+		var route := UI.make_button("Işık Yolu   •   %d/3 fener   •   Harita ve mektuplar" % lit, UI.COL_BLUE, Vector2(0, 64), 23, "star")
+		route.pressed.connect(_show_route)
+		vb.add_child(route)
+		var purpose := "Ürünlerini sat, komşularına yardım et ve kayığını yap."
+		match str(GameState.get_data("current_map", "island")):
+			"autumn": purpose = "Balık tut, limanı büyüt ve kuzeye giden yolu aydınlat."
+			"winter": purpose = "Deniz Nine ile son feneri yak, adalar yeniden buluşsun."
+		if lit == 3:
+			purpose = "Işık Yolu açık! Dilediğin adayı keşfet."
+		vb.add_child(UI.make_clamped_label(purpose, 22, UI.COL_INK, 2))
 	vb.add_child(_section_title("Ana Görev", "trophy"))
 	var mq := QD.get_main(int(_q["main_index"]))
 	if mq.is_empty():

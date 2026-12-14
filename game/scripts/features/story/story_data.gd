@@ -6,7 +6,7 @@ extends RefCounted
 ## Letters: max 2 short sentences, a big picture (icon) so a child who can't read still gets it.
 const LETTERS: Dictionary = {
 	1: {"title": "Deniz Nine'den Mektup", "icon": "star", "pic": "lighthouse",
-		"text": "Adaların fenerleri söndü, kimse birbirini ziyaret edemiyor. Fenerleri yak, beni Kartopu Adası'nda bul!"},
+		"text": "Fenerler söndü, tekneler yolu bulamıyor. Hasadını sat, kayığını yap ve ışıkları yakarak bana ulaş!"},
 	2: {"title": "Haritanın İlk Parçası", "icon": "boat", "pic": "map",
 		"text": "Eski sandıkta haritamın ilk parçasını buldun! Şimdi kendi kayığını yap."},
 	3: {"title": "Sonbahar Limanı", "icon": "boat", "pic": "lighthouse",
@@ -14,9 +14,9 @@ const LETTERS: Dictionary = {
 	4: {"title": "Fener Yandı!", "icon": "star", "pic": "map",
 		"text": "Deniz Feneri yine parlıyor, ikinci parça senin! Kayığını büyüt, kuzeye yelken aç."},
 	5: {"title": "Kartopu Adası", "icon": "heart", "pic": "snow",
-		"text": "Kartopu Adası'na geldin, üşüme! Kuzey Feneri'nin yanında seni bekliyorum."},
+		"text": "Fındık Teyze meydanda sana yolu gösterecek. Kuzey Feneri’nin yanında seni bekliyorum!"},
 	6: {"title": "Işık Yolu Açıldı!", "icon": "trophy", "pic": "map",
-		"text": "Üç fener de yandı, sen bir kahramansın! Haritada yeni bir ada görünüyor..."},
+		"text": "Üç fener de yanıyor, artık herkes birbirini ziyaret edebilir! İstediğin adada macerana devam et."},
 }
 
 ## Map piece -> letter delivered with it.

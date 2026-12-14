@@ -36,8 +36,6 @@ const FEATURES := {
 		"res://scenes/features/villagers.tscn",
 		"res://scenes/features/requests.tscn",
 		"res://scenes/features/story.tscn",
-		"res://scenes/features/cafe.tscn",
-		"res://scenes/features/winter.tscn",
 	],
 }
 ## Always-on UI/systems instanced last.
@@ -155,11 +153,17 @@ func _ready() -> void:
 		await _stage("feature " + str(path).get_file().get_basename(), _add_scene.bind(path))
 	for path in SYSTEMS:
 		await _stage("system " + str(path).get_file().get_basename(), _add_scene.bind(path))
+	# Flush the initial world environment before DayNight replaces its sky (GLES3).
+	# Staged loading already yields between stages. Headless tests have no render frame.
+	if not _staged and DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
 	await _stage("day/night", func():
 		var day_night := DayNight.new()
 		day_night.name = "DayNight"
 		add_child(day_night)
-		day_night.setup(world if world != null else self, map_id))
+		day_night.setup(world if world != null else self, map_id)
+		if map_id != "winter":
+			add_child(preload("res://scripts/world/island_life.gd").new()))
 
 	if _staged:
 		# let the renderer compile shaders for the first view while the loading screen still covers it
@@ -211,7 +215,9 @@ static func change_map(tree: SceneTree, map_id: String) -> void:
 	if dn != null:
 		dn.call("store")
 	GameState.save_game()
-	tree.reload_current_scene()
+	# SceneTree test harnesses attach and replace maps themselves.
+	if tree.current_scene != null:
+		tree.reload_current_scene()
 
 
 func _build_fallback_world() -> void:

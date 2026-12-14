@@ -45,3 +45,10 @@ When you do, list it here as: file -> original pack/file name, Kenney, CC0 (http
 | unlock | sfx/gen/unlock.wav | generated (original, CC0) |
 | water | sfx/gen/water.wav | generated (original, CC0) |
 | whistle | sfx/gen/whistle.wav | generated (original, CC0) |
+
+
+## Pırpır – Türkçe deneme sesleri
+
+`pirpir/` içindeki replikler Microsoft Edge tr-TR-EmelNeural ile sentezlendi.
+FFmpeg ile ses düzeyi dengelendi ve çevrimdışı oynatmak için Ogg Vorbis biçimine dönüştürüldü.
+Mağaza dağıtımı öncesinde ticari kullanım izinlerini doğrulayın veya lisanslı kayıtlarla değiştirin.

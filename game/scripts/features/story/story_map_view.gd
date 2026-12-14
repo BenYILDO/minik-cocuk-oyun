@@ -1,7 +1,7 @@
 extends Control
 ## Deniz Nine's map (story panel): sea, three islands; an island is coloured once its map piece is found,
 ## grey with "?" otherwise; a lit lighthouse shines as a star; the Işık Yolu (dotted line) joins lit islands.
-## With all three pieces a fourth island silhouette appears ("Yakında").
+## A gold star marks completion.
 
 var pieces: Array = []
 var lights: Dictionary = {}
@@ -80,7 +80,4 @@ func _draw() -> void:
 			draw_circle(lc + Vector2(0, -12), 16.0, Color(1.0, 0.9, 0.3, 0.35))
 			_star(lc + Vector2(0, -12), 12.0, Color(1.0, 0.85, 0.15))
 	if pieces.has(1) and pieces.has(2) and pieces.has(3):
-		var c4 := Vector2(0.9 * s.x, 0.7 * s.y)
-		_blob(c4, 0.07 * u, Color(0.3, 0.45, 0.55, 0.55), 7)
-		draw_string(get_theme_default_font(), c4 + Vector2(-48, 52), "Yakında", HORIZONTAL_ALIGNMENT_LEFT, -1, 22,
-			Color(0.2, 0.3, 0.4))
+		_star(Vector2(0.90 * s.x, 0.72 * s.y), 19.0, Color(1, 0.76, 0.12))

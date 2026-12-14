@@ -303,6 +303,11 @@ func _water_one(feedback: bool) -> bool:
 		var info: Dictionary = CropData.CROPS[get_crop()]
 		var phase := float(info["grow"]) / float(info["waters"])
 		data["t"] = GameState.now() - (phase - phase / (1.0 + StoreData.GOLDEN_CAN_BONUS))
+	var lesson := get_tree().get_first_node_in_group("tutorial")
+	if get_crop() == "carrot" and lesson != null and lesson.call("is_active") and not GameState.get_flag("quick_carrot"):
+		GameState.set_flag("quick_carrot", true)
+		data["t"] = GameState.now() - maxf(0.0, float(CropData.CROPS["carrot"]["grow"]) - 12.0)
+		data["starter"] = true
 	GameState.emit_event("water", {"count": 1})
 	_play_water_anim()
 	if feedback:
@@ -316,7 +321,7 @@ func harvest() -> int:
 	if get_state() != "ripe":
 		return 0
 	var c := get_crop()
-	var n := 2 + (1 if randf() < 0.3 else 0)
+	var n := 3 if data.get("starter", false) else 2 + (1 if randf() < 0.3 else 0)
 	GameState.add_item("crop_" + c, n)
 	GameState.emit_event("harvest", {"crop": c, "count": n})
 	Haptics.play("medium")
@@ -337,7 +342,11 @@ func _on_interacted(_player: Node) -> void:
 		"locked":
 			farm.call("request_unlock", self)
 		"empty":
-			farm.call("open_plant_menu", self)
+			var lesson := get_tree().get_first_node_in_group("tutorial")
+			if lesson != null and lesson.call("current_step_id") == "plant" and GameState.get_count("seed_carrot") > 0:
+				plant("carrot")
+			else:
+				farm.call("open_plant_menu", self)
 		"dry", "needs_water":
 			water()
 		"ripe":

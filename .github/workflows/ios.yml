@@ -2,7 +2,7 @@ name: iOS unsigned IPA
 
 on:
   push:
-    branches: [gelistirme-10-aralik, worktree-agent-a1d4bb03fe47a4d2c]
+    branches: [codex/pirpir-isik-yolu, gelistirme-10-aralik, worktree-agent-a1d4bb03fe47a4d2c]
     paths:
       - 'game/**'
       - 'plugins/ios/**'
@@ -70,6 +70,19 @@ jobs:
 
       - name: Import project
         run: ~/bin/godot --headless --path game --import || true
+
+      - name: Windows desktop playtest
+        if: github.ref_name == 'codex/pirpir-isik-yolu'
+        run: |
+          mkdir -p build/Windows
+          ~/bin/godot --headless --path game --export-release "Windows Desktop" "$GITHUB_WORKSPACE/build/Windows/MinikDunya.exe"
+
+      - uses: actions/upload-artifact@v4
+        if: github.ref_name == 'codex/pirpir-isik-yolu'
+        with:
+          name: MinikDunya-Windows
+          path: build/Windows/
+          retention-days: 14
 
       - name: Export Xcode project
         run: |
