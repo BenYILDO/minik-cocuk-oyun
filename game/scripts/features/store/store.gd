@@ -172,6 +172,8 @@ var _active_ad := 0
 
 
 func _can_watch(slot: String) -> bool:
+	if slot == "upgrade":
+		return StoreData.ads_enabled() and bool(ad_backend.call("is_available"))
 	if not StoreData.ad_button_visible(slot) or not ad_backend.call("is_available"):
 		return false
 	if slot == "daily_x2":
@@ -215,6 +217,10 @@ func _finish_ad(completed: bool, ticket: int, day: String, slot: String, done: C
 	if _active_ad != ticket:
 		return
 	_active_ad = 0
+	if slot == "upgrade":
+		if done.is_valid():
+			done.call(completed and StoreData.ads_enabled())
+		return
 	var earned := completed and day == GameState.today_key() and StoreData.ad_button_visible(slot)
 	if earned and slot == "daily_x2":
 		var quests := get_tree().get_first_node_in_group("quest_manager")

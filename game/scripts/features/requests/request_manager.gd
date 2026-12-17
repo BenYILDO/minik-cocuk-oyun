@@ -1098,6 +1098,9 @@ func _ensure_hud() -> void:
 func _hud_show(kind: String, title: String, value: float, max_value: float, suffix: String = "") -> void:
 	_ensure_hud()
 	_hud_kind = kind
+	var panel := _hud.get_child(0) as Control
+	# Leave the lower interaction prompt and movement controls clear during tag.
+	panel.offset_bottom = -UI.safe_insets.w - (200.0 if kind == "tag" else 64.0)
 	_hud.visible = true
 	_hud_bar.max_value = max_value
 	_hud_bar.value = clampf(value, 0.0, max_value)

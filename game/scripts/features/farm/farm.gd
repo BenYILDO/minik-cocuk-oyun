@@ -381,10 +381,10 @@ func request_field2() -> void:
 			[{"id": "no", "text": "Tamam"}], func(_id: String) -> void: pass)
 		return
 	UI.open_dialog("Satılık Tarla", "Arkadaki tarlayı %d altına alalım mı? 6 yeni yer, daha çok ekin!" % price,
-		[{"id": "yes", "text": "Satın al (%d)" % price}, {"id": "no", "text": "Vazgeç"}],
+		[{"id": "yes", "text": UI.upgrade_label("Satın al (%d)" % price)}, {"id": "no", "text": "Vazgeç"}],
 		func(id: String) -> void:
 			if id == "yes":
-				buy_field2())
+				UI.request_upgrade(price, buy_field2))
 
 
 func buy_field2() -> bool:
@@ -431,10 +431,10 @@ func request_unlock(plot: Node) -> void:
 		return
 	var price: int = plot.get("unlock_price")
 	UI.open_dialog("Yeni parsel", "%d altına bu parseli açalım mı?" % price,
-		[{"id": "yes", "text": "Aç (%d)" % price}, {"id": "no", "text": "Vazgeç"}],
+		[{"id": "yes", "text": UI.upgrade_label("Aç (%d)" % price)}, {"id": "no", "text": "Vazgeç"}],
 		func(id: String) -> void:
 			if id == "yes":
-				unlock_plot(idx))
+				UI.request_upgrade(price, unlock_plot.bind(idx)))
 
 
 func unlock_plot(idx: int) -> bool:

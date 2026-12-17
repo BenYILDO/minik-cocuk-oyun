@@ -138,6 +138,8 @@ func _go(i: int) -> void:
 		GameState.set_flag("lesson_seeds", true)
 	_ripe = false
 	_focus(i)
+	if i == 2:
+		get_tree().call_group("play_hud", "teach_water")
 	_view.show_step(i, steps.size(), str(s["text"]), str(s["icon"]), str(s["keys"]), str(s["demo"]))
 	_update_target()
 	GameState.emit_event("lesson_step", {"clip": ["hello", "plant", "water", "grow", "win"][i]})
@@ -184,6 +186,8 @@ func _finish(skipped: bool) -> void:
 		_view.queue_free()
 	_view = null
 	GameState.emit_event("tutorial_done", {"skipped": skipped, "replay": _replay})
+	if not skipped:
+		get_tree().call_group("play_hud", "teach_menu")
 	GameState.save_game()
 	var g := get_tree().get_first_node_in_group("guide")
 	if g != null and g.has_method("refresh_now"):

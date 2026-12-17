@@ -210,6 +210,7 @@ func _shop_items() -> Array:
 			it["badge"] = "Kilitli"
 		else:
 			it["button"] = "Yükselt"
+			it["upgrade"] = true
 		items.append(it)
 	items.append(_trailer_item())
 	items.append({"id": "bring", "name": "Arabamı buraya getir", "desc": "Araban park yerine gelsin.", "price": 0,

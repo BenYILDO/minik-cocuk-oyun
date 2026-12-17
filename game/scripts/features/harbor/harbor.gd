@@ -853,7 +853,7 @@ func market_items() -> Array:
 	if lv < HarborData.max_rod():
 		var up := int(HarborData.rod_info(lv + 1)["price"])
 		items.append({"id": "rod_up", "name": HarborData.rod_info(lv + 1)["name"], "desc": "Balık daha çabuk gelir, nadir balık şansı artar",
-			"price": up, "color": Color(0.95, 0.55, 0.2), "button": "Yükselt", "icon": "upgrade", "badge": "Olta %d" % lv,
+			"price": up, "color": Color(0.95, 0.55, 0.2), "button": "Yükselt", "upgrade": true, "icon": "upgrade", "badge": "Olta %d" % lv,
 			"disabled": not GameState.can_afford(up)})
 	else:
 		items.append({"id": "info_rod", "name": "Olta en iyi seviyede", "desc": "Harikasın!", "price": 0, "color": Color(0.7, 0.7, 0.7),

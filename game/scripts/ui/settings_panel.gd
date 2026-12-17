@@ -39,6 +39,16 @@ func _init() -> void:
 		(sec as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		(sec as Control).size_flags_vertical = Control.SIZE_FILL
 		_grid.add_child(sec)
+	var help := UI.make_button("Ekranı tanı", UI.COL_BLUE, Vector2(220, 66), 25)
+	help.pressed.connect(func() -> void:
+		UI.close_panels()
+		UI.get_tree().call_group("play_hud", "teach_menu", true))
+	add_child(help)
+	if OS.is_debug_build() or OS.has_feature("pirpir_playtest"):
+		var developer := UI.make_button("Geliştirici paneli", UI.COL_PURPLE, Vector2(250, 66), 25)
+		developer.pressed.connect(_developer)
+		add_child(developer)
+		move_child(developer, 0)
 	resized.connect(_update_columns)
 	var ver := UI.make_label("Minik Dünya  -  Sürüm %s" % str(ProjectSettings.get_setting("application/config/version", "0.1.0")), 22, UI.COL_MUTED)
 	ver.name = "Version"
@@ -326,3 +336,67 @@ func _style_toggle(b: Button, on: bool, key: String, on_text: String, off_text: 
 	b.add_theme_color_override("font_pressed_color", Color.WHITE)
 	b.add_theme_color_override("font_hover_pressed_color", Color.WHITE)
 	b.add_theme_stylebox_override("hover_pressed", UI._btn_style(col.lightened(0.1), col.darkened(0.3)))
+
+
+static func _developer() -> void:
+	if not OS.is_debug_build() and not OS.has_feature("pirpir_playtest"):
+		return
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 18)
+	for currency in ["Altın", "Elmas"]:
+		var gold: bool = currency == "Altın"
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		box.add_child(row)
+		var balance := UI.make_label("%s   %d" % [currency, GameState.coins if gold else GameState.gems], 30, UI.COL_INK, true)
+		balance.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(balance)
+		for amount in ([-500, -50, 50, 500] if gold else [-50, -5, 5, 50]):
+			var button := UI.make_button("%+d" % amount, UI.COL_BLUE if amount < 0 else UI.COL_GREEN, Vector2(118, 70), 26)
+			button.pressed.connect(_adjust.bind(gold, amount))
+			row.add_child(button)
+	var guide := UI.get_tree().get_first_node_in_group("guide")
+	var data := preload("res://scripts/features/store/store_data.gd")
+	if guide != null:
+		_dev_switch(box, "Sarı yol", guide.is_on(), guide.set_on)
+	_dev_switch(box, "Oyun içi bildirimler", Notifier.in_game_enabled, Notifier.set_in_game_enabled)
+	_dev_switch(box, "Test reklamları", data.parent()["ads_allowed"] == true,
+		func(on: bool) -> void: data.set_parent_value("ads_allowed", on))
+	var reset := UI.make_button("Bu kaydı sıfırla", UI.COL_RED, Vector2(300, 72), 26)
+	reset.pressed.connect(_confirm_reset)
+	box.add_child(reset)
+	UI.open_custom("Geliştirici paneli", box)
+
+
+static func _dev_switch(box: Control, caption: String, on: bool, change: Callable) -> void:
+	var b := UI.make_button(caption + ("  •  Açık" if on else "  •  Kapalı"), UI.COL_GREEN if on else OFF_COL, Vector2(300, 65), 24)
+	b.pressed.connect(func() -> void:
+		change.call(not on)
+		GameState.save_game()
+		_developer())
+	box.add_child(b)
+
+
+static func _adjust(gold: bool, amount: int) -> void:
+	if gold:
+		GameState.add_coins(amount, "developer")
+	elif amount > 0:
+		preload("res://scripts/features/store/store_data.gd").unlock_hud()
+		GameState.add_gems(amount, "developer")
+	else:
+		GameState.spend_gems(mini(GameState.gems, -amount), "developer")
+	GameState.save_game()
+	_developer()
+
+
+static func _confirm_reset() -> void:
+	var profile := GameState.profile if GameState.profile != "" else "Ana kayıt"
+	UI.open_dialog("Baştan başla", "%s içindeki görevler, eşyalar, altın ve elmaslar sıfırlanacak. Emin misin?" % profile,
+		[{"id":"cancel", "text":"Vazgeç"}, {"id":"reset", "text":"Sıfırla", "color":UI.COL_RED}],
+		func(choice: String) -> void:
+			if choice == "reset":
+				Notifier.ln.cancel_all()
+				GameState.reset_game()
+				UI.get_tree().reload_current_scene.call_deferred()
+			else:
+				_developer())

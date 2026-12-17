@@ -57,6 +57,13 @@ func _load_state() -> void:
 					_q["main_index"] = i
 					_q["main_progress"] = 0
 				break
+	# Only explicit lifetime goals retain progress before activation.
+	if typeof(_q.get("totals")) != TYPE_DICTIONARY:
+		_q["totals"] = {}
+	var active := QD.get_main(int(_q["main_index"]))
+	if active.get("total", false):
+		var key := str(active["id"])
+		_q["totals"][key] = maxi(int(_q["totals"].get(key, 0)), int(_q["main_progress"]))
 	var today := _today()
 	if str(_q.get("day", "")) != today or typeof(_q.get("daily_ids")) != TYPE_ARRAY:
 		_q["day"] = today
@@ -136,8 +143,17 @@ func _on_event(ev: String, p: Dictionary) -> void:
 		_q["daily_claimed"] = {}
 		_save()
 	var changed := false
+	for goal in QD.MAIN:
+		if goal.get("total", false) and not _q["completed"].has(goal["id"]) and QD.matches(goal, ev, p):
+			var key := str(goal["id"])
+			_q["totals"][key] = mini(int(goal["count"]), int(_q["totals"].get(key, 0)) + maxi(0, QD.amount(goal, p)))
+			changed = true
 	var mq := QD.get_main(int(_q["main_index"]))
-	if not mq.is_empty() and QD.matches(mq, ev, p) and not _state_only(mq):
+	if mq.get("total", false):
+		_sync_total(mq)
+		if int(_q["main_progress"]) >= int(mq["count"]):
+			_complete_main(true)
+	elif not mq.is_empty() and QD.matches(mq, ev, p) and not _state_only(mq):
 		var a := QD.amount(mq, p)
 		if a > 0:
 			_q["main_progress"] = int(_q["main_progress"]) + a
@@ -167,7 +183,7 @@ func _on_event(ev: String, p: Dictionary) -> void:
 		_refresh_panel()
 	# state-backed quests (album size, harbor level, boat state ...) can be satisfied by any event
 	var cur := QD.get_main(int(_q["main_index"]))
-	if not cur.is_empty() and cur.has("st"):
+	if not cur.is_empty() and (cur.has("st") or cur.has("state") or cur.has("total")):
 		_check_main_state_complete()
 
 
@@ -177,6 +193,8 @@ func _complete_main(celebrate: bool) -> void:
 	if mq.is_empty():
 		return
 	var done: Array = _q["completed"]
+	if done.has(mq["id"]):
+		return
 	done.append(mq["id"])
 	var ni := idx + 1
 	while ni < QD.MAIN.size() and done.has(QD.MAIN[ni]["id"]):   # quests inserted before an old save's progress
@@ -213,11 +231,17 @@ func _complete_main(celebrate: bool) -> void:
 
 
 ## Old saves: quests whose goal is already reached (house level etc.) complete silently.
+func _sync_total(goal: Dictionary) -> void:
+	if goal.get("total", false):
+		_q["main_progress"] = int(_q.get("totals", {}).get(goal["id"], 0))
+
+
 func _check_main_state_complete() -> void:
 	var guard := 0
 	while guard < 30:
 		guard += 1
 		var mq := QD.get_main(int(_q["main_index"]))
+		_sync_total(mq)
 		if mq.is_empty() or not is_state_done(mq):
 			return
 		_complete_main(false)
@@ -225,6 +249,8 @@ func _check_main_state_complete() -> void:
 
 ## Quest goal already reached in the save (house level, boat state, album size ...)?
 func is_state_done(q: Dictionary) -> bool:
+	if q.get("total", false):
+		return int(_q.get("totals", {}).get(q["id"], 0)) >= int(q["count"])
 	if q.has("state"):
 		var st: Array = q["state"]
 		if GameState.get_level(str(st[0])) >= int(st[1]):

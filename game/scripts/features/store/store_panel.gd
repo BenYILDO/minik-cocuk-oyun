@@ -150,6 +150,12 @@ func _card_shell(art: String, col: Color, art_size: float = 120.0) -> Array:
 
 # ---------------------------------------------------------------- tabs: diamond items
 func _build_items(tab_id: String) -> void:
+	if tab_id == "alet":
+		add_child(_note("Elmasla aldığın altın aletler hemen çalışır. Sularken, balık tutarken ve süt sağarken ayrıca seçmen gerekmez."))
+	elif tab_id == "sus":
+		add_child(_note("Süsünü elmasla al. Takmak için Seç, kaldırmak için Çıkar düğmesine dokun. Boya arabanda, yelken kayığında görünür."))
+	else:
+		add_child(_note("Günlük ödüllerden ve görevlerden elmas kazan. Bir dost alıp Seç düğmesiyle yanına çağır."))
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 14)

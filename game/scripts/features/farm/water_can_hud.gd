@@ -1,5 +1,5 @@
 extends PanelContainer
-## HUD pill under the quest card: watering-can icon + one water drop per charge (filled = water left), so
+## HUD pill under the coin counter: watering-can icon + one water drop per charge (filled = water left), so
 ## non-readers can see the level. Hidden while there is no farm / nothing planted and the can is full.
 ## Pure view: reads WaterCan every 0.2 s, rebuilds the drops only when capacity changes.
 
@@ -38,7 +38,7 @@ func _process(delta: float) -> void:
 func wanted() -> bool:
 	var lesson := get_tree().get_first_node_in_group("tutorial")
 	if lesson != null and lesson.call("is_active"):
-		return false
+		return lesson.current_step_id() == "water"
 	var farm := get_tree().get_first_node_in_group("farm")
 	if farm == null:
 		return false

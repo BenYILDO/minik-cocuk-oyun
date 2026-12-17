@@ -148,6 +148,7 @@ func _build_top_left() -> void:
 	_coin_pill.gui_input.connect(_on_pill_input)
 	_coin_pill.resized.connect(func() -> void: _coin_pill.pivot_offset = Vector2(30, _coin_pill.size.y * 0.5))
 	vb.add_child(_coin_pill)
+	vb.add_child(WaterCanHud.new())
 
 	# quest card: width follows its content; the hide-guide eye is a small icon at the card's top right
 	_tracker = PanelContainer.new()
@@ -215,7 +216,7 @@ func _build_top_left() -> void:
 	tv.add_child(_guide_row)
 	_tracker.visible = false
 	vb.add_child(_tracker)
-	vb.add_child(WaterCanHud.new())   # watering-can level (drops); hidden until something is planted
+
 
 
 ## Tap on the diamond half of the money capsule -> store.
@@ -320,9 +321,12 @@ func _build_top_right() -> void:
 	hb.add_child(b1)
 	_quest_dot = _make_dot()
 	(b1.get_meta("holder") as Control).add_child(_quest_dot)
+	b1.name = "QuestHelp"
 	var b2 := _icon_button("backpack", "Çanta", UI.COL_BLUE, _open_inventory)
+	b2.name = "BagHelp"
 	hb.add_child(b2)
 	var b3 := _icon_button("gift", "Ödül", UI.COL_GREEN, _on_daily_pressed)
+	b3.name = "GiftHelp"
 	hb.add_child(b3)
 	_daily_dot = _make_dot()
 	(b3.get_meta("holder") as Control).add_child(_daily_dot)
@@ -606,6 +610,7 @@ func _update_guide_ui() -> void:
 func _on_guide_toggle() -> void:
 	if _guide != null and is_instance_valid(_guide):
 		_guide.call("toggle")
+		UI.toast("Sarı yol açık" if _guide.call("is_on") else "Sarı yol kapalı")
 		_update_guide_ui()
 
 
@@ -715,5 +720,36 @@ func _on_store_event(ev: String, _payload: Dictionary) -> void:
 
 
 func focus_lesson(on: bool) -> void:
+	_tracker.visible = not on
 	_top_left.visible = not on
 	_top_right.visible = not on
+
+
+func teach_water(force := false) -> void:
+	_top_left.visible = true
+	var water := _top_left.get_node("WaterCanPill")
+	water.refresh()
+	if (GameState.is_test_run and not force) or has_node("HelpTour"):
+		return
+	await get_tree().process_frame
+	var pages := [[water, "Sulama kabın", "Mavi damlalar kalan suyu gösterir. Şimdi kabın doluysa havucuna yaklaş ve sulama düğmesine dokun."]]
+	var src := preload("res://scripts/features/farm/water_can.gd").nearest_source(get_tree(), GameState.get_player().global_position)
+	if src != null:
+		var cam := get_viewport().get_camera_3d()
+		var visible_source := cam != null and cam.is_position_in_frustum(src.global_position + Vector3.UP)
+		pages.append([src if visible_source else water, "Suyu nereden alırım?", "Bahçedeki çeşmeye yaklaş ve doldur düğmesine dokun. Su bitince sarı yol seni çeşmeye götürür."])
+	preload("res://scripts/ui/help_tour.gd").new().begin(self, pages)
+
+
+func teach_menu(force := false) -> void:
+	if (GameState.is_test_run and not force) or has_node("HelpTour"):
+		return
+	await get_tree().process_frame
+	var pages := []
+	if _guide_btn.is_visible_in_tree():
+		pages.append([_guide_btn, "Sarı yolu takip et", "Görev kartındaki göze dokun. Sarı yol seni hedefine götürür. Tekrar dokunursan yol gizlenir."])
+	pages.append([_top_right.get_node("QuestHelp"), "Görevler", "Ana görevini ve komşuların isteklerini burada bul. Günlük görevlerin ödüllerini buradan al."])
+	pages.append([_top_right.get_node("BagHelp"), "Çanta", "Tohumlarını, topladığın ürünleri ve eşyalarını burada görebilirsin."])
+	pages.append([_top_right.get_node("GiftHelp"), "Günlük ödül", "Her gün paketine dokunup altınını al. Yedinci gün bir de oyuncak top kazanırsın."])
+	pages.append([_store_btn if _store_btn.visible else _coin_pill, "Elmaslarınla neler alırsın?", "Her gün oynayarak ve görevleri bitirerek elmas kazan. Askı simgesinden mağazayı aç. Dostlar, altın aletler ve süsler seni bekliyor."])
+	preload("res://scripts/ui/help_tour.gd").new().begin(self, pages)

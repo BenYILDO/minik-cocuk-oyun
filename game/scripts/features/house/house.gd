@@ -170,7 +170,7 @@ func _shop_items() -> Array:
 			"desc": Parts.DESCS[lvl],
 			"price": price,
 			"color": Color(1.0, 0.75, 0.25),
-			"button": "Yap",
+			"button": "Yap", "upgrade": true,
 			"disabled": not GameState.can_afford(price),
 			"badge": "Yeni",
 		})

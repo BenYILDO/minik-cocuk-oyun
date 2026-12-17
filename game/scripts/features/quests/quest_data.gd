@@ -23,11 +23,11 @@ const MAIN: Array = [
 	{"id": "m_harvest", "title": "İlk Hasat", "desc": "3 ürün hasat et.",
 		"event": "harvest", "sum": "count", "count": 3, "coins": 20},
 	{"id": "m_sell", "title": "Pazar Günü", "desc": "Kayığın için altın biriktir. Pazarda 3 ürün sat.",
-		"event": "sell", "sum": "count", "count": 3, "coins": 25},
+		"event": "sell", "sum": "count", "total": true, "count": 3, "coins": 25},
 	{"id": "m_help", "title": "Komşuya Yardım", "desc": "Bir köylünün isteğini yerine getir. (Başında ! olan köylüyle konuş)",
 		"event": "request_done", "count": 1, "coins": 30},
-	{"id": "m_earn100", "title": "Cebim Doluyor", "desc": "Toplam 100 altın kazan.",
-		"event": "coins_earned", "sum": "amount", "count": 100, "coins": 30},
+	{"id": "m_earn100", "title": "Cebim Doluyor", "desc": "Satış ve işlerden toplam 100 altın kazan.",
+		"event": "coins_earned", "sum": "amount", "total": true, "count": 100, "coins": 30},
 	{"id": "m_field2", "title": "Yeni Tarla", "desc": "Çiftliğin arkasındaki Satılık Tarla'yı satın al (6 yeni yer).",
 		"event": "field_buy", "count": 1, "coins": 60, "state": ["field2_owned", 1]},
 	{"id": "m_house1", "title": "Ev Yapımı Başlıyor", "desc": "Kayıkhaneye yer açmak için önce evinin temelini yaptır.",
@@ -261,7 +261,7 @@ static func pick_daily(day_key: String, n: int = 3) -> Array:
 static func matches(q: Dictionary, ev: String, p: Dictionary) -> bool:
 	if q.get("event", "") != ev and not (q.get("alt", []) as Array).has(ev):
 		return false
-	if ev == "coins_earned" and str(p.get("reason", "")) in ["quest", "daily"]:
+	if ev == "coins_earned" and str(p.get("reason", "")) in ["quest", "daily", "developer", "ad"]:
 		return false
 	var f: Dictionary = q.get("filter", {})
 	for k in f:

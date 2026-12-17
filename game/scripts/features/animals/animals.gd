@@ -616,7 +616,7 @@ func barn_items() -> Array:
 		var up := int(AnimalData.level_info(lv + 1)["price"])
 		items.append({"id": "upgrade", "name": "Ahırı büyüt (Seviye %d)" % (lv + 1),
 			"desc": "Daha çok hayvan, daha hızlı ürün", "price": up, "color": Color(0.95, 0.55, 0.2),
-			"button": "Büyüt", "badge": "Sv %d" % lv, "disabled": not GameState.can_afford(up)})
+			"button": "Büyüt", "upgrade": true, "badge": "Sv %d" % lv, "disabled": not GameState.can_afford(up)})
 	else:
 		items.append({"id": "none", "name": "Ahır en büyük seviyede", "desc": "Harikasın!", "price": 0,
 			"color": Color(0.7, 0.7, 0.7), "disabled": true, "button": "Büyüt", "badge": "Sv %d" % lv})

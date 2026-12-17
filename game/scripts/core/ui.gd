@@ -463,7 +463,7 @@ func toast_icon(icon_name: String, text: String, color: Color = Color.WHITE) -> 
 			_kill_toast(oldp)
 	var pill := PanelContainer.new()
 	pill.mouse_filter = Control.MOUSE_FILTER_STOP
-	pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	pill.size_flags_horizontal = Control.SIZE_SHRINK_END if _modal == null else Control.SIZE_SHRINK_CENTER
 	pill.add_theme_stylebox_override("panel", make_style(Color(0.13, 0.1, 0.25, 0.92), 34, color.darkened(0.1), 3, 18, 6, 8))
 	var h := HBoxContainer.new()
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -496,6 +496,8 @@ func toast_icon(icon_name: String, text: String, color: Color = Color.WHITE) -> 
 	var tw := pill.create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(pill, "modulate:a", 1.0, 0.18)
+	if _modal == null:
+		_slide_toast.call_deferred(pill)
 	tw.tween_property(pill, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.chain().tween_interval(hold)
 	tw.chain().tween_property(pill, "modulate:a", 0.0, 0.3)
@@ -599,18 +601,10 @@ func toast_strip() -> Rect2:
 	if _modal != null:
 		var w := minf(Layout.UI_TOAST_MAX_W, vs.x - s.x - s.z - 2.0 * m)
 		return Rect2((vs.x - w) * 0.5 + (s.x - s.z) * 0.5, s.y + 6.0, w, 0.0)
-	var left := maxf(s.x + m, hud_left_rect.end.x + 12.0)
-	var right_x := hud_right_rect.position.x if hud_right_rect.position.x >= 0.0 else vs.x - s.z - m - Layout.UI_HUD_RIGHT_W
-	var right := minf(vs.x - s.z - m, right_x - 12.0)
-	var top := s.y + TOAST_TOP
-	if right - left < Layout.UI_TOAST_MIN_W:
-		# narrow screen: below both HUD rows, between the card column and the right edge
-		top = maxf(hud_left_rect.end.y, hud_right_rect.end.y) + 10.0
-		left = s.x + m + Layout.UI_CARD_W + 12.0
-		right = vs.x - s.z - m
-	var w2 := minf(right - left, Layout.UI_TOAST_MAX_W)
-	var cx := (left + right) * 0.5
-	return Rect2(cx - w2 * 0.5, top, w2, 0.0)
+	var right := vs.x - s.z - m
+	var width := minf(Layout.UI_TOAST_MAX_W, minf(vs.x * 0.42, right - s.x - m))
+	return Rect2(right - width, maxf(s.y, hud_right_rect.end.y) + 12.0, width, 0.0)
+
 
 
 func _layout_toasts() -> void:
@@ -972,6 +966,11 @@ func _make_item_card(it: Dictionary) -> Control:
 	if disabled and not it.has("button") and not locked and not done:
 		return card   # pure info card (no action)
 	var btn := make_button(str(look[1]), bcol, Vector2(120, 72), 28, str(look[0]))
+	if it.get("upgrade", false) and not locked and upgrade_video():
+		btn.icon = null
+		btn.text = "Altın + Reklam"
+		btn.add_theme_font_size_override("font_size", 21)
+		btn.set_meta("upgrade_cost", price)
 	btn.disabled = disabled
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn.size_flags_vertical = Control.SIZE_SHRINK_END
@@ -1030,7 +1029,35 @@ func _add_badge_chip(info: VBoxContainer, badge: String, main_icon: String, badg
 func _on_item_pressed(id: String, btn: Button) -> void:
 	_note_press(btn)
 	if _on_select.is_valid():
-		_on_select.call(id)
+		if btn.has_meta("upgrade_cost"):
+			request_upgrade(int(btn.get_meta("upgrade_cost")), _on_select.bind(id))
+		else:
+			_on_select.call(id)
+
+
+func upgrade_video() -> bool:
+	var store := get_tree().get_first_node_in_group("store_feature")
+	return store != null and bool(store._can_watch("upgrade"))
+
+
+func upgrade_label(label: String) -> String:
+	return label + " + Reklam" if upgrade_video() else label
+
+
+# Features own spending and level checks. Never charge before a confirmed video.
+func request_upgrade(cost: int, apply: Callable) -> void:
+	if not GameState.can_afford(cost):
+		toast("Yetersiz altın!")
+		return
+	if not upgrade_video():
+		apply.call()
+		return
+	var store := get_tree().get_first_node_in_group("store_feature")
+	store.watch_ad("upgrade", func(ok: bool) -> void:
+		if ok and apply.is_valid() and GameState.can_afford(cost):
+			apply.call()
+		elif not ok:
+			toast("İşlem iptal edildi. Altının sende kaldı."))
 
 
 # ================================================================ coin / sparkle effects
@@ -1338,3 +1365,10 @@ func celebrate(title: String, subtitle: String = "", icon_name: String = "") -> 
 	bt.tween_interval(1.35)
 	bt.tween_property(banner, "modulate:a", 0.0, 0.4)
 	bt.tween_callback(fx.queue_free)
+
+func _slide_toast(pill: Control) -> void:
+	await get_tree().process_frame
+	if not is_instance_valid(pill) or not pill.is_inside_tree():
+		return
+	var end := _toasts.size.x - pill.size.x
+	pill.create_tween().tween_property(pill, "position:x", end, 0.32).from(_toasts.size.x + 60.0).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)

@@ -927,7 +927,7 @@ func sv2_items() -> Array:
 			"button": "Al", "icon": "bp_wood", "color": col})
 	var ok := _sail_ready() and GameState.get_count("boat_wood") >= wood_need
 	items.append({"id": "upgrade", "name": "Yelkenli yap", "desc": "Direk ve yelken takılır. Yeni adaya gidebilirsin!",
-		"price": int(BoatData.SV2["coins"]), "button": "Yükselt", "icon": "boat", "disabled": not ok, "color": Color(1.0, 0.65, 0.3)})
+		"price": int(BoatData.SV2["coins"]), "button": "Yükselt", "upgrade": true, "icon": "boat", "disabled": not ok, "color": Color(1.0, 0.65, 0.3)})
 	return items
 
 
@@ -1080,7 +1080,7 @@ func yard_items() -> Array:
 				"price": BoatData.BOW_COINS if key == "bow" else BoatData.LAMP_COINS, "button": "Al", "icon": ic, "color": col})
 	var ok := BoatData.sv3_complete(st)
 	items.append({"id": "upgrade", "name": "Kabinli yelkenli yap", "desc": "Kabin, demir burun ve fener takılır.",
-		"price": int(BoatData.SV3["coins"]), "button": "Yükselt", "icon": "boat", "disabled": not ok, "color": Color(1.0, 0.65, 0.3)})
+		"price": int(BoatData.SV3["coins"]), "button": "Yükselt", "upgrade": true, "icon": "boat", "disabled": not ok, "color": Color(1.0, 0.65, 0.3)})
 	return items
 
 
