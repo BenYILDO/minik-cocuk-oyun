@@ -8,6 +8,7 @@ var title: Label
 var body: Label
 var next: Button
 var hole := Rect2()
+var map_direction := Vector2.ZERO
 
 
 func begin(owner_node: Node, steps: Array) -> void:
@@ -73,8 +74,12 @@ func _process(_delta: float) -> void:
 		return
 	if target is Node3D:
 		var cam := get_viewport().get_camera_3d()
+		var delta_pos: Vector3 = target.global_position - GameState.get_player().global_position
 		var pt := cam.unproject_position(target.global_position + Vector3.UP)
-		pt = pt.clamp(Vector2(70, 70), size - Vector2(70, 70))
+		if not cam.is_position_in_frustum(target.global_position + Vector3.UP) or not Rect2(Vector2.ZERO, size).grow(-66).has_point(pt):
+			var local := cam.global_basis.inverse() * delta_pos
+			map_direction = Vector2(local.x, -local.y).normalized()
+			pt = Vector2(size.x * 0.5, size.y * 0.28)
 		hole = Rect2(pt - Vector2(65, 65), Vector2(130, 130))
 	else:
 		hole = target.get_global_rect().grow(7)
@@ -95,3 +100,10 @@ func _draw() -> void:
 	draw_rect(Rect2(0, hole.position.y, hole.position.x, hole.size.y), shade)
 	draw_rect(Rect2(hole.end.x, hole.position.y, size.x - hole.end.x, hole.size.y), shade)
 	draw_rect(hole, UI.COL_GOLD, false, 5)
+	if map_direction != Vector2.ZERO:
+		var center := hole.get_center()
+		draw_rect(hole, Color("204762"))
+		draw_dashed_line(center - map_direction * 32, center + map_direction * 32, UI.COL_GOLD, 4, 6)
+		draw_circle(center - map_direction * 32, 10, Color.WHITE)
+		draw_texture_rect(preload("res://scripts/core/icons.gd").tex("water"), Rect2(center + map_direction * 32 - Vector2(20, 20), Vector2(40, 40)), false)
+		body.text = "Beyaz nokta sensin. Damla çeşmenin yönünü gösteriyor. Çeşmeye yaklaş ve doldur düğmesine dokun. Su bitince sarı yolu izle."

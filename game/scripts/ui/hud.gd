@@ -521,7 +521,8 @@ func _refresh_tracker() -> void:
 	_update_dots()
 	var tr: Dictionary = m.call("get_tracker")
 	_tr = tr
-	_tracker.visible = true
+	var lesson := get_tree().get_first_node_in_group("tutorial")
+	_tracker.visible = lesson == null or not lesson.is_active()
 	_set_tracker_title(str(tr.get("title", "")))
 	var done := bool(tr.get("done", false))
 	var qid := str(tr.get("id", ""))
@@ -732,12 +733,10 @@ func teach_water(force := false) -> void:
 	if (GameState.is_test_run and not force) or has_node("HelpTour"):
 		return
 	await get_tree().process_frame
-	var pages := [[water, "Sulama kabın", "Mavi damlalar kalan suyu gösterir. Şimdi kabın doluysa havucuna yaklaş ve sulama düğmesine dokun."]]
+	var pages := [[water, "Sulama kabın", "Mavi damlalar kalan suyu gösterir. Havucuna yaklaş ve sulama düğmesine dokun."]]
 	var src := preload("res://scripts/features/farm/water_can.gd").nearest_source(get_tree(), GameState.get_player().global_position)
 	if src != null:
-		var cam := get_viewport().get_camera_3d()
-		var visible_source := cam != null and cam.is_position_in_frustum(src.global_position + Vector3.UP)
-		pages.append([src if visible_source else water, "Suyu nereden alırım?", "Bahçedeki çeşmeye yaklaş ve doldur düğmesine dokun. Su bitince sarı yol seni çeşmeye götürür."])
+		pages.append([src, "Suyu nereden alırım?", "Bahçedeki çeşmeye yaklaş ve doldur düğmesine dokun. Su bitince sarı yol seni çeşmeye götürür."])
 	preload("res://scripts/ui/help_tour.gd").new().begin(self, pages)
 
 

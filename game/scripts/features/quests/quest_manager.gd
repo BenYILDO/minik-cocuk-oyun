@@ -214,8 +214,9 @@ func _complete_main(celebrate: bool) -> void:
 	var lesson := get_tree().get_first_node_in_group("tutorial")
 	if lesson != null and lesson.call("is_active"):
 		return
-	UI.toast("Görev tamam: %s  %s" % [mq["title"], rewards], Color(1.0, 0.9, 0.3))
-	if celebrate:
+	if not celebrate:
+		UI.toast("Görev tamam: %s  %s" % [mq["title"], rewards], Color(1.0, 0.9, 0.3))
+	else:
 		UI.celebrate("Görev Tamamlandı!", "%s  (%s)" % [mq["title"], rewards])
 	var nxt := QD.get_main(ni)
 	if not nxt.is_empty():

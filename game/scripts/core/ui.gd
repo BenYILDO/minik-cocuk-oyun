@@ -497,7 +497,7 @@ func toast_icon(icon_name: String, text: String, color: Color = Color.WHITE) -> 
 	tw.set_parallel(true)
 	tw.tween_property(pill, "modulate:a", 1.0, 0.18)
 	if _modal == null:
-		_slide_toast.call_deferred(pill)
+		_slide_toast(pill)
 	tw.tween_property(pill, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.chain().tween_interval(hold)
 	tw.chain().tween_property(pill, "modulate:a", 0.0, 0.3)
@@ -1317,54 +1317,10 @@ func celebrate(title: String, subtitle: String = "", icon_name: String = "") -> 
 			tw2.tween_property(s, "position:y", vp_size.y + 60.0, dur2).set_delay(delay2).set_ease(Tween.EASE_IN)
 			tw2.tween_property(s, "rotation", rng.randf_range(-6.0, 6.0), dur2).set_delay(delay2)
 
-	var banner := PanelContainer.new()
-	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	banner.anchor_left = 0.0
-	banner.anchor_right = 1.0
-	banner.anchor_top = 0.14
-	banner.anchor_bottom = 0.14
-	banner.grow_vertical = Control.GROW_DIRECTION_END
-	banner.add_theme_stylebox_override("panel", make_style(Color(1.0, 0.62, 0.12, 0.97), 0, Color(1.0, 0.9, 0.4), 6, 24, 14, 14))
-	var vb := VBoxContainer.new()
-	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.add_theme_constant_override("separation", 4)
-	banner.add_child(vb)
 	var ic := icon_name if icon_name != "" else Icons.resolve_celebrate(title, subtitle)
-	var big: Control = null
-	if ic != "":
-		var cc := CenterContainer.new()
-		cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		big = make_icon(ic, 140)
-		cc.add_child(big)
-		vb.add_child(cc)
-	var t := make_label(title, 52, Color.WHITE)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t.add_theme_color_override("font_outline_color", Color(0.5, 0.2, 0.0))
-	t.add_theme_constant_override("outline_size", 8)
-	vb.add_child(t)
-	if subtitle != "":
-		var s := make_label(subtitle, 30, Color(1, 1, 0.9))
-		s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		s.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		vb.add_child(s)
-	banner.scale = Vector2(1.0, 0.0)
-	banner.resized.connect(func() -> void: banner.pivot_offset = banner.size * 0.5)
-	fx.add_child(banner)
-	if big != null:
-		big.resized.connect(func() -> void: big.pivot_offset = big.size * 0.5)
-		big.scale = Vector2.ZERO
-		var it := big.create_tween()
-		it.tween_interval(0.25)
-		it.tween_property(big, "scale", Vector2.ONE * 1.2, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		it.tween_property(big, "scale", Vector2.ONE, 0.2)
-		it.set_loops(3)
-	var bt := banner.create_tween()
-	bt.tween_property(banner, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	bt.tween_property(banner, "scale", Vector2(1.0, 1.06), 0.2).set_trans(Tween.TRANS_SINE)
-	bt.tween_property(banner, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_SINE)
-	bt.tween_interval(1.35)
-	bt.tween_property(banner, "modulate:a", 0.0, 0.4)
-	bt.tween_callback(fx.queue_free)
+	toast_icon(ic, title + ("  " + subtitle if subtitle != "" else ""), COL_GOLD)
+	fx.create_tween().tween_interval(3.4).finished.connect(fx.queue_free)
+
 
 func _slide_toast(pill: Control) -> void:
 	await get_tree().process_frame
