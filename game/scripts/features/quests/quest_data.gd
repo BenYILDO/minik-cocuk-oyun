@@ -295,6 +295,9 @@ static func amount(q: Dictionary, p: Dictionary) -> int:
 
 # ---------------------------------------------------------------- item names
 static func item_name(id: String) -> String:
+	const Catalog := preload("res://scripts/features/festival/catalog.gd")
+	if Catalog.NAMES.has(id):
+		return Catalog.NAMES[id]
 	if id.begins_with("fish_"):
 		return HarborData.fish_name(id.substr(5))
 	if MISC.has(id):

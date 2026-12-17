@@ -362,6 +362,8 @@ static func _developer() -> void:
 	_dev_switch(box, "Oyun içi bildirimler", Notifier.in_game_enabled, Notifier.set_in_game_enabled)
 	_dev_switch(box, "Test reklamları", data.parent()["ads_allowed"] == true,
 		func(on: bool) -> void: data.set_parent_value("ads_allowed", on))
+	_dev_switch(box, "Premium denemesi (bu oturum)", bool(Engine.get_meta("test_premium",false)),
+		func(on: bool) -> void: Engine.set_meta("test_premium",on))
 	var reset := UI.make_button("Bu kaydı sıfırla", UI.COL_RED, Vector2(300, 72), 26)
 	reset.pressed.connect(_confirm_reset)
 	box.add_child(reset)

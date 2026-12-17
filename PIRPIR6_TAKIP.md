@@ -43,3 +43,13 @@ Cebim Doluyor ve satış görevlerinde rehber pazarın satılabilir miktarını 
 Erken yapılan komşu yardımı, kürek turu, olta yükseltme ve albüm ilerlemesi sayılıyor. Kulübe, kayık, ahır, liman, fener ve köylü hedefleri düzeltildi. Yemli Olta karidesle yakalanan balıkları sayıyor. Günlük araba ve köpek görevleri sahiplik gerektiriyor.
 
 Ayrı profilde test_quest_route.gd ile 53 ana görev, 1 yan görev ve 13 günlük görev geçti. Test süreleri kısaltıyor, malzeme ve altın sağlıyor, hareket, yolculuk ve günlük eylemler için olay gönderiyor. GitHub iOS iş akışına eklendi. Windows paketinde açılış geçti. Godot bazı testler kapanırken kaynak uyarısı verdi. İmzasız IPA cihazda denenmedi, paketlemede MinikNotify.gdip yapılandırma uyarısı var.
+
+## 18 Aralık 2026 — Günlük etkinlikler ve Sonbahar atölyeleri
+
+Ödül ekranında sesli çark, günde üç sipariş, sekiz başarım, son hasadı katlama ve atölyeler var. Giriş serisi 7, 14 ve 30. günlerde 3, 5 ve 10 elmas verir. Kaçırılan gün sadece seriyi sıfırlar. Görevlerde altınlar sayaca uçar. Her adada günlük bir sandık bulunur. İlk iki adada on dakikalık hava döngüsünün son 90 saniyesinde yağmur su tüketmeden sulama yapar.
+
+Sonbahar tarlasının kuzeydoğusunda değirmen, fırın, mandıra, metal atölyesi, meyve tezgâhı ve dokuma atölyesi var. Her biri üç seviyeli. Üretim Sonbahar’da başlar, işlem süreleri kayda yazılır. Hazır ürünler tüm adalardan alınabilir. İlk iki adanın pazarlarında satış yapılır. Köylü isteklerine ayrılan malzemeler korunur.
+
+Günlük ek çark 1, üretim hızlandırma 3, hasat katlama 2 hak. Aile Paketi video yerine aynı hakları ücretsiz kullanır. Ayarlar içindeki geliştirici panelinde yalnız bu oturum için Premium denemesi var. Reklam ve satın alma test altyapısı kullanılıyor. Canlı reklam, StoreKit, hesap bazlı geri yükleme ve gerçek fiyat henüz yok.
+
+test_festival.gd grafik ve headless testleri, quest_route, store, store_catalog, farm, dog, water_can, island2_world ve pirpir6 kontrolleri geçti. Windows paketi yeni profilde açıldı. İmzasız IPA cihazda denenmedi. MinikNotify.gdip uyarısı sürüyor. Toplu ekim ve hasat öneri aşamasında.

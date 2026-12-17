@@ -27,6 +27,7 @@ const POI := {
 }
 ## Dirt road ring (polylines, world x/z), joined to the farm path at (12, 12).
 const ROADS: Array = [
+	[Vector2(8,-8),Vector2(15,-11),Vector2(27,-11),Vector2(36,-18)],
 	[Vector2(12, 12), Vector2(13, 2), Vector2(8, -8), Vector2(-2, -12), Vector2(-12, -14), Vector2(-20, -15), Vector2(-27, -19), Vector2(-34, -24)],
 	[Vector2(-2, -12), Vector2(-10, -8), Vector2(-19, -5), Vector2(-21, 1), Vector2(-25, 3)],
 	[Vector2(-34, -24), Vector2(-36, -14), Vector2(-38.5, -6)],
@@ -38,6 +39,7 @@ const ROADS: Array = [
 ]
 ## Flattened ground: [center, inner radius, outer radius] (blends to BANK_H).
 const FLATS: Array = [
+	[Vector2(21,-11),10.0,14.0],
 	[Vector2(-34, -24), 9.0, 17.0], [Vector2(-44, -6), 9.0, 15.0], [Vector2(-25, -1), 5.0, 10.0],
 	[Vector2(-44, -39), 6.0, 11.0], [Vector2(51, -34), 3.0, 8.0],
 ]
@@ -367,6 +369,8 @@ func _build_dock_and_spawn() -> void:
 # ---------------------------------------------------------------- trees
 
 func _spot_ok(x: float, z: float, max_r: float) -> bool:
+	if _in_harbor(x,z) or (absf(x-21) < 10 and absf(z+11) < 8):
+		return false
 	if _rnorm(x, z) > max_r:
 		return false
 	if get_height_at(x, z) < 0.9:
@@ -381,6 +385,8 @@ func _spot_ok(x: float, z: float, max_r: float) -> bool:
 
 
 func _keepout_hit(x: float, z: float) -> bool:
+	if absf(x-21) < 10 and absf(z+11) < 8:
+		return true
 	for k in keepouts:
 		if (x - k.x) * (x - k.x) + (z - k.y) * (z - k.y) < k.z * k.z:
 			return true

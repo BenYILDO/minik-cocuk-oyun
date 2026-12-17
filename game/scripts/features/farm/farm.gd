@@ -520,7 +520,7 @@ const RequestData := preload("res://scripts/features/requests/request_data.gd")
 
 
 # A delivery remains reserved even when another island or another quest is selected.
-func _reserved() -> Dictionary:
+static func _reserved() -> Dictionary:
 	var held := {}
 	for key in ["requests", "requests_autumn", "requests_winter"]:
 		var state: Variant = GameState.get_data(key, {})
@@ -547,6 +547,13 @@ func sell_items() -> Array:
 		var price := GameState.island_earn(AnimalData.product_sell(id)) if animal else CropData.sell_price(id)
 		items.append({"id": "sell1_" + str(id), "crop": id, "item": key, "name": info["name"],
 			"color": info["color"], "price": price, "n": stock - reserved, "held": reserved})
+	const Catalog := preload("res://scripts/features/festival/catalog.gd")
+	for id in Catalog.GOODS:
+		var n := GameState.get_count(id)
+		if n > 0:
+			var spec: Array = Catalog.GOODS[id]
+			items.append({"id":"sell1_"+id,"crop":id,"item":id,"name":Catalog.NAMES[id],
+				"color":spec[4],"price":GameState.island_earn(spec[3]),"n":n,"held":0})
 	return items
 
 
@@ -567,7 +574,7 @@ func _market_view() -> Control:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 14)
 		card.add_child(row)
-		var icon := "basket" if AnimalData.PRODUCTS.has(it.crop) else str(it.crop)
+		var icon := "basket" if not CropData.CROPS.has(it.crop) else str(it.crop)
 		row.add_child(UI.make_tile(icon, 80, it.color))
 		var label := VBoxContainer.new()
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL

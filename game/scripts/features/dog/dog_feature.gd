@@ -224,7 +224,7 @@ func _shop_items() -> Array:
 			kname = "Köpek kulübesi Sv.%d" % (lvl + 1)
 			kdesc = ["Basit ahşap kulübe.", "Boyalı çatı, isim tabelası ve yastık.", "Lüks ev: bayrak, veranda ve oyuncak kutusu!"][lvl]
 	items.append({"id": "kennel", "name": kname, "desc": kdesc, "price": kprice, "color": Color(0.7, 0.5, 0.3),
-			"disabled": (not has) or lvl >= 3, "badge": kbadge})
+			"disabled": (not has) or lvl >= 3, "upgrade": true, "badge": kbadge})
 	items.append({"id": "food", "name": "Mama torbası (5 öğün)", "desc": "Çantanda: %d mama" % GameState.get_count("dog_food"),
 			"price": 15, "color": Color(0.85, 0.55, 0.25)})
 	items.append({"id": "ball", "name": "Top oyuncak", "desc": "Köpeğinle top oyna! Çantanda: %d" % GameState.get_count("toy_ball"),

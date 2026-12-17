@@ -12,7 +12,7 @@ extends RefCounted
 ## Gems themselves live in GameState.gems (like coins).
 
 const SLOTS := ["hat", "pet", "car_paint", "car_legend", "sail"]
-const AD_LIMITS := {"gem_well": 2, "daily_x2": 1, "coin_pouch": 1}
+const AD_LIMITS := {"gem_well": 2, "daily_x2": 1, "coin_pouch": 1, "speed": 3, "wheel": 1, "harvest_x2": 2}
 const AD_COINS := 50
 const AD_GEMS := 2
 const MONTHLY_LIMITS := [0, 100, 250, 500, -1]
@@ -66,7 +66,7 @@ const GOLDEN_ROD_ZONE := 0.06
 ## Real-money products (fake store for now). Prices in TL, 1 gem ~ 0.45 TL.
 const PRODUCTS := {
 	"minik.aile_paketi": {"name": "Aile Paketi", "kind": "non_consumable", "tl": 99.99, "gems": 0, "family": true,
-		"art": "family", "desc": "Reklam yok + 60 elmas + her gün 2 kat elmas", "grants": []},
+		"art": "family", "desc": "Reklamsız yükseltme, ek çark, hızlı üretim, 2× hasat ve günlük ödül + 60 elmas", "grants": []},
 	"minik.elmas_60": {"name": "60 Elmas", "kind": "consumable", "tl": 29.99, "gems": 60, "art": "gems_1",
 		"desc": "60 elmas", "grants": []},
 	"minik.elmas_120": {"name": "120 Elmas", "kind": "consumable", "tl": 54.99, "gems": 120, "art": "gems_2",
@@ -336,7 +336,7 @@ static func claim_milestone(key: String, amount: int = -1) -> int:
 
 
 static func family_pack() -> bool:
-	return bool(premium().get("family_pack", false))
+	return bool(premium().get("family_pack", false)) or (simulated_ads_available() and bool(Engine.get_meta("test_premium",false)))
 
 
 ## Daily-login gems (day = 1..7 stamp of the daily card). Once per calendar day; Aile Paketi doubles it.
@@ -350,7 +350,7 @@ static func claim_daily_gems(day: int) -> int:
 		n = 3
 	elif day == 7:
 		n = 8
-	if bool(p["family_pack"]):
+	if family_pack():
 		n *= 2
 	p["daily_gem_day"] = today
 	p["gems_earned_total"] = int(p["gems_earned_total"]) + n

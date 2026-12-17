@@ -82,7 +82,7 @@ jobs:
             --script res://tests/test_store_catalog.gd -- --profile=ci_catalog 2>&1 | tee "$RUNNER_TEMP/catalog.log"
           grep -F "RESULT failures=0" "$RUNNER_TEMP/catalog.log"
           ! grep -E 'SCRIPT ERROR|^FAIL ' "$RUNNER_TEMP/catalog.log"
-          for suite in companions perks quest_route; do
+          for suite in companions perks quest_route festival; do
             ~/bin/godot --headless --fixed-fps 60 --quit-after 3000 --path game \
               --script "res://tests/test_${suite}.gd" -- "--profile=ci_${suite}" 2>&1 | tee "$RUNNER_TEMP/$suite.log"
             grep -F "RESULT: ALL PASS" "$RUNNER_TEMP/$suite.log"

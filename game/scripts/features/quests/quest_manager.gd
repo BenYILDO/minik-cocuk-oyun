@@ -19,9 +19,13 @@ var _tab: String = "quests"            # "quests" | "requests" (tabs of the Gör
 var _new_day_login: bool = false
 
 
+var festival := preload("res://scripts/features/festival/festival.gd").new()
+
+
 func _ready() -> void:
 	add_to_group("quest_manager")
 	_load_state()
+	add_child(festival)
 	GameState.game_event.connect(_on_event)
 	UI.panel_closed.connect(func() -> void: _panel_mode = "")
 	var rm := _requests()
@@ -93,6 +97,7 @@ func _load_state() -> void:
 	if typeof(_d.get("milestones")) != TYPE_ARRAY:
 		_d["milestones"] = []
 	if _d["last_login"] != today:
+		_d["consecutive"] = int(_d.get("consecutive",1)) + 1 if _d["last_login"] == _yesterday_key(today) else 1
 		# a missed day does not reset the calendar (no streak punishment, MAGAZA_AKISI): next day, next tile
 		_d["streak"] = maxi(int(_d["streak"]), 0) + 1
 		_d["stars"] += 1
@@ -502,8 +507,17 @@ func _current_login_day() -> int:
 
 
 func _claim_daily_login(multiplier: int = 1) -> void:
+	if _d["last_login"] != _today():
+		_load_state()
 	if _daily_claimed_today():
 		return
+	var chain := int(_d.get("consecutive",1))
+	var bonus := int({7:3,14:5,30:10}.get((chain-1)%30+1,0))
+	if bonus > 0:
+		GameState.add_gems(bonus,"streak")
+		UI.toast("%d günlük seri  +%d elmas" % [chain,bonus],UI.COL_PURPLE)
+	if StoreData.family_pack():
+		multiplier = 2
 	var day := _current_login_day()
 	var coins: int = int(QD.LOGIN_REWARDS[day - 1]) * multiplier
 	_d["claimed_date"] = _today()
@@ -812,7 +826,7 @@ func _day_tile(day: int, cur: int, claimed_today: bool) -> Control:
 	ic_c.add_child(holder)
 	v.add_child(ic_c)
 	var cr := CenterContainer.new()
-	cr.add_child(UI.make_label("+%d" % int(QD.LOGIN_REWARDS[day - 1]), 28, UI.COL_INK, true))
+	cr.add_child(UI.make_label("+%d" % (int(QD.LOGIN_REWARDS[day - 1]) * (2 if StoreData.family_pack() else 1)), 28, UI.COL_INK, true))
 	v.add_child(cr)
 	if glow:
 		UI.pulse(c, 0.05, 0.9)
@@ -859,6 +873,8 @@ func _build_daily_panel() -> Control:
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 14)
 	var streak := int(_d["streak"])
+	festival.menu(vb)
+	festival.label(vb,"Üst üste %d gün   •   7 / 14 / 30. günlerde 3 / 5 / 10 elmas" % int(_d.get("consecutive",1)))
 	var cur := _current_login_day()
 	var claimed := _daily_claimed_today()
 	var sr0 := HBoxContainer.new()
@@ -884,7 +900,7 @@ func _build_daily_panel() -> Control:
 		claim.disabled = true
 		claim.add_theme_stylebox_override("disabled", UI._btn_style(Color(0.6, 0.82, 0.62), Color(0.4, 0.62, 0.44)))
 	else:
-		claim = UI.make_button("Al  +%d" % int(QD.LOGIN_REWARDS[cur - 1]), UI.COL_GREEN, Vector2(320, 88), 34, "gift")
+		claim = UI.make_button("Al  +%d" % (int(QD.LOGIN_REWARDS[cur - 1]) * (2 if StoreData.family_pack() else 1)), UI.COL_GREEN, Vector2(320, 88), 34, "gift")
 		claim.pressed.connect(_claim_daily_login)
 		UI.pulse(claim, 0.04, 0.8)
 	claim.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
