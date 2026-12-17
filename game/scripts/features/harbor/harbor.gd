@@ -639,7 +639,7 @@ func _build_decor() -> void:
 # ================================================================ albums + catching
 ## Adds a caught fish: inventory, album, counters, records, events.
 ## Returns {new, price, daily, wanted, size, record}. `size` < 0 = random length.
-func add_catch(fish: String, zone: String = "pier", size: int = -1) -> Dictionary:
+func add_catch(fish: String, zone: String = "pier", size: int = -1, bait: String = "worm") -> Dictionary:
 	var album: Dictionary = save["album"]
 	var is_new := not album.has(fish)
 	if is_new:
@@ -659,7 +659,7 @@ func add_catch(fish: String, zone: String = "pier", size: int = -1) -> Dictionar
 	save["caught"] = int(save["caught"]) + 1
 	GameState.add_item(HarborData.item_id(fish), 1)
 	_save()
-	GameState.emit_event("fish_catch", {"fish": fish, "new": is_new, "rarity": HarborData.rarity(fish), "zone": zone, "size": size, "night": is_night()})
+	GameState.emit_event("fish_catch", {"fish": fish, "bait": bait, "new": is_new, "rarity": HarborData.rarity(fish), "zone": zone, "size": size, "night": is_night()})
 	if is_new:
 		GameState.emit_event("album_new", {"fish": fish})
 	if is_record and not is_new:
@@ -1618,7 +1618,7 @@ func _ui_away() -> bool:
 
 func _finish_catch() -> void:
 	var fish := session.fish
-	var res := add_catch(fish, session.zone, session.size_cm)
+	var res := add_catch(fish, session.zone, session.size_cm, session.bait)
 	save["bad_streak"] = session.bad_streak
 	_save()
 	_bobber.visible = false

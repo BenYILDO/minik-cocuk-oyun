@@ -58,7 +58,7 @@ func _process(_d: float) -> bool:
 	if frame == 20 and g != null:
 		# no seeds -> seed shop
 		g.call("set_debug_quest", _q("m_plant"))
-		_check("plant without seeds -> seed shop", _flat(g.call("get_target_pos"), Vector3(Layout.SEED_SHOP.x, 0, Layout.SEED_SHOP.y)) < 0.1)
+		_check("plant without seeds -> seed shop", _flat(g.call("get_target_pos"), get_first_node_in_group("farm")._shop_ia.global_position) < 0.1)
 		gs.add_item("seed_carrot", 3)
 		g.call("refresh_now")
 		var want := _nearest(["empty"], player.global_position)
@@ -87,7 +87,10 @@ func _process(_d: float) -> bool:
 		var dr := _nearest(["dry", "needs_water"], player.global_position)
 		_check("water -> dry plot", dr != null and _flat(g.call("get_target_pos"), dr.global_position) < 0.1)
 		g.call("set_debug_quest", _q("m_sell"))
-		_check("sell -> market", _flat(g.call("get_target_pos"), Vector3(Layout.MARKET.x, 0, Layout.MARKET.y)) < 0.1)
+		_check("empty basket -> dry plot", _flat(g.call("get_target_pos"), dr.global_position) < 0.1)
+		gs.add_item("crop_carrot", 1)
+		g.refresh_now()
+		_check("sell -> market counter", _flat(g.get_target_pos(), get_first_node_in_group("farm")._market_ia.global_position) < 0.1)
 		g.call("set_debug_quest", _q("m_house1"))
 		_check("house -> mailbox", _flat(g.call("get_target_pos"), Vector3(Layout.MAILBOX.x, 0, Layout.MAILBOX.y)) < 0.1)
 		g.call("set_debug_quest", _q("m_dog_buy"))

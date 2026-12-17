@@ -954,6 +954,7 @@ func trade_sail_cloth() -> bool:
 		_toast("%d balkabağı lazım." % BoatData.SAIL_CLOTH_PUMPKINS, "pumpkin")
 		return false
 	GameState.add_item("sail_cloth", 1)
+	GameState.emit_event("boat_part_earned", {"part":"sail_cloth"})
 	_toast("Yelken bezi senin!", "bp_sail")
 	return true
 
@@ -1254,3 +1255,22 @@ func _set_inside(on: bool) -> void:
 
 func is_player_inside() -> bool:
 	return _inside
+
+
+## Use the actual interactables: static map coordinates drift as the village changes.
+func guide_pos(event: String) -> Variant:
+	var point: Node3D
+	match event:
+		"boathouse_build":
+			point = _plot_ia
+		"boat_part", "boat_built":
+			point = _bench_ia if _bench_ia != null else _plot_ia
+		"boat_hitch":
+			point = _hitch_ia
+		"boat_launch", "boat_launched":
+			point = _ramp_ia
+		"boat_row":
+			point = _moor_ia
+		"boat_upgrade", "boat_upgraded":
+			point = _yard_ia if map_id == "autumn" else _moor_ia
+	return point.global_position if is_instance_valid(point) else null

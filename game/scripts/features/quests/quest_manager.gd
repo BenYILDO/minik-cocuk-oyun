@@ -302,6 +302,10 @@ func state_value(key: String) -> int:
 			return 1 if bool(b.get("on_trailer", false)) or bool(b.get("launched", false)) or lvl >= 2 else 0
 		"boat_launched":
 			return 1 if bool(b.get("launched", false)) or GameState.get_flag("boat_launched") or lvl >= 2 else 0
+		"boat_rowed":
+			return 1 if b.get("rowed", false) or lvl >= 2 else 0
+		"rod_level":
+			return int(GameState.get_data("harbor", {}).get("rod", 1))
 		"boat_level":
 			return lvl
 		"sail_cloth":

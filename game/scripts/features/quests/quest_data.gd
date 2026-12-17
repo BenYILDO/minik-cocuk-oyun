@@ -25,7 +25,7 @@ const MAIN: Array = [
 	{"id": "m_sell", "title": "Pazar Günü", "desc": "Kayığın için altın biriktir. Pazarda 3 ürün sat.",
 		"event": "sell", "sum": "count", "total": true, "count": 3, "coins": 25},
 	{"id": "m_help", "title": "Komşuya Yardım", "desc": "Bir köylünün isteğini yerine getir. (Başında ! olan köylüyle konuş)",
-		"event": "request_done", "count": 1, "coins": 30},
+		"event": "request_done", "total": true, "count": 1, "coins": 30},
 	{"id": "m_earn100", "title": "Cebim Doluyor", "desc": "Satış ve işlerden toplam 100 altın kazan.",
 		"event": "coins_earned", "sum": "amount", "total": true, "count": 100, "coins": 30},
 	{"id": "m_field2", "title": "Yeni Tarla", "desc": "Çiftliğin arkasındaki Satılık Tarla'yı satın al (6 yeni yer).",
@@ -62,7 +62,7 @@ const MAIN: Array = [
 	{"id": "m_boat_launch", "title": "Denize İndir", "desc": "Kayığı iskeleye götür ve denize indir.", "icon": "boat",
 		"event": "boat_launch", "alt": ["boat_launched"], "count": 1, "coins": 250, "st": ["boat_launched", 1], "map": "island"},
 	{"id": "m_boat_row", "title": "Deneme Turu", "desc": "Kürek çek, kayıkla küçük bir tur at.", "icon": "boat",
-		"event": "boat_row", "count": 1, "coins": 150, "st": ["boat_level", 2], "map": "island"},
+		"event": "boat_row", "count": 1, "coins": 150, "st": ["boat_rowed", 1], "map": "island"},
 	# (was "m_house4": house 4 is optional now; pumpkin opens at house 3. Same slot keeps old saves' main_index valid.)
 	{"id": "m_pumpkin", "title": "Balkabağı Hasadı", "desc": "Balkabağı ek, 3 balkabağı topla.", "icon": "pumpkin",
 		"event": "harvest", "filter": {"crop": "pumpkin"}, "sum": "count", "count": 3, "coins": 150, "map": "island"},
@@ -80,14 +80,14 @@ const MAIN: Array = [
 		"event": "animal_feed", "count": 5, "coins": 100},
 	{"id": "m_fish1", "title": "İlk Balık", "desc": "Limandaki iskeleye git ve olta at. Şamandıra batınca ÇEK'e bas!",
 		"event": "fish_catch", "count": 1, "coins": 80},
-	{"id": "m_fish_sell", "title": "Balık Pazarı", "desc": "Tuttuğun balıkları Balık Pazarı'nda sat.",
+	{"id": "m_fish_sell", "title": "Balık Pazarı", "desc": "Balık Pazarı’nda 3 balık sat.",
 		"event": "fish_sell", "sum": "count", "count": 3, "coins": 100},
 	{"id": "m_album4", "title": "Balık Albümü", "desc": "Albümde 4 farklı balık topla. Kayalıkta başka balıklar var!",
-		"event": "album_new", "count": 4, "coins": 150},
+		"event": "album_new", "st": ["album", 4], "count": 4, "coins": 150},
 	{"id": "m_ship1", "title": "Gemi Geldi!", "desc": "Rıhtıma gelen geminin istediği balıkları ver.",
 		"event": "ship_done", "count": 1, "coins": 200},
 	{"id": "m_rod2", "title": "Daha İyi Olta", "desc": "Balık Pazarı'ndan yeni bir olta al.",
-		"event": "rod_upgrade", "count": 1, "coins": 150},
+		"event": "rod_upgrade", "st": ["rod_level", 2], "count": 1, "coins": 150},
 	{"id": "m_ship3", "title": "Liman Ustası", "desc": "3 gemiyi uğurla.",
 		"event": "ship_done", "count": 3, "coins": 400, "item": {"id": "animal_feed", "n": 10}},
 	# ---- Bölüm 2 "Sonbahar Limanı" hikâyesi (HIKAYE 3.7)
@@ -98,12 +98,12 @@ const MAIN: Array = [
 	{"id": "m_a2_smoke", "title": "Tütsü Kokusu", "desc": "Tütsühanede 1 füme balık yap.", "icon": "fish_istavrit",
 		"event": "smoke_done", "count": 1, "coins": 150, "map": "autumn"},
 	{"id": "m_a2_bait", "title": "Yemli Olta", "desc": "Karides yemle 3 balık tut.", "icon": "fish_hamsi",
-		"event": "bait_use", "count": 3, "coins": 120, "map": "autumn"},
+		"event": "fish_catch", "filter": {"bait": "shrimp"}, "count": 3, "coins": 120, "map": "autumn"},
 	{"id": "m_a2_deep", "title": "Açık Deniz", "desc": "Kayıkla açığa çık, derin deniz balığı tut.", "icon": "boat",
 		"event": "deep_fish", "count": 1, "coins": 250, "map": "autumn"},
 	{"id": "m_a2_harbor3", "title": "Büyüyen Liman", "desc": "Limanı seviye 3'e çıkar (8 yıldız).", "icon": "star",
 		"event": "harbor_level", "min_level": 3, "count": 1, "coins": 300, "st": ["harbor_level", 3], "map": "autumn"},
-	{"id": "m_a2_lamp", "title": "Fener Yansın", "desc": "Fener lambasını tamir et, Feyyaz Dede'ye ver.", "icon": "star",
+	{"id": "m_a2_lamp", "title": "Fener Yansın", "desc": "Balık Hali’nden cam al, tütsühanede yağ yap ve feneri yak.", "icon": "star",
 		"event": "lighthouse_lit", "count": 1, "coins": 500, "st": ["lighthouse_lit", 1], "map": "autumn"},
 	{"id": "m_a2_album12", "title": "Balık Uzmanı", "desc": "Albümde 12 farklı balık topla.", "icon": "fish_levrek",
 		"event": "album_new", "count": 12, "coins": 300, "st": ["album", 12], "map": "autumn"},
@@ -227,6 +227,13 @@ static func get_daily(id: String) -> Dictionary:
 
 ## A quest that needs a specific crop is only offered once that crop is unlocked.
 static func is_available(q: Dictionary) -> bool:
+	var event := str(q.get("event", ""))
+	if event in ["drive", "dog_feed", "dog_pet"]:
+		# Resolve at runtime because this data script is also preloaded before autoloads.
+		var gs := (Engine.get_main_loop() as SceneTree).root.get_node("GameState")
+		if event == "drive":
+			return gs.get_level("car_level") > 0 or bool(gs.get_data("car", {}).get("owned", false))
+		return bool(gs.get_data("dog", {}).get("owned", false))
 	var f: Dictionary = q.get("filter", {})
 	if not f.has("crop"):
 		return true

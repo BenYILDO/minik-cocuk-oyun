@@ -35,3 +35,11 @@ Onay işlemi artık kapanan panel yerine mağaza yöneticisine bağlı. 14 ürü
 Altın sulama kabı 12 su taşıdı, köşede dört parseli tek hakla suladı. Altın olta ile aynı 3000 denemede 495 yerine 689 nadir balık çıktı. Altın kova üç yumurtayı birlikte topladı. Ekstra parsel 6 açık yeri 8 yaptı. İki yer kalmamışsa satın alma engelleniyor. Ekstra ahır tavuk kapasitesini 3'ten 4'e, inek kapasitesini 1'den 2'ye çıkardı.
 
 Kaptan şapkası ve taç karakterde değişti. Gökkuşağı boya artık Yıldız Turbo ile birlikte görünür. Turbo 5. seviyede 14,4 m/sn hıza ulaştı. Yelken takılıp çıkarıldığında 2. seviye kayığın modeli değişti. Ev süsünde çeşme ve çiçek kemeri oluştu. Kısa bildirimler tek satır, uzunları yatay kayıyor. Windows paketi açıldı, IPA cihazda denenmedi.
+
+## 18 Aralık 2026 — Üç adada görev rehberi
+
+Cebim Doluyor ve satış görevlerinde rehber pazarın satılabilir miktarını kullanıyor. Teslimata ayrılan ürünler hariç tutuluyor. Eksik kazançta tohum, ekim, su, hasat ve satış döngüsü tekrarlanıyor. Tohum alacak altın kalmadıysa varsa köylü işine yönlendiriyor. Görev kartı sıradaki işlemi gösteriyor.
+
+Erken yapılan komşu yardımı, kürek turu, olta yükseltme ve albüm ilerlemesi sayılıyor. Kulübe, kayık, ahır, liman, fener ve köylü hedefleri düzeltildi. Yemli Olta karidesle yakalanan balıkları sayıyor. Günlük araba ve köpek görevleri sahiplik gerektiriyor.
+
+Ayrı profilde test_quest_route.gd ile 53 ana görev, 1 yan görev ve 13 günlük görev geçti. Test süreleri kısaltıyor, malzeme ve altın sağlıyor, hareket, yolculuk ve günlük eylemler için olay gönderiyor. GitHub iOS iş akışına eklendi. Windows paketinde açılış geçti. Godot bazı testler kapanırken kaynak uyarısı verdi. İmzasız IPA cihazda denenmedi, paketlemede MinikNotify.gdip yapılandırma uyarısı var.

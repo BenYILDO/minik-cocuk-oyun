@@ -604,7 +604,9 @@ func _update_guide_ui() -> void:
 	if has:
 		var d := float(_guide.call("get_distance"))
 		var near := float(_guide.call("near_distance")) if _guide.has_method("near_distance") else 3.0
-		_guide_dist.text = "Buradasın!" if d < near else "%d m" % int(round(d))
+		var hint := str(_guide.get("step_hint"))
+		var distance := "%d m" % int(round(d))
+		_guide_dist.text = ("Buradasın!" if d < near else distance) if hint == "" else (hint if d < near else "%s · %s" % [hint, distance])
 		_guide_arrow.visible = d >= near
 
 

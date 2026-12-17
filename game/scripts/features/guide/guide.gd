@@ -13,6 +13,7 @@ const Icons := preload("res://scripts/core/icons.gd")
 const GuideDraw := preload("res://scripts/features/guide/guide_draw.gd")
 const SD := preload("res://scripts/features/story/story_data.gd")
 const RD := preload("res://scripts/features/requests/request_data.gd")
+const Harbor := preload("res://scripts/features/harbor/harbor_data.gd")
 const WaterCan := preload("res://scripts/features/farm/water_can.gd")
 ## Story-chain targets per map: event -> world spot (HIKAYE 3.1, 4.7). Island boat spots: near the house / pier.
 const STORY_SPOTS := {
@@ -36,6 +37,7 @@ const TRAIL_MAX := 12
 const TRAIL_STEP := 1.5
 const ARROW_H := 2.7
 
+var step_hint := ""
 var _near := NEAR
 var _t_acc: float = 0.0
 var _time: float = 0.0
@@ -160,6 +162,22 @@ func set_debug_quest(q: Dictionary) -> void:
 func compute_target(q: Dictionary, from: Vector3) -> Dictionary:
 	var ev := str(q.get("event", ""))
 	var f: Dictionary = q.get("filter", {})
+	var map := str(GameState.get_data("current_map", "island"))
+	if map in ["autumn", "winter"] and ev in ["walk", "jump"]:
+		var place := "village2" if map == "autumn" else "square3"
+		var target := _res(_g(SD.PLACES[map][place][0]), "place")
+		target.hint = "Yürü" if ev == "walk" else "Zıpla"
+		return target
+	if map != "island" and ev in ["dog_feed", "dog_pet", "drive", "push_prop"]:
+		return _return_pier("island")
+	if q.has("map") and q.map != map:
+		return _return_pier()
+	if ev == "boat_part_earned" and f.get("part") == "sail_cloth" and GameState.get_count("crop_pumpkin") < 3:
+		return _farm_step("harvest", "pumpkin", from)
+	if ev in ["barn_build", "animal_collect", "animal_feed"]:
+		return _barn_step(ev)
+	if ev in ["fish_catch", "fish_sell", "album_new", "rod_upgrade", "ship_done", "smoke_done", "deep_fish", "harbor_level", "lighthouse_lit"]:
+		return _harbor_step(ev, f)
 	var st := _story_target(ev, f, from)
 	if not st.is_empty():
 		return st
@@ -191,39 +209,10 @@ func compute_target(q: Dictionary, from: Vector3) -> Dictionary:
 				kind = "petshop"
 			else:
 				kind = "seedshop"
-		"plant":
-			var seed_id := ""
-			if f.has("crop"):
-				seed_id = "seed_" + str(f["crop"])
-			if _have_seed(seed_id):
-				var pl := _nearest_plot(["empty"], from)
-				if pl != null:
-					return _res(pl.global_position, "plot_empty")
-				kind = "farm"
-			else:
-				kind = "seedshop"
-		"water":
-			if WaterCan.is_empty():   # empty can: go fill it first
-				var src := WaterCan.nearest_source(get_tree(), from)
-				if src != null:
-					return _res(src.global_position, "pump")
-			var pw := _nearest_plot(["dry", "needs_water"], from)
-			if pw != null:
-				return _res(pw.global_position, "plot_dry")
-			var pg := _nearest_plot(["growing", "empty"], from)
-			if pg != null:
-				return _res(pg.global_position, "plot_any")
-			kind = "farm"
-		"harvest":
-			var pr := _nearest_plot(["ripe"], from)
-			if pr != null:
-				return _res(pr.global_position, "plot_ripe")
-			var pgr := _nearest_plot(["growing", "needs_water", "dry"], from)
-			if pgr != null:
-				return _res(pgr.global_position, "plot_growing")
-			kind = "farm"
-		"sell", "coins_earned", "coins_spent":
-			kind = "market"
+		"plant", "water", "harvest", "sell", "coins_earned":
+			return _farm_step(ev, str(f.get("crop", "")), from)
+		"coins_spent":
+			kind = "seedshop"
 		"house_upgrade":
 			kind = "mailbox"
 		"dog_buy":
@@ -232,12 +221,19 @@ func compute_target(q: Dictionary, from: Vector3) -> Dictionary:
 			var dg := _dog_node()
 			if dg == null:
 				kind = "petshop"
+			elif ev == "dog_feed" and GameState.get_count("dog_food") == 0:
+				kind = "petshop"
+			elif ev == "dog_feed" and float(GameState.get_data("dog", {}).get("hunger", 0)) >= 95.0:
+				var df := get_tree().get_first_node_in_group("dog_feature")
+				if df != null:
+					return _res(df.bowl_pos("food"), "bowls")
+				kind = "bowls"
 			elif ev == "dog_water" or ev == "dog_sleep":
 				kind = "bowls"
 			else:
 				return _res(dg.global_position, "dog")
 		"doghouse_upgrade":
-			kind = "kennel"
+			kind = "petshop"
 		"car_buy", "car_upgrade":
 			kind = "dealer"
 		"car_enter", "car_exit", "drive":
@@ -299,6 +295,8 @@ func _story_target(ev: String, f: Dictionary, from: Vector3) -> Dictionary:
 		var bp: Variant = boat.call("guide_pos", ev)
 		if bp is Vector3:
 			return _res(bp, "boat")
+	if ev == "travel":
+		return _return_pier(str(f.get("map", "")))
 	var spots: Dictionary = STORY_SPOTS.get(m, {})
 	if spots.has(ev) and not (m == "island" and ev == "travel"):
 		return _res(_g(spots[ev]), "boat" if ev.begins_with("boat") or ev == "travel" else "place")
@@ -459,10 +457,19 @@ func _tick() -> void:
 	var r := {"pos": _ov_pos, "kind": "override", "ok": _ov_ok} if _ov_on else compute_target(_quest, _origin)
 	_has_target = bool(r["ok"])
 	_target = r["pos"]
+	step_hint = str(r.get("hint", ""))
+	if step_hint == "":
+		step_hint = str(STEP_NAMES.get(r.kind, ""))
 	_near = 0.85 if r["kind"] in ["gate", "mower", "grass"] else NEAR
 	var ic := _ov_icon if _ov_on else Icons.resolve_quest(_quest)
 	if _ov_on:
 		pass
+	elif r.kind in ["pump", "plot_dry"]:
+		ic = "water"
+	elif r.kind in ["plot_growing", "plot_empty"]:
+		ic = "sprout"
+	elif r.kind == "plot_ripe":
+		ic = "basket"
 	elif str(r["kind"]) == "dog":
 		ic = "dog"
 	elif str(r["kind"]) == "petshop":
@@ -884,3 +891,146 @@ func _request_step(r: Dictionary, from: Vector3, rm: Node) -> Dictionary:
 			if key.begins_with("prod_"):
 				return _res(_g(Vector2(39, 5)), "barn")
 	return {}
+
+const STEP_NAMES := {
+	"market":"Pazarda sat", "seedshop":"Tohum al", "plot_empty":"Tohum ek",
+	"plot_dry":"Sula", "pump":"Su doldur", "plot_ripe":"Hasat et",
+	"plot_growing":"Büyüyor", "fish":"Balık tut", "fish_market":"Balık Pazarı",
+	"barn":"Ahıra git", "trough":"Yem al", "animal":"Hayvana git"
+}
+
+
+func _farm_step(ev: String, crop: String, from: Vector3) -> Dictionary:
+	var farm := get_tree().get_first_node_in_group("farm")
+	if farm == null:
+		return _return_pier()
+	var selling := ev in ["sell", "coins_earned"]
+	if selling:
+		# sell_items already deducts all deliveries reserved for villagers.
+		for row in farm.sell_items():
+			if int(row.n) > 0:
+				return _res(farm._market_ia.global_position, "market")
+	var empty := _nearest_plot(["empty"], from)
+	var seed := "seed_" + crop if crop != "" else ""
+	if ev == "plant" and empty != null:
+		return _plant_step(farm, empty, seed)
+	var ripe := _nearest_plot(["ripe"], from, crop)
+	if ripe != null and ev != "water":
+		return _res(ripe.global_position, "plot_ripe")
+	var dry := _nearest_plot(["dry", "needs_water"], from, crop)
+	if dry != null:
+		if WaterCan.is_empty():
+			var pump := WaterCan.nearest_source(get_tree(), from)
+			if pump != null:
+				return _res(pump.global_position, "pump")
+		return _res(dry.global_position, "plot_dry")
+	var growing := _nearest_plot(["growing"], from, crop)
+	if growing != null and ev != "water":
+		return _res(growing.global_position, "plot_growing")
+	if empty != null:
+		return _plant_step(farm, empty, seed)
+	if ripe != null:
+		return _res(ripe.global_position, "plot_ripe")
+	if growing != null:
+		return _res(growing.global_position, "plot_growing")
+	# Free a slot for a required crop if every plot has another crop in it.
+	if crop != "":
+		return _farm_step("harvest", "", from)
+	return _res(_layout_pos("farm"), "farm", false)
+
+
+func _plant_step(farm: Node, empty: Node3D, seed: String) -> Dictionary:
+	if _have_seed(seed):
+		return _res(empty.global_position, "plot_empty")
+	for item in farm.seed_items():
+		if (seed == "" or item.id == seed) and not item.disabled:
+			return _res(farm._shop_ia.global_position, "seedshop")
+	# A player who spent their last coin can earn seed money from a villager.
+	for row in farm.sell_items():
+		if int(row.n) > 0:
+			return _res(farm._market_ia.global_position, "market")
+	var rm := get_tree().get_first_node_in_group("request_manager")
+	if rm != null:
+		var req: Dictionary = rm.nearest_request_pos(_origin)
+		if req.ok:
+			var result := _res(req.pos, "villager")
+			result.hint = "Komşuya yardım et"
+			return result
+	return _res(farm._shop_ia.global_position, "seedshop")
+
+
+func _return_pier(dest: String = "") -> Dictionary:
+	var travel := get_tree().get_first_node_in_group("travel")
+	if travel != null and not travel._berths.is_empty():
+		var berth: Dictionary = travel._berths.back() if dest == "winter" else travel._berths.front()
+		return _res(berth.root.global_position, "boat")
+	var map := str(GameState.get_data("current_map", "island"))
+	if map == "island":
+		return _res(Layout.PIER_BOAT, "boat")
+	return _res(_g(STORY_SPOTS[map]["travel"]), "boat")
+
+
+func _barn_step(ev: String) -> Dictionary:
+	const Animals := preload("res://scripts/features/animals/animal_data.gd")
+	var barn := get_tree().get_first_node_in_group("animals_feature")
+	if barn == null or not barn.active:
+		return _return_pier("autumn")
+	if barn.barn_level() < 1:
+		return _res(barn._site_ia.global_position, "barn")
+	var target: Node3D = null
+	for a in barn.animals:
+		if ev == "animal_collect" and a.data.type != "chicken":
+			continue
+		if target == null or (a.state() == "ready" if ev == "animal_collect" else a.state() == "hungry"):
+			target = a
+	if target == null:
+		return _res(barn._board_ia.global_position, "barn")
+	if target.state() == "hungry" and GameState.get_count(Animals.FEED_ITEM) < int(Animals.TYPES[target.data.type].feed):
+		return _res(barn._trough_ia.global_position, "trough")
+	return _res(target.global_position, "animal")
+
+
+func _harbor_step(ev: String, filter: Dictionary) -> Dictionary:
+	var h := get_tree().get_first_node_in_group("harbor_feature")
+	if h == null or GameState.get_data("current_map", "island") != "autumn":
+		return _return_pier("autumn")
+	var market := _res(_g(h.hall_pos + Vector2(0, 2.5)), "fish_market")
+	var pier := _res(_g(Harbor.SPOTS[0].pos), "fish")
+	match ev:
+		"fish_sell":
+			for fish in Harbor.FISH_ORDER:
+				if GameState.get_count(Harbor.item_id(fish)) > 0:
+					return market
+		"rod_upgrade":
+			return market
+		"fish_catch":
+			if filter.get("bait") == "shrimp":
+				if h.bait_count("shrimp") < 1:
+					market.hint = "Karides al"
+					return market
+				pier.hint = "Karidesle tut"
+		"deep_fish":
+			return _res(h._deep_ia.global_position, "boat")
+		"album_new":
+			for zone in ["pier", "rock", "deep"]:
+				for fish in Harbor.FISH_ORDER:
+					if not h.save.album.has(fish) and Harbor.zone_weight(fish, zone) > 0:
+						if zone == "deep":
+							return _res(h._deep_ia.global_position, "boat")
+						return _res(_g(Harbor.SPOTS[3 if zone == "rock" else 0].pos), "fish")
+		"lighthouse_lit", "smoke_done":
+			if ev == "lighthouse_lit":
+				if not h.save.lamp.glass:
+					market.hint = "Fener camı al"
+					return market
+				if h.save.lamp.oil:
+					return _res(_g(Harbor.LIGHTHOUSE_POS + Vector2(-1.8, 2.2)), "place")
+			var oil_ready := ev == "lighthouse_lit" and GameState.get_count(Harbor.SMOKE_ITEM) >= Harbor.LAMP_OIL_SMOKED
+			if oil_ready or not h.save.smoke.is_empty() or h.smoke_fish_have() >= Harbor.SMOKE_NEED:
+				return _res(_g(h.smoke_pos + Vector2(0, 2.6)), "place")
+		"ship_done", "harbor_level":
+			for ship in h.ship_nodes.values():
+				if is_instance_valid(ship):
+					return _res(ship.global_position, "boat")
+			return _res(_g(Harbor.BOARD_POS + Vector2(0.9, 3.4)), "place")
+	return pier
