@@ -283,6 +283,11 @@ func _build_notifications() -> Control:
 		func(on: bool) -> void: Notifier.set_in_game_enabled(on)))
 	v.add_child(_toggle_row("device", "Cihaz bildirimleri", Notifier.device_enabled,
 		func(on: bool) -> void: Notifier.set_device_enabled(on)))
+	v.add_child(_hint("Oyun kapalıyken hasat ve günlük ödül hatırlatmaları alabilirsin."))
+	if OS.has_feature("pirpir_playtest"):
+		var data := preload("res://scripts/features/store/store_data.gd")
+		v.add_child(_toggle_row("test_ads", "Ödüllü test reklamları", data.parent()["ads_allowed"] == true,
+			func(on: bool) -> void: data.set_parent_value("ads_allowed", on)))
 	return s[0]
 
 

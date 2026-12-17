@@ -85,6 +85,25 @@ func _run() -> void:
 	var earned2: int = farm.call("sell_crop", "corn", true)
 	print("sold rest carrot=", earned, " corn=", earned2)
 	_status("after sell")
+	gs.add_item("crop_carrot", 8)
+	gs.add_item("crop_tomato", 2)
+	gs.set_data("requests", {"list": [{"kind": "deliver", "state": "active", "n": 3, "need": "crop_carrot"}]})
+	var stock: Array = farm.sell_items()
+	var carrots := 0
+	for it in stock:
+		if it.crop == "carrot":
+			carrots += 1
+			_check(it.n == 5 and it.held == 3, "reserve quest items")
+	_check(carrots == 1, "one carrot card")
+	var cash: int = gs.coins
+	farm._finish_market("back", stock)
+	_check(gs.coins == cash, "cancel all")
+	farm.sell_crop("carrot", false)
+	farm._finish_market("sell", stock)
+	_check(gs.coins == cash + 9, "stale quote blocked")
+	farm._finish_market("sell", farm.sell_items())
+	_check(gs.get_count("crop_carrot") == 3 and gs.get_count("crop_tomato") == 0, "sell basket excludes reserved")
+	_check(farm.sell_crop("carrot", true) == 0, "bulk protects reserved")
 	# UI menus
 	farm.call("open_seed_shop")
 	farm.call("open_market")

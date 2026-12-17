@@ -68,8 +68,6 @@ func _process(_d: float) -> bool:
 	elif frame == 280:
 		Input.action_press("move_right")
 	elif frame == 320:
-		var ct := root.find_child("CarTouch", true, false) as Control
-		print("CarTouch vis=", ct.visible, " in_tree=", ct.is_visible_in_tree(), " size=", ct.size, " gas=", ct.btn_gas.get_global_rect(), " left=", ct.btn_left.get_global_rect(), " parentvis=", ct.get_parent().visible)
 		_shot("driving_turn")
 	elif frame == 321:
 		Input.action_release("move_right")

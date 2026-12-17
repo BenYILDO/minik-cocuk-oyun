@@ -119,7 +119,8 @@ func _process(_delta: float) -> bool:
 		0:
 			if f == 59:
 				root.get_node("UI").call("close_panels")
-				player.call("teleport", Vector3(8.0, _gy(8.0, 6.0) + 0.5, 6.0))
+				# Keep the steering arc clear of the solid seed stand at (16, 9).
+				player.call("teleport", Vector3(-5.0, _gy(-5.0, 6.0) + 0.5, 6.0))
 			if f == 160:
 				_check(player.is_on_floor(), "player on floor")
 				yaw0 = float(rig.get("yaw"))

@@ -14,7 +14,7 @@ func backend_name() -> String:
 
 
 func is_available() -> bool:
-	return StoreData.fake_store_enabled()
+	return StoreData.simulated_ads_available()
 
 
 func show_rewarded(_slot: String, on_done: Callable) -> void:
@@ -53,6 +53,13 @@ func show_rewarded(_slot: String, on_done: Callable) -> void:
 	close.disabled = true
 	close.modulate.a = 0.4
 	box.add_child(close)
+	var cancel := UI.make_button("Vazgeç", UI.COL_RED, Vector2(260, 70), 28)
+	cancel.name = "CancelRewardedAd"
+	cancel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(cancel)
+	cancel.pressed.connect(func() -> void:
+		layer.queue_free()
+		on_done.call(false))
 	UI.add_child(layer)
 	var tw := layer.create_tween()
 	tw.tween_property(bar, "value", DURATION, DURATION)

@@ -69,7 +69,7 @@ jobs:
           bash plugins/ios/build.sh ~/godot-src game/ios/plugins
 
       - name: Import project
-        run: ~/bin/godot --headless --path game --import || true
+        run: ~/bin/godot --headless --path game --import
 
       - name: Windows desktop playtest
         if: github.ref_name == 'codex/pirpir-isik-yolu'
@@ -87,8 +87,7 @@ jobs:
       - name: Export Xcode project
         run: |
           mkdir -p build/ios
-          ~/bin/godot --headless --path game --export-release "iOS" "$GITHUB_WORKSPACE/build/ios/MinikDunya.xcodeproj" \
-            || ~/bin/godot --headless --path game --export-debug "iOS" "$GITHUB_WORKSPACE/build/ios/MinikDunya.xcodeproj"
+          ~/bin/godot --headless --path game --export-release "iOS" "$GITHUB_WORKSPACE/build/ios/MinikDunya.xcodeproj"
           ls -la build/ios
           grep -c "MinikNotify" build/ios/MinikDunya.xcodeproj/project.pbxproj || true
 
@@ -103,7 +102,9 @@ jobs:
       - name: Package IPA
         run: |
           cd build/ios
-          app=$(find dd/Build/Products -maxdepth 2 -name '*.app' | head -1)
+          app=dd/Build/Products/Release-iphoneos/MinikDunya.app
+          test -f "$app/Info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" = "com.benyildo.minikdunya"
           echo "app: $app"
           mkdir -p Payload
           exe=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$app/Info.plist")

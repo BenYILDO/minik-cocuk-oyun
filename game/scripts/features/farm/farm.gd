@@ -516,72 +516,130 @@ func buy_seed(crop: String, qty: int = 1) -> bool:
 
 
 # ---------------------------------------------------------------- market
+const RequestData := preload("res://scripts/features/requests/request_data.gd")
+
+
+# A delivery remains reserved even when another island or another quest is selected.
+func _reserved() -> Dictionary:
+	var held := {}
+	for key in ["requests", "requests_autumn", "requests_winter"]:
+		var state: Variant = GameState.get_data(key, {})
+		if not state is Dictionary or not state.get("list") is Array:
+			continue
+		for r in state["list"]:
+			if r is Dictionary and r.get("state") == "active" and r.get("kind") == "deliver":
+				var item := RequestData.need_key(r)
+				held[item] = int(held.get(item, 0)) + maxi(0, int(r.get("n", 0)))
+	return held
+
+
 func sell_items() -> Array:
-	var items: Array = []
-	for id in CropData.ORDER:
-		var n := GameState.get_count("crop_" + str(id))
-		if n <= 0:
+	var items := []
+	var held := _reserved()
+	for id in CropData.ORDER + AnimalData.PRODUCT_ORDER:
+		var animal := AnimalData.PRODUCTS.has(id)
+		var key := AnimalData.product_item(id) if animal else "crop_" + str(id)
+		var stock := GameState.get_count(key)
+		if stock <= 0:
 			continue
-		var info: Dictionary = CropData.CROPS[id]
-		var sell := CropData.sell_price(str(id))
-		items.append({"id": "sell1_" + str(id), "name": "%s (%d adet)" % [info["name"], n],
-			"desc": "Tanesi %d altın" % sell, "price": sell, "color": info["color"],
-			"button": "Sat (1)", "badge": str(n)})
-		items.append({"id": "sellall_" + str(id), "name": "Hepsini sat: %s" % info["name"],
-			"desc": "Toplam %d altın" % (sell * n), "price": sell * n, "color": info["color"],
-			"button": "Hepsini sat", "badge": str(n)})
-	for pid in AnimalData.PRODUCT_ORDER:
-		var pn := GameState.get_count(AnimalData.product_item(str(pid)))
-		if pn <= 0:
-			continue
-		var pinfo: Dictionary = AnimalData.PRODUCTS[pid]
-		var psell := GameState.island_earn(AnimalData.product_sell(str(pid)))
-		items.append({"id": "sell1_" + str(pid), "name": "%s (%d adet)" % [pinfo["name"], pn],
-			"desc": "Tanesi %d altın" % psell, "price": psell, "color": pinfo["color"],
-			"button": "Sat (1)", "badge": str(pn)})
-		items.append({"id": "sellall_" + str(pid), "name": "Hepsini sat: %s" % pinfo["name"],
-			"desc": "Toplam %d altın" % (psell * pn), "price": psell * pn, "color": pinfo["color"],
-			"button": "Hepsini sat", "badge": str(pn)})
-	if items.is_empty():
-		items.append({"id": "none", "name": "Satacak ürünün yok", "desc": "Önce bir şeyler hasat et!",
-			"price": 0, "color": Color(0.7, 0.7, 0.7), "disabled": true, "button": "Sat (1)"})
+		var reserved := mini(stock, int(held.get(key, 0)))
+		var info: Dictionary = AnimalData.PRODUCTS[id] if animal else CropData.CROPS[id]
+		var price := GameState.island_earn(AnimalData.product_sell(id)) if animal else CropData.sell_price(id)
+		items.append({"id": "sell1_" + str(id), "crop": id, "item": key, "name": info["name"],
+			"color": info["color"], "price": price, "n": stock - reserved, "held": reserved})
 	return items
 
 
+func _market_view() -> Control:
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	var items := sell_items()
+	var total := 0
+	var count := 0
+	for it in items:
+		var n := int(it.n)
+		var price := int(it.price)
+		total += price * n
+		count += n
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", UI.make_style(Color.WHITE, 22, Color("edd6b1"), 2, 14, 12))
+		vb.add_child(card)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 14)
+		card.add_child(row)
+		var icon := "basket" if AnimalData.PRODUCTS.has(it.crop) else str(it.crop)
+		row.add_child(UI.make_tile(icon, 80, it.color))
+		var label := VBoxContainer.new()
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		label.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_child(label)
+		label.add_child(UI.make_label("%s  ×%d" % [it.name, n + int(it.held)], 27, UI.COL_INK, true))
+		var detail := "%d görev için ayrıldı" % it.held if it.held else "Tanesi %d altın" % price
+		label.add_child(UI.make_label(detail, 20))
+		for bulk in [false, true]:
+			var qty := n if bulk else 1
+			var title := "Hepsini sat (%d)" % n if bulk else "1 tane sat"
+			var b := UI.make_button(title + "\n%d altın" % (qty * price), UI.COL_ORANGE if bulk else UI.COL_GREEN, Vector2(218, 82), 22)
+			b.disabled = n <= 0 or (bulk and n == 1)
+			b.pressed.connect(_sell_row.bind(it.crop, bulk))
+			row.add_child(b)
+	if items.is_empty():
+		vb.add_child(UI.make_label("Sepetin boş. Hasattan sonra yine gel!", 26))
+	elif total == 0:
+		vb.add_child(UI.make_label("Tüm ürünlerin teslimat için ayrıldı.", 23))
+	else:
+		var all_btn := UI.make_button("Tüm ürünleri sat   •   %d adet   •   %d altın" % [count, total], Color("e29916"), Vector2(0, 82), 26, "basket")
+		all_btn.pressed.connect(_confirm_market.bind(items, count, total))
+		vb.add_child(all_btn)
+	return vb
+
+
 func open_market() -> void:
-	UI.open_shop("Pazar", sell_items(), _on_sell_select)
+	UI.open_custom("Pazar", _market_view(), "basket", true)
 
 
-func _on_sell_select(id: String) -> void:
-	if id.begins_with("sell1_"):
-		sell_crop(id.substr(6), false)
-	elif id.begins_with("sellall_"):
-		sell_crop(id.substr(8), true)
-	UI.refresh_panel(sell_items())
+func _sell_row(id: String, bulk: bool) -> void:
+	sell_crop(id, bulk)
+	UI.update_custom(_market_view())
 
 
-## Returns coins earned.
+func _confirm_market(items: Array, count: int, total: int) -> void:
+	UI.open_dialog("Tüm ürünleri sat", "%d ürünü %d altına satalım mı? Görev ürünleri sende kalacak." % [count, total],
+		[{"id": "sell", "text": "Evet, sat", "icon": "coin", "color": UI.COL_GREEN},
+		{"id": "back", "text": "Vazgeç", "color": UI.COL_BLUE}], _finish_market.bind(items), null, "basket")
+
+
+func _finish_market(choice: String, quoted: Array) -> void:
+	open_market()
+	if choice != "sell":
+		return
+	if quoted != sell_items():
+		UI.toast("Sepetin değişti. Yeni toplamı kontrol et.")
+		return
+	_sell(quoted, true)
+	UI.update_custom(_market_view())
+
+
 func sell_crop(crop: String, all: bool = false) -> int:
-	if AnimalData.PRODUCTS.has(crop):   # egg / wool / milk from the barn
-		var item := AnimalData.product_item(crop)
-		var pn := GameState.get_count(item) if all else mini(1, GameState.get_count(item))
-		if pn <= 0:
-			return 0
-		var pc := pn * GameState.island_earn(AnimalData.product_sell(crop))
-		GameState.remove_item(item, pn)
-		GameState.add_coins(pc, "sell")
-		GameState.emit_event("sell", {"crop": crop, "count": pn, "coins": pc})
-		UI.toast("+%d altın" % pc, Color(1.0, 0.85, 0.2))
-		return pc
-	if not CropData.CROPS.has(crop):
-		return 0
-	var have := GameState.get_count("crop_" + crop)
-	var n := have if all else mini(1, have)
-	if n <= 0:
-		return 0
-	var coins := n * CropData.sell_price(crop)
-	GameState.remove_item("crop_" + crop, n)
-	GameState.add_coins(coins, "sell")
-	GameState.emit_event("sell", {"crop": crop, "count": n, "coins": coins})
-	UI.toast("+%d altın" % coins, Color(1.0, 0.85, 0.2))
-	return coins
+	for it in sell_items():
+		if it.crop == crop:
+			return _sell([it], all)
+	return 0
+
+
+func _sell(items: Array, bulk: bool) -> int:
+	var total := 0
+	var events := []
+	for it in items:
+		var n := int(it.n) if bulk else mini(1, int(it.n))
+		if n <= 0 or not GameState.remove_item(it.item, n):
+			continue
+		var earned := n * int(it.price)
+		total += earned
+		events.append({"crop": it.crop, "count": n, "coins": earned})
+	if total > 0:
+		GameState.add_coins(total, "sell")
+		for payload in events:
+			GameState.emit_event("sell", payload)
+		UI.toast("+%d altın" % total, Color(1.0, 0.85, 0.2))
+	return total

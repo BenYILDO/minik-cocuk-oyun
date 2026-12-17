@@ -1,6 +1,5 @@
 extends RefCounted
-## Abstract "RewardedAdBackend". Only optional, rewarded ads exist in this game (no banner, no interstitial), only on Android.
-## Today: fake_ad_backend.gd (2 s "Test reklamı" screen). Later: an AdMob (Families-certified) plugin with the same calls.
+## Optional rewarded videos. The current simulator runs in debug builds only.
 
 func backend_name() -> String:
 	return "none"

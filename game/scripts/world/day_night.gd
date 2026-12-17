@@ -394,6 +394,9 @@ func _find_or_make_env_and_lights() -> void:
 	sun_light.shadow_enabled = Quality.sun_shadows
 	sun_light.directional_shadow_max_distance = minf(sun_light.directional_shadow_max_distance, Quality.shadow_distance)
 	sun_light.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+	sun_light.shadow_blur = 1.45
+	sun_light.shadow_opacity = 0.84
+	sun_light.shadow_normal_bias = 0.72
 	moon_light = DirectionalLight3D.new()
 	moon_light.name = "Moon Light"
 	moon_light.light_color = MOON_COLOR
@@ -411,6 +414,11 @@ func _setup_sky() -> void:
 	_sky_mat.shader = sh
 	var sky := Sky.new()
 	sky.sky_material = _sky_mat
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 0.94
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.01
+	env.adjustment_contrast = 1.035
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	if not Quality.sky_on:
@@ -709,7 +717,7 @@ func _apply(snap: bool) -> void:
 	# sun
 	var elev := smoothstep(-0.02, 0.12, sd.y)
 	var se := sun_e * elev
-	sun_light.light_color = sun_c
+	sun_light.light_color = sun_c.lerp(Color(1.0, 0.92, 0.81), 0.22 * day_f)
 	sun_light.light_energy = se * _sun_k
 	var vis := se > 0.02
 	sun_light.visible = vis
@@ -728,7 +736,7 @@ func _apply(snap: bool) -> void:
 
 	# ambient + fog
 	env.ambient_light_color = amb_c
-	env.ambient_light_energy = amb_e * (0.8 if _compat else 1.0)
+	env.ambient_light_energy = amb_e * (0.8 if _compat else 1.0) * (1.0 - 0.12 * day_f)
 	env.fog_light_color = hor.lerp(amb_c, 0.15)
 	var want_glow := _night_f > 0.05 and Quality.tier == Quality.Tier.HIGH   # full-screen glow pass: HIGH only
 	if want_glow != _glow_on:

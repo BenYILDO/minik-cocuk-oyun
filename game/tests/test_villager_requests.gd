@@ -301,7 +301,14 @@ func _test_mowing() -> void:
 	var hearts0: int = mgr.call("get_hearts", "Mehmet Amca")
 	mgr.call("accept_request", str(r["id"]))
 	await _frames(3)
-	_check(bool(lawn.call("is_mowing")) and lawn.call("mower_node") != null, "mow: player carries the mower after accepting")
+	_check(mgr.tracked_id() == r["id"] and not lawn.is_mowing(), "mow: auto tracked, mower waits at gate")
+	var player: Node3D = gs.get_player()
+	var start := player.global_position
+	player.call("teleport", lawn.gate() + Vector3.UP * 0.2)
+	mgr._ensure_mower()
+	await _frames(12)
+	_check(lawn.is_mowing() and player.pushing_mower, "mow: hands push mower in yard")
+	_check(lawn._grip.global_position.distance_to(player.mower_grip()) < 0.06, "mow: grip follows hands")
 	# walk the mower over the grass row by row until ~50 %, check progress, then finish
 	var size: Vector2 = lawn.get("size")
 	var y := -size.y * 0.5 + 0.4
@@ -333,7 +340,14 @@ func _test_mowing() -> void:
 			lawn.call("cut_around", Vector2(wp.x, wp.z))
 			x2 += 0.8
 		y += 0.9
-	_check(str(r["state"]) == "done", "mow: request completes at ~90 %% (lawn %.0f %%)" % (float(lawn.call("progress")) * 100.0))
+	_check(r.get("returning", false) and not lawn.is_mowing() and gs.coins == coins0, "mow: parked without early payout")
+	mgr._ensure_mower()
+	_check(not player.pushing_mower and mgr.tracked_id() == r["id"], "mow: return to villager")
+	mgr._on_dialog("claim", r["id"])
+	mgr._on_dialog("claim", r["id"])
+	_check(r["state"] == "done" and mgr.tracked_id() == "", "mow: claim restores previous guide")
+	_check(mgr.has_node("Flowers_Mehmet Amca"), "mow: house decorated")
+	player.call("teleport", start)
 	_check(gs.coins == coins0 + 50, "mow: reward paid")
 	_check(int(mgr.call("get_hearts", "Mehmet Amca")) == hearts0 + 1, "mow: +1 heart")
 	_check(not bool(lawn.call("is_mowing")), "mow: mower put away")
@@ -344,7 +358,7 @@ func _test_mowing() -> void:
 	var alive: Node3D = mgr.call("lawn_for", "Mehmet Amca")
 	var again: Dictionary = mgr.call("request_for_kind", "Mehmet Amca", "mow")
 	if again.is_empty():
-		_check(alive == null, "mow: old lawn removed on a new day")
+		_check(alive != null and not alive.is_mowing() and alive.get_meta("rid") == "regrow_1", "mow: resting garden regrows on new day")
 	else:
 		_check(alive != null and float(alive.call("progress")) < 0.05, "mow: lawn regrown tall on a new day")
 	var dummy := idx.size()
@@ -403,6 +417,8 @@ func _test_park_and_dog() -> void:
 
 # ---------------------------------------------------------------- tag
 func _test_tag() -> void:
+	# Tag pauses while a previous request's dialog is open.
+	root.get_node("UI").call("close_panels")
 	var r: Dictionary = _add("park_tag", "Can", {"help": false, "coins": 40})
 	var kid: Node3D = mgr.call("villager_node", "Can")
 	var pl: Node3D = gs.call("get_player")

@@ -17,6 +17,9 @@ func _initialize() -> void:
 func _run() -> void:
 	var gs := root.get_node("/root/GameState")
 	var nf := root.get_node("/root/Notifier")
+	var fresh: Node = nf.get_script().new()
+	_check("device defaults off, cards on", not fresh.device_enabled and fresh.in_game_enabled)
+	fresh.free()
 	gs.reset_game()
 	nf.in_game_enabled = true
 	nf.device_enabled = true
@@ -128,6 +131,9 @@ func _run() -> void:
 	nf.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
 	_check("resume cancels all", nf.ln.scheduled.is_empty())
 	nf.set_device_enabled(false)
+	nf.device_enabled = true
+	nf._load_settings()
+	_check("disabled preference survives reload", not nf.device_enabled)
 	nf.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
 	_check("device disabled: nothing scheduled", nf.ln.scheduled.is_empty())
 	nf.set_device_enabled(true)

@@ -1,5 +1,11 @@
 extends Control
-## Little vector pictures for the store (drawn with _draw, no PNG files): gem, hats, cars, sail, cat, packs, film.
+## Gemini artwork for the featured companions and currency. Other pictures are drawn below.
+const ART := {
+	"cat": preload("res://assets/icons/store_cat.png"),
+	"rabbit": preload("res://assets/icons/store_rabbit.png"),
+	"pony": preload("res://assets/icons/store_pony.png"),
+	"gem": preload("res://assets/icons/store_gem.png"),
+}
 ##   StoreArt.make("gem", 52)            -> Control (square)
 ##   StoreArt.tile("cat", 140, col)  -> rounded soft tile with the picture inside
 ## Reading-free: every card shows a picture first.
@@ -16,6 +22,7 @@ var kind: String = "gem"
 static func make(art_kind: String, s: float = 64.0) -> Control:
 	var c: Control = (load(SELF_PATH) as GDScript).new()
 	c.kind = art_kind
+	c.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	c.custom_minimum_size = Vector2(s, s)
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -45,10 +52,11 @@ func _draw() -> void:
 	if s <= 1.0:
 		return
 	var o := (size - Vector2(s, s)) * 0.5
+	if ART.has(kind):
+		draw_texture_rect(ART[kind], Rect2(o, Vector2.ONE * s), false)
+		return
 	var f := func(x: float, y: float) -> Vector2: return o + Vector2(x, y) * s
 	match kind:
-		"gem":
-			_gem(f, 0.5, 0.5, 1.0)
 		"gems_1":
 			_gem(f, 0.5, 0.52, 0.95)
 		"gems_2":
@@ -68,12 +76,6 @@ func _draw() -> void:
 			_car(f, s, true)
 		"sail_rainbow":
 			_sail(f, s)
-		"cat":
-			_cat(f, s)
-		"rabbit":
-			_rabbit(f, s)
-		"pony":
-			_pony(f, s)
 		"golden_can":
 			_golden_can(f, s)
 		"golden_rod":
@@ -121,16 +123,8 @@ func _circle(f: Callable, x: float, y: float, r: float, col: Color, s: float, ou
 
 
 func _gem(f: Callable, cx: float, cy: float, k: float) -> void:
-	var g := func(x: float, y: float) -> Vector2: return f.call(cx + (x - 0.5) * k, cy + (y - 0.5) * k)
-	var s := minf(size.x, size.y) * k
-	_poly(g, [[0.27, 0.2], [0.73, 0.2], [0.62, 0.42], [0.38, 0.42]], Color(0.78, 0.97, 1.0), s)
-	_poly(g, [[0.27, 0.2], [0.38, 0.42], [0.06, 0.42]], Color(0.45, 0.85, 1.0), s)
-	_poly(g, [[0.73, 0.2], [0.94, 0.42], [0.62, 0.42]], Color(0.3, 0.7, 1.0), s)
-	_poly(g, [[0.06, 0.42], [0.38, 0.42], [0.5, 0.93]], Color(0.18, 0.55, 0.95), s)
-	_poly(g, [[0.38, 0.42], [0.62, 0.42], [0.5, 0.93]], Color(0.3, 0.72, 1.0), s)
-	_poly(g, [[0.62, 0.42], [0.94, 0.42], [0.5, 0.93]], Color(0.12, 0.42, 0.85), s)
-	var sp: Vector2 = g.call(0.3, 0.3)
-	draw_circle(sp, s * 0.03, Color(1, 1, 1, 0.95))
+	var extent := Vector2.ONE * minf(size.x, size.y) * k
+	draw_texture_rect(ART["gem"], Rect2(f.call(cx, cy) - extent * 0.5, extent), false)
 
 
 func _star_pts(f: Callable, cx: float, cy: float, r: float) -> Array:
@@ -220,41 +214,6 @@ func _sail(f: Callable, s: float) -> void:
 	_poly(f, [[0.5, 0.06], [0.64, 0.1], [0.5, 0.14]], Color(1.0, 0.8, 0.2), s, false)
 
 
-func _cat(f: Callable, s: float) -> void:
-	var fur := Color(0.98, 0.97, 0.95)
-	var gray := Color(0.62, 0.63, 0.7)
-	var pink := Color(1.0, 0.65, 0.72)
-	_poly(f, [[0.2, 0.42], [0.24, 0.1], [0.46, 0.28]], gray, s)
-	_poly(f, [[0.8, 0.42], [0.76, 0.1], [0.54, 0.28]], gray, s)
-	_poly(f, [[0.26, 0.36], [0.28, 0.18], [0.4, 0.29]], pink, s, false)
-	_poly(f, [[0.74, 0.36], [0.72, 0.18], [0.6, 0.29]], pink, s, false)
-	_circle(f, 0.5, 0.56, 0.31, fur, s, true)
-	# gray forehead patch
-	var patch := PackedVector2Array()
-	for i in 16:
-		var a := PI + PI * float(i) / 15.0
-		patch.append(f.call(0.5 + cos(a) * 0.16, 0.37 + sin(a) * 0.11))
-	draw_colored_polygon(patch, gray)
-	_circle(f, 0.37, 0.54, 0.055, Color(0.2, 0.55, 0.9), s)
-	_circle(f, 0.63, 0.54, 0.055, Color(0.2, 0.55, 0.9), s)
-	_circle(f, 0.37, 0.54, 0.028, OUT, s)
-	_circle(f, 0.63, 0.54, 0.028, OUT, s)
-	_circle(f, 0.385, 0.525, 0.014, Color.WHITE, s)
-	_circle(f, 0.645, 0.525, 0.014, Color.WHITE, s)
-	_poly(f, [[0.46, 0.62], [0.54, 0.62], [0.5, 0.67]], pink, s, false)
-	var lw := maxf(2.0, s * 0.02)
-	draw_line(f.call(0.5, 0.67), f.call(0.44, 0.72), OUT, lw, true)
-	draw_line(f.call(0.5, 0.67), f.call(0.56, 0.72), OUT, lw, true)
-	for sy in [0.6, 0.66]:
-		draw_line(f.call(0.3, sy), f.call(0.12, sy - 0.03 + (sy - 0.6)), OUT, lw * 0.7, true)
-		draw_line(f.call(0.7, sy), f.call(0.88, sy - 0.03 + (sy - 0.6)), OUT, lw * 0.7, true)
-	_circle(f, 0.28, 0.65, 0.05, Color(1.0, 0.7, 0.75, 0.7), s)
-	_circle(f, 0.72, 0.65, 0.05, Color(1.0, 0.7, 0.75, 0.7), s)
-	# red collar with a bell
-	_poly(f, [[0.27, 0.8], [0.73, 0.8], [0.7, 0.87], [0.3, 0.87]], Color(0.92, 0.2, 0.25), s)
-	_circle(f, 0.5, 0.9, 0.05, Color(1.0, 0.82, 0.2), s, true)
-
-
 func _family(f: Callable, s: float) -> void:
 	var red := Color(0.95, 0.28, 0.4)
 	_circle(f, 0.36, 0.36, 0.19, red, s)
@@ -289,50 +248,6 @@ func _hanger(f: Callable, s: float) -> void:
 
 const GOLD := Color(1.0, 0.8, 0.15)
 const GOLD_D := Color(0.85, 0.6, 0.08)
-
-
-func _rabbit(f: Callable, s: float) -> void:
-	var tan := Color(0.8, 0.62, 0.44)
-	var cream := Color(0.99, 0.94, 0.86)
-	var pink := Color(1.0, 0.7, 0.75)
-	_poly(f, [[0.3, 0.46], [0.27, 0.06], [0.45, 0.1], [0.47, 0.42]], tan, s)
-	_poly(f, [[0.7, 0.46], [0.73, 0.06], [0.55, 0.1], [0.53, 0.42]], tan, s)
-	_poly(f, [[0.33, 0.4], [0.31, 0.14], [0.42, 0.16], [0.43, 0.38]], pink, s, false)
-	_poly(f, [[0.67, 0.4], [0.69, 0.14], [0.58, 0.16], [0.57, 0.38]], pink, s, false)
-	_circle(f, 0.5, 0.62, 0.3, tan, s, true)
-	_circle(f, 0.5, 0.74, 0.15, cream, s)
-	_circle(f, 0.36, 0.58, 0.05, OUT, s)
-	_circle(f, 0.64, 0.58, 0.05, OUT, s)
-	_circle(f, 0.375, 0.565, 0.015, Color.WHITE, s)
-	_circle(f, 0.655, 0.565, 0.015, Color.WHITE, s)
-	_poly(f, [[0.46, 0.68], [0.54, 0.68], [0.5, 0.73]], pink, s, false)
-	var lw := maxf(2.0, s * 0.02)
-	draw_line(f.call(0.5, 0.73), f.call(0.45, 0.78), OUT, lw, true)
-	draw_line(f.call(0.5, 0.73), f.call(0.55, 0.78), OUT, lw, true)
-	_circle(f, 0.27, 0.7, 0.045, Color(1.0, 0.7, 0.75, 0.7), s)
-	_circle(f, 0.73, 0.7, 0.045, Color(1.0, 0.7, 0.75, 0.7), s)
-
-
-func _pony(f: Callable, s: float) -> void:
-	var coat := Color(0.98, 0.93, 0.86)
-	var mane := Color(0.72, 0.52, 0.92)
-	var pink := Color(1.0, 0.7, 0.75)
-	# mane behind the head, ears, face with a long muzzle, forelock and a star
-	_poly(f, [[0.16, 0.3], [0.2, 0.82], [0.5, 0.96], [0.8, 0.82], [0.84, 0.3], [0.5, 0.08]], mane, s)
-	_poly(f, [[0.26, 0.34], [0.26, 0.06], [0.42, 0.24]], coat, s)
-	_poly(f, [[0.74, 0.34], [0.74, 0.06], [0.58, 0.24]], coat, s)
-	_poly(f, [[0.3, 0.3], [0.3, 0.14], [0.38, 0.25]], pink, s, false)
-	_poly(f, [[0.7, 0.3], [0.7, 0.14], [0.62, 0.25]], pink, s, false)
-	_poly(f, [[0.28, 0.3], [0.72, 0.3], [0.7, 0.62], [0.62, 0.9], [0.38, 0.9], [0.3, 0.62]], coat, s)
-	_circle(f, 0.5, 0.78, 0.14, Color(1.0, 0.88, 0.85), s)
-	_circle(f, 0.43, 0.8, 0.025, Color(0.6, 0.35, 0.4), s)
-	_circle(f, 0.57, 0.8, 0.025, Color(0.6, 0.35, 0.4), s)
-	_poly(f, [[0.3, 0.3], [0.7, 0.3], [0.62, 0.4], [0.5, 0.34], [0.38, 0.4]], mane, s)
-	_circle(f, 0.38, 0.52, 0.05, OUT, s)
-	_circle(f, 0.62, 0.52, 0.05, OUT, s)
-	_circle(f, 0.395, 0.5, 0.014, Color.WHITE, s)
-	_circle(f, 0.635, 0.5, 0.014, Color.WHITE, s)
-	_poly(f, _star_pts(f, 0.5, 0.58, 0.05), Color(1, 1, 1), s, false)
 
 
 func _golden_can(f: Callable, s: float) -> void:

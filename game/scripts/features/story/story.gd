@@ -29,6 +29,9 @@ var _voice := AudioStreamPlayer.new()
 var _pending_clip := ""
 var _last_clip := ""
 var _stationary := 0.0
+var _hint_given := false
+var _perched := false
+var _mail_delay := 0.0
 var _last_pos := Vector3.INF
 var _hint_cooldown := 0.0
 var _escort := 0.0
@@ -66,6 +69,18 @@ func _load() -> void:
 		_st["lights"] = {}
 	if fresh:
 		_migrate()
+	# JSON numbers can reload as floats. Normalize before membership tests and erase().
+	for key in ["letters", "pending", "pieces"]:
+		var clean: Array = []
+		for raw_id in _st[key]:
+			if typeof(raw_id) not in [TYPE_INT, TYPE_FLOAT, TYPE_STRING] or not str(raw_id).is_valid_float():
+				continue
+			var n := int(float(raw_id))
+			if n < 1 or (n > 3 if key == "pieces" else not SD.LETTERS.has(n)):
+				continue
+			if not clean.has(n) and (key != "pending" or not _st["letters"].has(n)):
+				clean.append(n)
+		_st[key] = clean
 	_save()
 
 
@@ -142,6 +157,8 @@ func _on_event(ev: String, p: Dictionary) -> void:
 		"reach":
 			if p.get("place") == "lighthouse3" and not GameState.get_flag("north_key") and not _voice.playing:
 				_say("nine")
+		"lawn_ready":
+			_say("garden")
 		"dog_buy":
 			_say("dog")
 		"map_piece":
@@ -259,7 +276,15 @@ func deliver_pending_now() -> int:
 	return n
 
 
+func _busy() -> bool:
+	var rm := get_tree().get_first_node_in_group("request_manager")
+	var pl := GameState.get_player()
+	return (rm != null and rm.call("tracked_id") != "") or (pl != null and not pl.visual.visible)
+
+
 func _can_deliver() -> bool:
+	if _busy() or _mail_delay > 0.0:
+		return false
 	if UI.is_panel_open() or _phase != "" or _voice.playing or _pending_clip != "" or not _ready_to_speak:
 		return false
 	# headless test runs: letters only when a test asks (Engine meta "story_auto"), so they never pop over other tests
@@ -293,7 +318,8 @@ func show_letter(n: int) -> void:
 	var L := SD.letter(n)
 	if L.is_empty():
 		return
-	(_st["pending"] as Array).erase(n)
+	while (_st["pending"] as Array).has(n):
+		(_st["pending"] as Array).erase(n)
 	if not (_st["letters"] as Array).has(n):
 		(_st["letters"] as Array).append(n)
 	_save()
@@ -360,6 +386,7 @@ func open_map_panel() -> void:
 	row.add_child(UI.make_chip("trophy", "Fener %d / 3" % lit, UI.COL_BLUE, 26, 36.0))
 	vb.add_child(row)
 	var read: Array = (_st["letters"] as Array).duplicate()
+	read.append_array(_st["pending"])
 	read.sort()
 	if not read.is_empty():
 		var lr := HFlowContainer.new()
@@ -368,7 +395,8 @@ func open_map_panel() -> void:
 			var L := SD.letter(int(n))
 			if L.is_empty():
 				continue
-			var b := UI.make_button("Mektup %d" % int(n), UI.COL_BLUE, Vector2(190, 60))
+			var unread: bool = _st["pending"].has(n)
+			var b := UI.make_button(("Yeni %d" if unread else "Mektup %d") % int(n), UI.COL_ORANGE if unread else UI.COL_BLUE, Vector2(190, 60))
 			UI.set_button_icon(b, str(L["icon"]), 44.0)
 			var nn := int(n)
 			b.pressed.connect(func() -> void:
@@ -382,6 +410,7 @@ func open_map_panel() -> void:
 # ================================================================ frame
 func _process(delta: float) -> void:
 	_t += delta
+	_mail_delay = maxf(0, _mail_delay - delta)
 	_speak_next()
 	_escort = maxf(0.0, _escort - delta)
 	_hint_cooldown = maxf(0.0, _hint_cooldown - delta)
@@ -393,6 +422,13 @@ func _process(delta: float) -> void:
 	_poll = 0.0
 	_check_places()
 	if _phase == "" and not (_st["pending"] as Array).is_empty() and _can_deliver():
+		# On Kartopu, keep the player moving. All letters remain accessible from the map.
+		if map_id == "winter" or _st["pending"][0] in [5, 6]:
+			if not bool(_st.get("winter_notice", false)):
+				_st["winter_notice"] = true
+				_save()
+				UI.toast_icon("star", "Yeni mektubun Görevler → Harita bölümünde.", Color.WHITE)
+			return
 		_start_delivery()
 
 
@@ -419,14 +455,18 @@ func _tick_bird(delta: float) -> void:
 			if k >= 1.0:
 				_phase = "wait"
 				_phase_t = 0.0
-				if UI.is_panel_open():
+				if _busy() or not _st["pending"].has(_letter_n):
+					_phase = "out"
 					return
-				show_letter(_letter_n)
+				if not UI.is_panel_open():
+					_mail_delay = 90.0
+					show_letter(_letter_n)
 		"wait":
 			r.global_position = perch + Vector3(0, sin(_t * 2.0) * 0.05, 0)
 			Pirpir.flap(_bird, _t, 0.25)
 			if _phase_t > 0.6 and not UI.is_panel_open():
-				if (_st["pending"] as Array).has(_letter_n):
+				if not _busy() and (_st["pending"] as Array).has(_letter_n):
+					_mail_delay = 90.0
 					show_letter(_letter_n)
 					return
 				_phase = "out"
@@ -477,6 +517,8 @@ func _guide_flight(r: Node3D, delta: float) -> void:
 	var g := get_tree().get_first_node_in_group("guide")
 	var guiding: bool = g != null and g.call("is_on") and g.call("has_target")
 	var pos := pl.global_position
+	if pos.distance_to(_last_pos) > 0.6:
+		_hint_given = false
 	if UI.is_panel_open() or not guiding or pos.distance_to(_last_pos) > 0.6:
 		_stationary = 0.0
 		_last_pos = pos
@@ -484,13 +526,24 @@ func _guide_flight(r: Node3D, delta: float) -> void:
 		_stationary += delta
 	var aim: Vector3 = g.call("get_target_pos") - pos if guiding else Vector3.ZERO
 	aim.y = 0.0
-	if _stationary > 9.0 and _pending_clip == "" and _hint_cooldown <= 0 and not _voice.playing and aim.length() > 5.0:
-		_hint_cooldown = 65.0
+	if _stationary > 22.0 and not _hint_given and not _busy() and _pending_clip == "" and _hint_cooldown <= 0 and not _voice.playing and aim.length() > 5.0:
+		_hint_given = true
+		_hint_cooldown = 120.0
 		_escort = 5.0
 		_last_clip = "hint"
 		_say("hint")
 	if teaching and _last_clip == "hello" and not _voice.playing and _pending_clip == "" and tut.call("current_step_id") == "walk":
 		_say("walk")
+	_perched = not teaching and _stationary > 5.0 and _stationary < 17.0 and _escort <= 0.0 and not UI.is_panel_open() and not _busy()
+	if _perched:
+		var rest := pos + Vector3(1.15, 0, -0.5)
+		rest.y = GameState.ground_y(rest.x, rest.z) + 0.36
+		r.global_position = rest
+		r.show()
+		_face(r, pos - rest)
+		r.rotation.y += sin(_t * 2.0) * 0.28
+		Pirpir.flap(_bird, _t, 0.09)
+		return
 	if not teaching and _escort <= 0.0:
 		r.hide()
 		return
@@ -504,3 +557,21 @@ func _guide_flight(r: Node3D, delta: float) -> void:
 	_face(r, target - r.global_position)
 	r.global_position = r.global_position.lerp(target, 1.0 - exp(-5.0 * delta))
 	Pirpir.flap(_bird, _t, 0.8)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not _perched or _phase != "" or UI.is_panel_open():
+		return
+	if not ((event is InputEventScreenTouch and event.pressed) or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT)):
+		return
+	var cam := get_viewport().get_camera_3d()
+	var bird: Node3D = _bird["root"]
+	if cam == null or cam.is_position_behind(bird.global_position) or cam.unproject_position(bird.global_position).distance_to(event.position) > 60:
+		return
+	var quests := get_tree().get_first_node_in_group("quest_manager")
+	if quests != null:
+		var task: Dictionary = quests.call("get_tracker")
+		UI.toast_icon("star", str(task.get("desc", "")) if not task.get("done", false) else "Adaları birlikte keşfedelim!", Color.WHITE)
+		_hint_given = true
+		_say("hint")
+		get_viewport().set_input_as_handled()

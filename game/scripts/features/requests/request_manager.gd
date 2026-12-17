@@ -18,6 +18,8 @@ const CropData := preload("res://scripts/features/farm/crop_data.gd")
 const Layout := preload("res://scripts/core/layout.gd")
 const VDataRef := preload("res://scripts/features/villagers/villager_data.gd")
 
+const Winter := preload("res://scripts/world3/winter_layout.gd")
+const Props := preload("res://scripts/world/props.gd")
 const STATE_KEY := "requests"
 const HEARTS_KEY := "villager_hearts"
 const GIFTS_KEY := "friend_gifts"
@@ -39,6 +41,7 @@ var _t: float = 0.0
 var _poll: float = 0.0
 var _save_t: float = 0.0
 var _cut_dirty: bool = false
+var _yard_poll := 0.0
 var _last_hour: float = -1.0
 var _hint_cd: float = 0.0
 var _dlg_id: String = ""
@@ -65,6 +68,8 @@ func _load_state() -> void:
 	_st = raw if typeof(raw) == TYPE_DICTIONARY else {}
 	if typeof(_st.get("list")) != TYPE_ARRAY:
 		_st["list"] = []
+	if typeof(_st.get("memories")) != TYPE_DICTIONARY:
+		_st["memories"] = {}
 	var clean: Array = []
 	for r in _st["list"]:
 		if typeof(r) == TYPE_DICTIONARY and (r as Dictionary).has("kind") and (r as Dictionary).has("villager") \
@@ -74,6 +79,12 @@ func _load_state() -> void:
 	_st["date"] = str(_st.get("date", ""))
 	_st["gday"] = int(_st.get("gday", 0))
 	_st["tracked"] = str(_st.get("tracked", ""))
+	if not _st.has("auto_track"):
+		_st["auto_track"] = true
+		if _st["tracked"] == "":
+			for prior in clean:
+				if prior["state"] == "active":
+					_st["tracked"] = prior["id"]
 	_st["done_total"] = int(_st.get("done_total", 0))
 	if typeof(_st.get("cut")) != TYPE_DICTIONARY:
 		_st["cut"] = {}
@@ -94,6 +105,9 @@ func _fix(r: Dictionary) -> Dictionary:
 	r["coins"] = int(r["coins"])
 	r["item_n"] = int(r["item_n"])
 	r["help"] = bool(r["help"])
+	if r["kind"] == "mow" and r["state"] != "done" and r["coins"] <= 0 and r["item_id"] == "":
+		r["help"] = false
+		r["coins"] = GameState.island_earn(45)
 	return r
 
 
@@ -249,6 +263,11 @@ func _bind() -> void:
 		_sync_lawns()
 	ensure_story()
 	_refresh_marks()
+	for vn in _st["memories"]:
+		_remember(vn)
+	if map_id() == "winter":
+		_bind_wood()
+	_ensure_mower()
 
 
 func villager_node(vname: String) -> Node3D:
@@ -355,6 +374,8 @@ func _refresh_marks() -> void:
 		var r := request_for(str(vn))
 		if r.is_empty():
 			_set_mark(root, "", Color.WHITE)
+		elif r.get("returning", false):
+			_set_mark(root, "✓", Color(0.15, 0.76, 0.4))
 		elif str(r["state"]) == "new":
 			_set_mark(root, "!", Color(1.0, 0.6, 0.1))
 		else:
@@ -400,6 +421,11 @@ func _process(delta: float) -> void:
 	if _poll >= 0.5:
 		_poll = 0.0
 		_check_morning()
+		_wake_recipient()
+		_update_wood()
+	_yard_poll += delta
+	if _yard_poll >= 0.12 and not _lawns.is_empty():
+		_yard_poll = 0.0
 		_ensure_mower()
 	_save_t += delta
 	if _save_t >= 1.5:
@@ -488,7 +514,10 @@ func open_request_dialog(r: Dictionary) -> void:
 	var msg := ""
 	var opts: Array = []
 	var later := {"id": "later", "text": "Şimdi değil", "icon": "", "color": UI.COL_RED}
-	if state == "new":
+	if r.get("returning", false):
+		msg = "Bahçem mis gibi olmuş! Ellerine sağlık. İşte ödülün!"
+		opts = [{"id": "claim", "text": "Ödülü al", "icon": "coin", "color": UI.COL_GREEN}, later]
+	elif state == "new":
 		msg = RD.offer_text(r, dog_name())
 		if kind == "deliver" and _have(r) >= int(r["n"]):
 			opts = [{"id": "give", "text": "Ver", "icon": Icons.resolve(RD.need_key(r)), "color": UI.COL_GREEN}, later]
@@ -526,6 +555,9 @@ func _on_dialog(id: String, req_id: String = "") -> void:
 	if r.is_empty():
 		return
 	match id:
+		"claim":
+			if r.get("returning", false) and r["state"] == "active" and r["kind"] == "mow":
+				_complete(r)
 		"yes":
 			accept_request(str(r["id"]))
 		"give":
@@ -544,6 +576,10 @@ func accept_request(id: String) -> bool:
 	if r.is_empty() or str(r["state"]) != "new":
 		return false
 	r["state"] = "active"
+	_st["tracked"] = id
+	var guide := get_tree().get_first_node_in_group("guide")
+	if guide != null:
+		guide.call("set_on", true)
 	var vn := str(r["villager"])
 	var kind := str(r["kind"])
 	_save()
@@ -554,7 +590,10 @@ func accept_request(id: String) -> bool:
 		"mow":
 			_sync_lawns()
 			_ensure_mower()
-			UI.toast("Çim biçme makinesi sende! Çimlerin üstünde yürü.", Color(0.7, 1.0, 0.7))
+			var lawn := lawn_for(vn)
+			if lawn != null:
+				_preview(lawn)
+			UI.toast("Sarı yolu izle. Makine bahçenin girişinde!", Color(0.7, 1.0, 0.7))
 		"dog_ball":
 			if GameState.get_count("toy_ball") <= 0:
 				GameState.add_item("toy_ball", 1)
@@ -566,6 +605,10 @@ func accept_request(id: String) -> bool:
 			UI.toast("Oyun parkına git!", Color(0.7, 1.0, 0.7))
 		"park_tag":
 			_start_tag(r)
+	if kind != "mow":
+		_ensure_mower()
+	if guide != null:
+		guide.call("refresh_now")
 	return true
 
 
@@ -600,6 +643,10 @@ func _complete(r: Dictionary) -> void:
 	elif str(r["item_id"]) != "":
 		GameState.add_item(str(r["item_id"]), int(r["item_n"]))
 		rewards = "+%d %s" % [int(r["item_n"]), RD.item_label(str(r["item_id"]))]
+	_st["memories"][vn] = str(r["kind"])
+	if r["kind"] == "mow":
+		_st.get_or_add("garden_day", {})[vn] = gday()
+	_remember(vn)
 	var gained := RD.hearts_for(r)
 	var v := villager_node(vn)
 	if v != null:
@@ -611,8 +658,10 @@ func _complete(r: Dictionary) -> void:
 		UI.toast(rewards, Color(1.0, 0.9, 0.3))
 	else:
 		UI.toast("Yardım ettin! %s +%d kalp" % [vn, gained], Color(1.0, 0.6, 0.75))
-	_hud_hide()
-	_stop_mowing_if(vn)
+	if _hud_kind != "mow" or r["kind"] == "mow":
+		_hud_hide()
+	if r["kind"] == "mow":
+		_stop_mowing_if(vn)
 	_save()
 	_refresh_marks()
 	add_hearts(vn, gained)
@@ -661,7 +710,7 @@ func available_goods() -> Array:
 	elif m == "winter":
 		out = ["firewood"]
 	for g in ["apple", "smoked_fish", "honey"]:
-		if GameState.get_count(g) > 0 or GameState.get_flag("seen_" + g):
+		if GameState.get_count(g) >= int(RD.GOODS[g][1]) or (g == "smoked_fish" and m == "autumn" and GameState.get_flag("seen_" + g)):
 			out.append(g)
 	return out
 
@@ -849,6 +898,10 @@ func _sync_lawns() -> void:
 		var d: Dictionary = r
 		if str(d["kind"]) == "mow":
 			want[str(d["villager"])] = d
+	for vn in _st.get("garden_day", {}):
+		if not want.has(vn) and RD.MOW_HOUSES.has(vn):
+			var age := clampi(gday() - int(_st["garden_day"][vn]), 0, 3)
+			want[vn] = {"id": "regrow_%d" % age, "state": "rest", "age": age}
 	for vn in _lawns.keys():
 		if not want.has(vn):
 			var old := _lawns[vn] as Node
@@ -871,9 +924,11 @@ func _sync_lawns() -> void:
 		lawn.set_meta("rid", str((want[vn] as Dictionary)["id"]))
 		add_child(lawn)
 		var yaw: float = Layout.HOUSES[house][1]
-		lawn.call("setup", lawn_center(house), yaw, LAWN_SIZE, house * 977 + int(_st["gday"]) * 13)
+		lawn.call("setup", lawn_center(house), yaw, LAWN_SIZE, house * 977 + str(lawn.get_meta("rid")).hash())
 		var d2: Dictionary = want[vn]
-		if str(d2["state"]) == "done":
+		if d2["state"] == "rest":
+			lawn.regrow(float(d2["age"]) / 3.0)
+		elif str(d2["state"]) == "done" or d2.get("returning", false):
 			lawn.call("restore", range(int(lawn.call("total"))))
 		else:
 			var cuts: Variant = (_st["cut"] as Dictionary).get(vn, [])
@@ -882,22 +937,50 @@ func _sync_lawns() -> void:
 		lawn.connect("progress_changed", Callable(self, "_on_mow_progress").bind(str(vn)))
 		lawn.connect("finished", Callable(self, "_on_mow_finished").bind(str(vn)))
 		_lawns[vn] = lawn
+		if d2["state"] == "active" and lawn.is_done() and not d2.get("returning", false):
+			_on_mow_finished(vn)
 
 
-## Gives the mower to the player while a mow request is active.
+# The mower stays with its yard. Leaving the garden or switching quests parks it.
 func _ensure_mower() -> void:
 	var pl := _player()
-	for r in _st["list"]:
-		var d: Dictionary = r
-		if str(d["kind"]) != "mow" or str(d["state"]) != "active":
-			continue
-		var lawn := lawn_for(str(d["villager"]))
-		if lawn == null or pl == null:
-			continue
-		if not bool(lawn.call("is_mowing")):
-			lawn.call("start_mowing", pl)
-		_hud_show("mow", "Çim biçme", float(d["progress"]), 100.0)
+	if not is_instance_valid(pl):
 		return
+	var tid := tracked_id()
+	for vn in _lawns:
+		var lawn := lawn_for(vn)
+		var d := request_for_kind(vn, "mow")
+		if d.is_empty() or d["state"] != "active" or d.get("returning", false):
+			continue
+		if d["id"] != tid or not pl.visual.visible or pl.is_carrying() or pl.is_swimming() or pl.global_position.distance_to(lawn.global_position) > 7.5:
+			if lawn.is_mowing():
+				_stop_mowing_if(vn)
+			lawn.park()
+			continue
+		if not lawn.is_mowing():
+			lawn.park()
+			if pl.global_position.distance_to(lawn.gate()) > 2.0:
+				continue
+			lawn.start_mowing(pl)
+		_hud_show("mow", str(vn) + "  •  Bahçe", float(d["progress"]), 100.0)
+
+
+func _preview(lawn: Node3D) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var prior := get_viewport().get_camera_3d()
+	if prior == null:
+		return
+	var cam := Camera3D.new()
+	lawn.add_child(cam)
+	cam.position = Vector3(-5, 7.5, -6)
+	cam.look_at(lawn.global_position)
+	cam.make_current()
+	await get_tree().create_timer(1.35).timeout
+	if is_instance_valid(cam):
+		if cam.current and is_instance_valid(prior):
+			prior.make_current()
+		cam.queue_free()
 
 
 func _stop_mowing_if(vn: String) -> void:
@@ -914,7 +997,7 @@ func _on_mow_progress(frac: float, vn: String) -> void:
 		return
 	r["progress"] = int(round(frac * 100.0))
 	_cut_dirty = true
-	_hud_show("mow", "Çim biçme", float(r["progress"]), 100.0)
+	_hud_show("mow", vn + "  •  Bahçe", float(r["progress"]), 100.0)
 
 
 func _on_mow_finished(vn: String) -> void:
@@ -924,15 +1007,20 @@ func _on_mow_finished(vn: String) -> void:
 	var lawn := lawn_for(vn)
 	if lawn != null:
 		lawn.call("finish_all")
+	r["returning"] = true
+	r["progress"] = 100
+	_stop_mowing_if(vn)
 	_store_cuts()
-	_complete(r)
+	_refresh_marks()
+	UI.toast_icon("check", "Bahçe hazır! Ödül için %s ile konuş." % vn, Color.WHITE)
+	GameState.emit_event("lawn_ready", {"villager": vn})
 
 
 func _store_cuts() -> void:
 	var cut: Dictionary = _st["cut"]
 	for vn in _lawns:
 		var lawn := _lawns[vn] as Node
-		if lawn != null and is_instance_valid(lawn):
+		if lawn != null and is_instance_valid(lawn) and not request_for_kind(vn, "mow").is_empty():
 			cut[vn] = lawn.call("cut_indices")
 	_save()
 
@@ -1032,12 +1120,14 @@ func hud_text() -> String:
 func track(id: String) -> void:
 	_st["tracked"] = "" if str(_st["tracked"]) == id else id
 	_save()
+	_ensure_mower()
 
 
 func untrack() -> void:
 	if str(_st["tracked"]) != "":
 		_st["tracked"] = ""
 		_save()
+		_ensure_mower()
 
 
 func tracked_id() -> String:
@@ -1051,7 +1141,8 @@ func get_guide_quest() -> Dictionary:
 		return {}
 	var r := find(tid)
 	return {"id": "req_" + tid, "title": RD.title(r), "desc": RD.desc(r), "event": "request_target", "count": 1,
-		"coins": int(r["coins"]), "icon": RD.icon(r), "villager": str(r["villager"])}
+		"coins": int(r["coins"]), "icon": RD.icon(r), "villager": str(r["villager"]), "request": r,
+		"done": false, "target": int(r["n"]), "progress": mini(_have(r), int(r["n"])) if r["kind"] == "deliver" else int(r["progress"])}
 
 
 ## World position of the nearest villager with an open request (guide for the main quest).
@@ -1077,3 +1168,87 @@ func nearest_request_pos(from: Vector3) -> Dictionary:
 # ================================================================ panel (İstekler tab)
 func build_panel() -> Control:
 	return ReqPanel.build(self)
+
+
+# Remember the last favour per island without adding another relationship currency.
+func _remember(vn: String) -> void:
+	var v := villager_node(vn)
+	if v == null:
+		return
+	var kind := str(_st["memories"][vn])
+	var line := "Geçen gün ne güzel oynadık!"
+	if kind == "mow":
+		line = "Bahçem senin sayende güzelleşti!"
+	elif kind == "deliver":
+		line = "Getirdiklerin çok işime yaradı!"
+	v.set_meta("thanks_line", line)
+	v.set("_thanked", false)
+	if map_id() != "island" or has_node("Flowers_" + vn):
+		return
+	var house := int(v.data.get("house", -1))
+	if house < 0 or house >= Layout.HOUSES.size():
+		return
+	var h: Array = Layout.HOUSES[house]
+	var pos: Vector2 = h[0] + Vector2(2.45, 3.65).rotated(-float(h[1]))
+	var flowers := Node3D.new()
+	flowers.name = "Flowers_" + vn
+	add_child(flowers)
+	flowers.position = Vector3(pos.x, GameState.ground_y(pos.x, pos.y), pos.y)
+	Props.add_box(flowers, Vector3(1.6, 0.38, 0.52), Props.mat(Color("b96447"), "wood"), Vector3.UP * 0.18)
+	for i in 5:
+		var stem := Vector3(0.31 * (i - 2), 0.48, 0.07 * (-1 if i % 2 else 1))
+		Props.add_box(flowers, Vector3(0.06, 0.36, 0.06), Props.mat(Color("449248")), stem)
+		var bud := SphereMesh.new()
+		bud.radius = 0.145
+		bud.height = 0.26
+		bud.radial_segments = 8
+		bud.rings = 4
+		Props.add_mesh(flowers, bud, Props.mat(Color("ffcb39") if i % 2 else Color("ff596a")), stem + Vector3.UP * 0.19)
+
+
+var _wood_points: Array[Interactable] = []
+
+
+func _bind_wood() -> void:
+	for point in Winter.WOOD_PILES:
+		var ia := Interactable.new()
+		ia.prompt = "Odun topla"
+		ia.radius = 2.8
+		ia.position = Vector3(point.x, GameState.ground_y(point.x, point.y) + 0.8, point.y)
+		ia.interacted.connect(_take_wood)
+		add_child(ia)
+		_wood_points.append(ia)
+	_update_wood()
+
+
+func _wood_needed() -> bool:
+	var r := find(tracked_id())
+	return r.get("state") == "active" and r.get("need") == "firewood" and _have(r) < int(r["n"])
+
+
+func _update_wood() -> void:
+	if not _wood_points.is_empty():
+		var needed := _wood_needed()
+		for point in _wood_points:
+			point.enabled = needed
+
+
+func _take_wood(_pl: Node) -> void:
+	if not _wood_needed():
+		return
+	var r := find(tracked_id())
+	var n := int(r["n"]) - _have(r)
+	GameState.add_item("firewood", n)
+	_update_wood()
+	requests_changed.emit()
+	UI.toast("%d odun topladın. Şimdi %s ile konuş." % [n, r["villager"]])
+
+
+func _wake_recipient() -> void:
+	var r := find(tracked_id())
+	if r.is_empty():
+		return
+	var v := villager_node(r["villager"])
+	var pl := _player()
+	if v != null and v.inside and pl != null and v.global_position.distance_to(pl.global_position) < 8.0:
+		v.call("_start_exit")

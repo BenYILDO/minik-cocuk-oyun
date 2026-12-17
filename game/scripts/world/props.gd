@@ -230,6 +230,11 @@ static func make_house(wall: Color, roof: Color, door: Color) -> Node3D:
 	for sx in [-2.2, 2.2]:
 		add_box(root, Vector3(1.5, 1.5, 0.1), frame_m, Vector3(sx, 2.3, d * 0.5 + 0.02))
 		add_box(root, Vector3(1.1, 1.1, 0.12), glass_m, Vector3(sx, 2.3, d * 0.5 + 0.05))
+		if Quality.tier == Quality.Tier.HIGH:
+			# Recessed muntins and a stone sill catch the changing sunlight.
+			add_box(root, Vector3(1.74,0.12,0.34), trim_m, Vector3(sx,1.54,3.15))
+			add_box(root, Vector3(0.065,1.16,0.06), frame_m, Vector3(sx,2.3,3.125))
+			add_box(root, Vector3(1.16,0.065,0.06), frame_m, Vector3(sx,2.38,3.125))
 	# windows (sides)
 	for sgn in [-1.0, 1.0]:
 		add_box(root, Vector3(0.1, 1.5, 1.5), frame_m, Vector3(sgn * (w * 0.5 + 0.02), 2.3, 0))
@@ -535,7 +540,41 @@ static func make_fountain() -> Node3D:
 	water.height = 0.05
 	water.radial_segments = 10
 	water.rings = 1
-	add_mesh(root, water, water_m, Vector3(0, 0.84, 0))
+	var surface := add_mesh(root, water, water_m, Vector3(0, 0.84, 0))
+	if Quality.tier != Quality.Tier.LOW:
+		var pool := ShaderMaterial.new()
+		pool.shader = preload("res://scripts/world/fountain.gdshader")
+		surface.material_override = pool
+		var spray := CPUParticles3D.new()
+		spray.name = "Cascade"
+		spray.position.y = 2.64
+		spray.amount = 144 if Quality.tier == Quality.Tier.HIGH else 80
+		spray.lifetime = 0.68
+		spray.preprocess = 0.7
+		spray.gravity = Vector3(0,-9.8,0)
+		spray.spread = 0.0
+		spray.emission_shape = CPUParticles3D.EMISSION_SHAPE_DIRECTED_POINTS
+		var points := PackedVector3Array()
+		var dirs := PackedVector3Array()
+		for i in 8:
+			var radial := Vector3.RIGHT.rotated(Vector3.UP, TAU * i / 8.0)
+			points.append(radial * 1.02)
+			dirs.append(radial)
+		spray.emission_points = points
+		spray.emission_normals = dirs
+		spray.direction = Vector3.BACK
+		spray.initial_velocity_min = 1.39
+		spray.initial_velocity_max = 1.55
+		spray.visibility_range_end = 27.0
+		spray.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var drop := SphereMesh.new()
+		drop.radius = 0.048
+		drop.height = 0.16
+		drop.radial_segments = 5
+		drop.rings = 2
+		drop.material = mat(Color("76d8f4"), "", 0.14)
+		spray.mesh = drop
+		root.add_child(spray)
 	var pillar := CylinderMesh.new()
 	pillar.top_radius = 0.3
 	pillar.bottom_radius = 0.45

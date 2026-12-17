@@ -1,7 +1,6 @@
 extends VBoxContainer
 ## Store panel content. Tabs: "dost" (companions), "alet" (golden tools + early unlocks), "sus" (decor / cosmetics),
-## "packs" (Elmas Paketleri: real-money products, spending limit, ad permission, restore). No in-game parent gate:
-## the platform store (Play Store / App Store) asks for the password / confirmation on real-money purchases.
+## "packs" is a debug-only purchase simulator. Keep it hidden in shipped builds.
 ## "closet" (everything owned, wear / take off) is still reachable by id. "gems" is an alias of "dost".
 ##   StorePanel.open(store_node, "dost")
 ## Picture first: every card has a big drawn picture (StoreArt), prices are gem pictures + numbers.
@@ -56,6 +55,8 @@ func _clear() -> void:
 
 func _build() -> void:
 	_clear()
+	if tab == "packs" and not StoreData.fake_store_enabled():
+		tab = "dost"
 	_build_tabs()
 	if store != null and bool(store.call("undo_available")) and StoreData.refundable(str(store.get("_undo_id"))):
 		_build_undo()
@@ -74,7 +75,9 @@ func _build_tabs() -> void:
 	row.add_theme_constant_override("separation", 8)
 	add_child(row)
 	var defs := [["dost", "Dostlar", "cat", UI.COL_ORANGE], ["alet", "Altın Aletler", "golden_can", Color(0.85, 0.62, 0.1)],
-		["sus", "Süsler", "hat_crown", UI.COL_BLUE], ["packs", "Elmas Paketleri", "gems_2", UI.COL_PURPLE]]
+		["sus", "Süsler", "hat_crown", UI.COL_BLUE]]
+	if StoreData.fake_store_enabled():
+		defs.append(["packs", "Elmas Paketleri", "gems_2", UI.COL_PURPLE])
 	for d in defs:
 		var id: String = d[0]
 		var b := UI.make_button(str(d[1]), d[3], Vector2(0, 76), 22)
@@ -221,6 +224,12 @@ func _item_card(id: String) -> Control:
 		var l := UI.make_label("%d elmas kaldı" % left, 24, UI.COL_MUTED, true)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(l)
+		if not StoreData.fake_store_enabled():
+			var hint := UI.make_label("Her gün elmas kazanabilirsin!", 20, UI.COL_MUTED)
+			hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			v.add_child(hint)
+			return card
 		var more := UI.make_button("Elmas al", UI.COL_PURPLE, Vector2(220, 60), 26, "gift")
 		more.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		more.pressed.connect(func() -> void: open(store, "packs"))
@@ -389,7 +398,7 @@ func _parent_corner() -> Control:
 		_change_setting("Satın alma açık/kapalı", func() -> void:
 			StoreData.set_parent_value("purchases_enabled", not StoreData.purchases_enabled())))
 	row.add_child(en)
-	if StoreData.platform() == "Android":
+	if StoreData.fake_store_enabled():
 		var a: Variant = StoreData.parent()["ads_allowed"]
 		var txt := "Reklam: sorulmadı" if a == null else ("Reklam: izinli" if bool(a) else "Reklam: kapalı")
 		var ab := UI.make_button(txt, UI.COL_ORANGE, Vector2(300, 64), 24)

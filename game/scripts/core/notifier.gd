@@ -32,7 +32,7 @@ const PLURALS := {"carrot": "Havuçlar", "tomato": "Domatesler", "corn": "Mısı
 	"pumpkin": "Balkabakları", "watermelon": "Karpuzlar"}
 
 var in_game_enabled: bool = true
-var device_enabled: bool = true
+var device_enabled: bool = false
 var ln = LocalNotifications.new()
 var focused: bool = true
 ## Test hook: seconds added to the internal clock.
@@ -49,8 +49,6 @@ var _session_t: float = 0.0
 var _quest_sig: String = ""
 var _quest_idle: float = 0.0
 var _cfg_path: String = "user://notify.cfg"
-var perm_asked: bool = false         # OS permission prompt already shown once (persisted)
-var _first_quest_id: String = ""
 var _debug_delay: int = 0            # `-- --notify-test[=secs]`: also schedule a test reminder when backgrounded
 
 
@@ -78,7 +76,8 @@ func _ready() -> void:
 	ln.verbose = true
 	ln.cancel_all()   # fresh start: anything scheduled earlier is obsolete
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--notify-test"):
+		if OS.is_debug_build() and a.begins_with("--notify-test"):
+			device_enabled = true
 			_debug_delay = int(a.get_slice("=", 1)) if "=" in a else 45
 			if _debug_delay <= 0:
 				_debug_delay = 45
@@ -91,15 +90,13 @@ func _load_settings() -> void:
 	var cf := ConfigFile.new()
 	if cf.load(_cfg_path) == OK:
 		in_game_enabled = bool(cf.get_value("notify", "in_game", true))
-		device_enabled = bool(cf.get_value("notify", "device", true))
-		perm_asked = bool(cf.get_value("notify", "perm_asked", false))
+		device_enabled = bool(cf.get_value("notify", "device", false))
 
 
 func _save_settings() -> void:
 	var cf := ConfigFile.new()
 	cf.set_value("notify", "in_game", in_game_enabled)
 	cf.set_value("notify", "device", device_enabled)
-	cf.set_value("notify", "perm_asked", perm_asked)
 	DirAccess.make_dir_recursive_absolute(_cfg_path.get_base_dir())
 	cf.save(_cfg_path)
 
@@ -118,25 +115,9 @@ func set_device_enabled(on: bool) -> void:
 		ln.cancel_all()
 
 
-## Ask the OS for notification permission (Android 13+ / iOS). Call from the settings toggle; also
-## called automatically at a friendly moment (first quest done / after a while of play).
+## Permission is requested only when the player enables device reminders.
 func request_device_permission() -> void:
-	perm_asked = true
-	_save_settings()
 	ln.request_permission()
-
-
-## Early in the game we stay quiet; ask once after the first quest moved on, or after ~8 min of play.
-func _maybe_ask_permission(quest_id: String) -> void:
-	if perm_asked or not device_enabled or not ln.has_plugin():
-		return
-	if UI.is_panel_open():
-		return
-	if _first_quest_id == "" and quest_id != "":
-		_first_quest_id = quest_id
-	var moved := quest_id != "" and _first_quest_id != "" and quest_id != _first_quest_id
-	if moved or _session_t >= 480.0:
-		request_device_permission()
 
 
 # ---------------------------------------------------------------- clock / lifecycle
@@ -352,7 +333,6 @@ func _poll_quest() -> void:
 	if qm == null or not qm.has_method("get_tracker"):
 		return
 	var tr: Dictionary = qm.call("get_tracker")
-	_maybe_ask_permission(str(tr.get("id", "")))
 	if bool(tr.get("done", false)):
 		return
 	var sig := "%s:%d" % [str(tr.get("id", "")), int(tr.get("progress", 0))]

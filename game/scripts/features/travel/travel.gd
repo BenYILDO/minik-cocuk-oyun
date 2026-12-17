@@ -78,7 +78,12 @@ func _land_on_pier() -> void:
 	else:
 		player.global_position = pos
 	var yaw := atan2(-d.x, -d.y)
-	player.rotation.y = yaw
+	# Movement, camera follow and carried props all read Visual's yaw in world axes.
+	# Keep the physics parent unrotated. The child faces +Z, the camera looks down -Z.
+	player.rotation.y = 0.0
+	var model := player.get_node_or_null("Visual") as Node3D
+	if model != null:
+		model.rotation.y = atan2(d.x, d.y)
 	var rig := get_tree().get_first_node_in_group("camera_rig")
 	if rig != null and "yaw" in rig:
 		rig.set("yaw", yaw)

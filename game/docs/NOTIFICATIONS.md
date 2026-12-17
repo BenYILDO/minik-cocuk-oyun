@@ -20,8 +20,8 @@ Two layers, both in autoload `Notifier` (`scripts/core/notifier.gd`):
 ## Settings
 
 `Notifier.set_in_game_enabled(bool)` / `set_device_enabled(bool)`; stored in `notify.cfg` next to the save
-(`user://notify.cfg`, `user://profiles/<p>/notify.cfg` for profiles). Defaults: both on. There is no
-settings screen in the game yet; hook these two calls to toggles when one exists.
+(`user://notify.cfg`, `user://profiles/<p>/notify.cfg` for profiles). In-game cards default to on.
+Device reminders default to off. The settings panel controls both independently.
 
 ## Away reminders
 
@@ -43,9 +43,8 @@ android|ios`; without it: `NOTIFY no native plugin ... (log only)`). It also sti
 - `Notifier.request_device_permission()` (public): shows the OS prompt (Android 13+ `POST_NOTIFICATIONS`, iOS
   one-time prompt; older Android needs nothing). Called by `set_device_enabled(true)`, so the settings toggle
   "Cihaz bildirimleri" only has to call `Notifier.set_device_enabled(on)` (or this function directly).
-- Automatically once (`perm_asked` in `notify.cfg`): after the main quest moved past the first quest, or after
-  ~8 min of play, never while a panel is open and never at launch.
-- Test hook: start with `-- --notify-test[=secs]`: asks permission at launch and, when the app goes to the
+- Quest progression and elapsed play time never trigger a permission prompt.
+- Debug only: start with `-- --notify-test[=secs]`: asks permission at launch and, when the app goes to the
   background, additionally schedules `notify_test` (default 45 s).
 
 ### Android (verified plugin: `plugins/android`)

@@ -107,6 +107,7 @@ var _held_freeze: bool = false
 var _held_freeze_mode: int = 0
 var _held_half: Vector3 = Vector3(0.4, 0.4, 0.4)
 var _held_mass: float = 1.0
+var pushing_mower := false
 var _carry_blend: float = 0.0
 var _carry_sway: float = 0.0
 
@@ -1089,6 +1090,13 @@ func _animate(delta: float) -> void:
 			t_ll = 0.3
 			t_lr = -0.3
 
+	if pushing_mower and not carrying and not _swimming:
+		t_lean = 0.14
+		t_al = -1.22
+		t_ar = t_al
+		t_az = 0.0
+		t_bob *= 0.45
+		anim_state = "mow"
 	_carry_blend = move_toward(_carry_blend, 1.0 if (carrying and not _swimming) else 0.0, delta * 8.0)
 	if _carry_blend > 0.001:
 		# Both arms forward/up hugging the load; torso leans back a little with weight.
@@ -1154,3 +1162,8 @@ func _animate(delta: float) -> void:
 		visual.scale = Vector3(sxz, sy, sxz)
 	else:
 		visual.scale = visual.scale.lerp(Vector3.ONE, k)
+
+
+func mower_grip() -> Vector3:
+	var hand := Vector3(0, -0.30, 0)
+	return (_arm_l.to_global(hand) + _arm_r.to_global(hand)) * 0.5

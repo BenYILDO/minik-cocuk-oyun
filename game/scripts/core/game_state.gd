@@ -43,6 +43,9 @@ var _dirty: bool = false
 
 
 func _ready() -> void:
+	if "--touch-test" in OS.get_cmdline_user_args():
+		OS.set_environment("MINIK_TOUCH", "1")
+		Input.emulate_touch_from_mouse = true
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_resolve_profile()
 	_store = SaveStoreLocal.new(save_path)
@@ -360,7 +363,7 @@ func _migrate_islands(d: Dictionary) -> void:
 	var s: Variant = d.get("story", {})
 	var story: Dictionary = s if typeof(s) == TYPE_DICTIONARY else {}
 	var pieces: Array = story.get("pieces", []) if typeof(story.get("pieces")) == TYPE_ARRAY else []
-	if not pieces.has(1):
+	if not pieces.has(1) and not pieces.has(1.0):
 		pieces.append(1)
 		story["pieces"] = pieces
 		d["story"] = story

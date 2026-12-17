@@ -10,7 +10,7 @@ signal finished
 
 const TUFTS := 640
 const CUT_R := 0.9
-const STUB := 0.02
+const STUB := 0.085
 const SHRINK_T := 0.25
 const DONE_AT := 0.9
 
@@ -30,6 +30,8 @@ var _blade: Node3D = null
 var _puff: CPUParticles3D = null
 var _puff_cd: float = 0.0
 var _phase: float = 0.0
+var _grip: MeshInstance3D
+var _rails: Array[MeshInstance3D] = []
 var _last_frac: float = -1.0
 
 
@@ -102,7 +104,7 @@ func _build_mesh(rng: RandomNumberGenerator) -> void:
 
 func _set_tuft(i: int, k: float) -> void:
 	var h := lerpf(STUB, _h[i], k)
-	var w := lerpf(0.15, 1.25, k)
+	var w := lerpf(0.9, 1.25, k)
 	var bs := Basis(Vector3.UP, _yaw[i]) * Basis.from_scale(Vector3(w, h, w))
 	_mm.set_instance_transform(i, Transform3D(bs, _pos[i]))
 
@@ -162,6 +164,7 @@ func restore(indices: Array) -> void:
 		if i >= 0 and i < _cut.size() and _cut[i] == 0:
 			_cut[i] = 1
 			_cut_n += 1
+			_mm.set_instance_color(i, Color(0.85, 1.15, 0.66))
 			_set_tuft(i, 0.0)
 	_done = progress() >= DONE_AT
 
@@ -169,6 +172,7 @@ func restore(indices: Array) -> void:
 func _cut_one(i: int) -> void:
 	_cut[i] = 1
 	_cut_n += 1
+	_mm.set_instance_color(i, Color(0.85, 1.15, 0.66))
 	_anim[i] = 0.0
 
 
@@ -211,6 +215,7 @@ func _emit_progress() -> void:
 # ------------------------------------------------------------------ mower
 func start_mowing(player: Node3D) -> void:
 	_player = player
+	_player.set("pushing_mower", true)
 	if _mower == null:
 		_mower = _build_mower()
 		add_child(_mower)
@@ -219,6 +224,8 @@ func start_mowing(player: Node3D) -> void:
 
 
 func stop_mowing() -> void:
+	if is_instance_valid(_player):
+		_player.set("pushing_mower", false)
 	_player = null
 	if _mower != null:
 		_mower.visible = false
@@ -272,8 +279,9 @@ func _build_mower() -> Node3D:
 	# handle: two bars back and up + a grip
 	for sx2 in [-1.0, 1.0]:
 		var bar := _box(root, Vector3(0.04, 0.04, 0.75), Vector3(0.2 * (sx2 as float), 0.75, -0.55), Color(0.25, 0.25, 0.3))
-		bar.rotation.x = 0.7
-	_box(root, Vector3(0.5, 0.05, 0.05), Vector3(0, 1.0, -0.8), Color(0.15, 0.15, 0.2))
+		_rails.append(bar)
+		bar.rotation.x = 0.57
+	_grip = _box(root, Vector3(0.58, 0.055, 0.055), Vector3(0, 0.65, -0.8), Color(0.15, 0.15, 0.2))
 	_blade = Node3D.new()
 	_blade.position = Vector3(0, 0.16, 0)
 	var disc := MeshInstance3D.new()
@@ -295,7 +303,7 @@ func mower_world_pos() -> Vector2:
 		return Vector2.ZERO
 	var yaw := _player_yaw()
 	var f := Vector2(sin(yaw), cos(yaw))
-	return Vector2(_player.global_position.x, _player.global_position.z) + f * 0.95
+	return Vector2(_player.global_position.x, _player.global_position.z) + f * 1.06
 
 
 func _player_yaw() -> float:
@@ -311,6 +319,51 @@ func _place_mower() -> void:
 	var mp := mower_world_pos()
 	_mower.global_position = Vector3(mp.x, GameState.ground_y(mp.x, mp.y), mp.y)
 	_mower.global_rotation = Vector3(0.0, _player_yaw(), 0.0)
+	if _player.has_method("mower_grip"):
+		_set_grip(_mower.to_local(_player.call("mower_grip")))
+
+
+func _set_grip(at: Vector3) -> void:
+	_grip.position = at
+	for rail in _rails:
+		var base := Vector3(rail.position.x, 0.34, -0.22)
+		var end := Vector3(base.x, at.y, at.z)
+		rail.position = (base + end) * 0.5
+		rail.rotation.x = atan2(end.y - base.y, base.z - end.z)
+		rail.scale.z = base.distance_to(end) / 0.75
+
+
+func gate() -> Vector3:
+	return to_global(Vector3(-3.65, 0, 1.98))
+
+
+func park() -> void:
+	if _mower != null and _mower.visible:
+		return
+	if _mower == null:
+		_mower = _build_mower()
+		add_child(_mower)
+	_mower.visible = true
+	_mower.global_position = gate()
+	_mower.global_rotation = Vector3(0, global_rotation.y + PI / 2, 0)
+	_set_grip(Vector3(0, 0.65, -0.8))
+
+
+func next_patch(from: Vector3) -> Vector3:
+	var point := to_local(from)
+	var best := INF
+	var target := Vector3.ZERO
+	for i in _pos.size():
+		if _cut[i] == 0:
+			var dist := point.distance_squared_to(_pos[i])
+			if dist < best:
+				best = dist
+				target = _pos[i]
+	return to_global(target)
+
+
+func _exit_tree() -> void:
+	stop_mowing()
 
 
 func _process(delta: float) -> void:
@@ -339,3 +392,8 @@ func _process(delta: float) -> void:
 			_puff.global_position = Vector3(mp.x, GameState.ground_y(mp.x, mp.y) + 0.25, mp.y)
 			_puff.restart()
 			_puff.emitting = true
+
+
+func regrow(fraction: float) -> void:
+	for i in _pos.size():
+		_set_tuft(i, fraction)

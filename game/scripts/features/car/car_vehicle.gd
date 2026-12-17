@@ -68,10 +68,10 @@ var _ground_valid: bool = false
 var _rays: Array[PhysicsRayQueryParameters3D] = []
 var _horn_cd: float = 0.0
 var _spawn_pos: Vector3 = Vector3.ZERO
-## Dokunmatik pedal / direksiyon girdisi (CarTouch yazar): gaz-fren -1..1, direksiyon -1(sol)..1(sağ).
-var touch_throttle: float = 0.0
-var touch_steer: float = 0.0
-## Efsane seviye (Yıldız Turbo sahipliği + 5. seviye araba): en yüksek hız kademesi.
+const DriveControls := preload("res://scripts/features/car/car_touch.gd")
+var _car_pad: DriveControls
+var _brake_hold := 0.0
+const REVERSE_DELAY := 0.7
 var legend: bool = false
 var rescue_count: int = 0
 var teleport_count: int = 0
@@ -150,10 +150,9 @@ func place(pos: Vector3, yaw: float) -> void:
 
 func set_driving(on: bool) -> void:
 	driving = on
+	_brake_hold = 0.0
 	_settled = false
 	if not on:
-		touch_throttle = 0.0
-		touch_steer = 0.0
 		Sfx.set_engine(false)
 	if interactable != null:
 		interactable.enabled = not on
@@ -186,6 +185,8 @@ func _physics_process(dt: float) -> void:
 			want_boost = level >= 5 and Input.is_action_pressed("run") and throttle > 0.1
 			if Input.is_action_just_pressed("jump"):
 				honk()
+		if throttle >= 0.0 or speed > 0.5:
+			_brake_hold = 0.0
 		throttle = _stuck_rescue(throttle, dt)
 	boosting = want_boost
 	var top := top_speed()
@@ -204,7 +205,10 @@ func _physics_process(dt: float) -> void:
 		else:
 			speed = move_toward(speed, vmax * minf(throttle, 1.0), accel * dt)
 	elif throttle < -0.05:
-		if speed > 0.5:
+		var pedal_down := is_instance_valid(_car_pad) and _car_pad.axis().x < 0
+		if pedal_down and absf(speed) <= 0.5:
+			_brake_hold += dt
+		if speed > 0.5 or (pedal_down and _brake_hold < REVERSE_DELAY and speed >= -0.5):
 			speed = move_toward(speed, 0.0, brake * dt)
 		else:
 			speed = move_toward(speed, -top * 0.4 * minf(-throttle, 1.0), accel * 0.7 * dt)
@@ -276,22 +280,15 @@ func _physics_process(dt: float) -> void:
 
 
 ## Sürüş girdisi: x = gaz(+)/fren-geri(-), y = direksiyon (-1 sol .. 1 sağ).
-## Klavye (W/S/A/D, oklar), joystick/gamepad ve dokunmatik pedaller; her eksende en güçlü olan kazanır.
+## Keyboard and gamepad keep their vehicle-relative controls.
 func read_drive_input() -> Vector2:
-	var t := Input.get_action_strength("move_forward") - Input.get_action_strength("move_back")
-	var st := Input.get_action_strength("move_right") - Input.get_action_strength("move_left")
-	var js := Vector2.ZERO
-	if GameState.joystick != null and is_instance_valid(GameState.joystick):
-		js = GameState.joystick.get("output") as Vector2
-	if absf(-js.y) > absf(t):
-		t = -js.y
-	if absf(js.x) > absf(st):
-		st = js.x
-	if absf(touch_throttle) > absf(t):
-		t = touch_throttle
-	if absf(touch_steer) > absf(st):
-		st = touch_steer
-	return Vector2(clampf(t, -1.0, 1.0), clampf(st, -1.0, 1.0))
+	if not is_instance_valid(_car_pad):
+		_car_pad = get_tree().get_first_node_in_group("car_controls")
+	if _car_pad != null:
+		var touch := _car_pad.axis()
+		if not touch.is_zero_approx():
+			return touch
+	return Vector2(Input.get_axis("move_back", "move_forward"), Input.get_axis("move_left", "move_right"))
 
 
 ## Sıkışma kurtarma: gaz var ama araba ~2 sn kıpırdamadıysa hafif geri it; kısa sürede tekrar

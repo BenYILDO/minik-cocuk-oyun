@@ -36,6 +36,7 @@ const TRAIL_MAX := 12
 const TRAIL_STEP := 1.5
 const ARROW_H := 2.7
 
+var _near := NEAR
 var _t_acc: float = 0.0
 var _time: float = 0.0
 var _on: bool = true
@@ -112,6 +113,10 @@ func get_target_icon() -> String:
 	return _icon
 
 
+func near_distance() -> float:
+	return _near
+
+
 func get_distance() -> float:
 	return _dist
 
@@ -168,6 +173,9 @@ func compute_target(q: Dictionary, from: Vector3) -> Dictionary:
 				var tp := Vector3.ZERO
 				var found := false
 				if ev == "request_target" and rm.has_method("villager_pos"):
+					var step := _request_step(q.get("request", {}), from, rm)
+					if not step.is_empty():
+						return step
 					tp = rm.call("villager_pos", str(q.get("villager", "")))
 					found = tp != Vector3.ZERO
 				elif rm.has_method("nearest_request_pos"):
@@ -175,7 +183,7 @@ func compute_target(q: Dictionary, from: Vector3) -> Dictionary:
 					tp = nr["pos"]
 					found = bool(nr["ok"])
 				if found:
-					return _res(tp, "villager", str(GameState.get_data("current_map", "island")) == "island")
+					return _res(tp, "villager")
 			kind = "square"
 		"buy":
 			var item := str(f.get("item", ""))
@@ -348,7 +356,7 @@ func _have_seed(seed_id: String) -> bool:
 	return false
 
 
-func _nearest_plot(states: Array, from: Vector3) -> Node3D:
+func _nearest_plot(states: Array, from: Vector3, crop: String = "") -> Node3D:
 	var best: Node3D = null
 	var bd := INF
 	var all_plots: Array = get_tree().get_nodes_in_group("farm_plot")
@@ -356,6 +364,8 @@ func _nearest_plot(states: Array, from: Vector3) -> Node3D:
 	for n in all_plots:
 		var p := n as Node3D
 		if p == null or not p.is_inside_tree() or not p.has_method("get_state"):
+			continue
+		if crop != "" and p.call("get_crop") != crop:
 			continue
 		if not states.has(str(p.call("get_state"))):
 			continue
@@ -449,6 +459,7 @@ func _tick() -> void:
 	var r := {"pos": _ov_pos, "kind": "override", "ok": _ov_ok} if _ov_on else compute_target(_quest, _origin)
 	_has_target = bool(r["ok"])
 	_target = r["pos"]
+	_near = 0.85 if r["kind"] in ["gate", "mower", "grass"] else NEAR
 	var ic := _ov_icon if _ov_on else Icons.resolve_quest(_quest)
 	if _ov_on:
 		pass
@@ -495,10 +506,10 @@ func _update_bearing() -> void:
 
 func _apply_visibility() -> void:
 	var want := _on and _has_target and not UI.is_panel_open()
-	_shown = want and _dist >= NEAR
+	_shown = want and _dist >= _near
 	_set_3d_visible(_shown)
 	if _beacon != null:
-		_beacon.visible = want and _dist >= NEAR
+		_beacon.visible = want and _dist >= _near
 	if not _shown and _edge != null:
 		_edge.visible = false
 
@@ -545,7 +556,7 @@ func _animate(delta: float) -> void:
 	var bs := 1.0 + sin(_time * 5.0) * 0.06
 	_beacon_back.scale = Vector3.ONE * bs
 	_update_bearing()
-	if _dist < NEAR:
+	if _dist < _near:
 		_apply_visibility()
 	elif not _arrow.visible:
 		_apply_visibility()
@@ -707,7 +718,7 @@ func _place_trail() -> void:
 	var dx := _target.x - _origin.x
 	var dz := _target.z - _origin.z
 	var d := sqrt(dx * dx + dz * dz)
-	if d < NEAR + 1.0:
+	if d < _near + 1.0:
 		mm.visible_instance_count = 0
 		return
 	var dir := Vector2(dx, dz) / d
@@ -722,7 +733,7 @@ func _place_trail() -> void:
 		k += 1
 		if dist_p > 2.2 + TRAIL_STEP * TRAIL_MAX:
 			continue
-		if dist_t < NEAR - 0.5:
+		if dist_t < _near - 0.5:
 			break
 		if dist_p < 2.2:
 			break
@@ -775,7 +786,7 @@ func _build_edge() -> void:
 func _update_edge() -> void:
 	if _edge == null:
 		return
-	var want := _on and _has_target and not UI.is_panel_open() and _dist >= NEAR
+	var want := _on and _has_target and not UI.is_panel_open() and _dist >= _near
 	if not want:
 		_edge.visible = false
 		return
@@ -810,3 +821,66 @@ func _update_edge() -> void:
 func _player_indoors() -> bool:
 	var h := get_tree().get_first_node_in_group("house")
 	return h != null and h.has_method("is_player_inside") and bool(h.call("is_player_inside"))
+
+
+func _request_step(r: Dictionary, from: Vector3, rm: Node) -> Dictionary:
+	if r.get("state") != "active":
+		return {}
+	match r["kind"]:
+		"mow":
+			var lawn: Node3D = rm.call("lawn_for", r["villager"])
+			if lawn == null:
+				return {}
+			if r.get("returning", false):
+				var local := lawn.to_local(from)
+				var host := lawn.to_local(rm.call("villager_pos", r["villager"]))
+				if local.z < 3.2 and local.x > -4.55 and host.z > 4.0:
+					if local.x > -3.5 and local.z < 1.7:
+						return _res(lawn.to_global(Vector3(-3.8, 0, 2.9)), "gate")
+					return _res(lawn.to_global(Vector3(-5.5, 0, 3.8)), "gate")
+				if local.z < 10.0 and local.x < -3.5 and host.x > -3.5 and host.z > 8.0:
+					return _res(lawn.to_global(Vector3(-4.8, 0, 11)), "gate")
+				return {}
+			if lawn.call("is_mowing"):
+				return _res(lawn.call("next_patch", from), "grass")
+			# Enter by the open side of the yard rather than pointing through the house.
+			var p := lawn.to_local(from)
+			if p.z > 3.8 and p.x > -4.25:
+				return _res(lawn.to_global(Vector3(-5.2, 0, clampf(p.z, 4.2, 10.6))), "gate")
+			return _res(lawn.call("gate"), "mower")
+		"park_slide":
+			return _res(_g(Layout.PLAYGROUND + Vector2(6, -6)), "slide")
+		"park_tramp":
+			return _res(_g(Layout.PLAYGROUND + Vector2(-4, 4)), "trampoline")
+		"dog_trick", "dog_ball":
+			var host: Vector3 = rm.call("villager_pos", r["villager"])
+			var dog := _dog_node()
+			if dog != null and from.distance_to(host) < 15.0 and dog.global_position.distance_to(host) < 18.0:
+				return _res(dog.global_position, "dog")
+		"deliver":
+			var key := RD.need_key(r)
+			if GameState.get_count(key) >= int(r["n"]):
+				return {}
+			if key.begins_with("crop_"):
+				var crop := key.trim_prefix("crop_")
+				for states in [["ripe"], ["dry", "needs_water"], ["growing"]]:
+					var plot := _nearest_plot(states, from, crop)
+					if plot != null:
+						if "dry" in states and WaterCan.is_empty():
+							var pump := WaterCan.nearest_source(get_tree(), from)
+							if pump != null:
+								return _res(pump.global_position, "pump")
+						return _res(plot.global_position, "crop")
+				return compute_target({"event": "plant", "filter": {"crop": crop}}, from)
+			if key == "firewood":
+				var piles: Array = preload("res://scripts/world3/winter_layout.gd").WOOD_PILES
+				var a := _g(piles[0])
+				var b := _g(piles[1])
+				return _res(a if from.distance_to(a) < from.distance_to(b) else b, "wood")
+			if key.begins_with("fish_"):
+				return _res(_g(STORY_SPOTS["autumn"]["bait_use"]), "fish")
+			if key == "smoked_fish":
+				return _res(_g(STORY_SPOTS["autumn"]["smoke_done"]), "fish")
+			if key.begins_with("prod_"):
+				return _res(_g(Vector2(39, 5)), "barn")
+	return {}

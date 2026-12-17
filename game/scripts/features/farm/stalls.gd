@@ -6,7 +6,9 @@ const SignBuilder := preload("res://scripts/core/sign_builder.gd")
 
 
 static func _stall_frame(root: Node3D, stripe_a: Color, stripe_b: Color, title: String, icon: String, board: Color) -> void:
-	var wood := Props.mat(Color(0.6, 0.4, 0.22))
+	# Local coordinates also cover the rotated stalls in Sonbahar Limanı.
+	Props.add_box_collider(root, Vector3(2.62, 2.34, 1.66), Vector3(0, 1.17, 0.28))
+	var wood := Props.mat(Color(0.6, 0.4, 0.22), "wood")
 	var light := Props.mat(Color(0.78, 0.6, 0.35))
 	Props.add_box(root, Vector3(2.4, 0.9, 0.8), wood, Vector3(0, 0.45, 0.35))
 	Props.add_box(root, Vector3(2.6, 0.08, 1.0), light, Vector3(0, 0.94, 0.35))
@@ -36,6 +38,7 @@ static func build_seed_stall() -> Node3D:
 		Props.add_box(root, Vector3(0.3, 0.36, 0.14), Props.mat(cols[i] as Color), Vector3(x, 1.16, 0.45), Vector3(-12, 0, 0))
 		Props.add_box(root, Vector3(0.3, 0.06, 0.16), Props.mat(Color(0.95, 0.9, 0.8)), Vector3(x, 1.38, 0.47))
 	for sx in [-1.6, 1.6]:
+		Props.add_box_collider(root, Vector3(0.5, 0.5, 0.35), Vector3(sx, 0.25, 0.3))
 		Props.add_box(root, Vector3(0.5, 0.5, 0.35), Props.mat(Color(0.8, 0.7, 0.45)), Vector3(sx, 0.25, 0.3))
 	return root
 
@@ -56,6 +59,9 @@ static func build_market() -> Node3D:
 		Props.add_box(root, Vector3(0.5, 0.2, 0.4), crate, Vector3(cx, 1.08, 0.4))
 		for k in 4:
 			Props.add_mesh(root, sm, Props.mat(pc[i] as Color), Vector3(cx - 0.12 + (k % 2) * 0.24, 1.26, 0.3 + (k / 2) * 0.2))
+	for side in [-1, 1]:
+		var height := 1.0 if side < 0 else 0.6
+		Props.add_box_collider(root, Vector3(0.7, height, 0.55), Vector3(side * 1.9, height / 2, 0.9))
 	for p in [Vector3(-1.9, 0.2, 0.9), Vector3(-1.9, 0.6, 0.9), Vector3(1.9, 0.2, 0.9)]:
 		Props.add_box(root, Vector3(0.7, 0.4, 0.55), crate, p as Vector3)
 		Props.add_mesh(root, sm, Props.mat(Color(0.3, 0.7, 0.3)), (p as Vector3) + Vector3(-0.15, 0.25, 0))

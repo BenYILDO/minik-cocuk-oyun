@@ -11,6 +11,8 @@ const Layout := preload("res://scripts/core/layout.gd")
 ## MINIK_TOUCH=1 forces the touch layout on desktop (screenshots / tests).
 
 var joystick: KidJoystick
+var car_pad := preload("res://scripts/features/car/car_touch.gd").new()
+var _in_car := false
 var jump_button: TouchButton
 var run_button: TouchButton
 var interact_button: TouchButton
@@ -22,7 +24,6 @@ var is_touch: bool = false
 ## effective factor = BASE_SCALE * GameState.get_button_scale() (Küçük 0.8 / Orta 1.0 / Büyük 1.25).
 const BASE_SCALE := 0.72
 var _k: float = 1.0
-var car_touch: Control           # arabadayken ◀ ▶ + gaz/fren (CarTouch); joystick + zıpla/koş o zaman gizli
 
 
 class TouchButton extends Control:
@@ -30,6 +31,7 @@ class TouchButton extends Control:
 
 	var label_text: String = ""
 	var symbol: String = ""
+	var pedal: Texture2D
 	var icon_name: String = ""
 	var enabled_look: bool = true
 	var color: Color = Color.WHITE
@@ -82,7 +84,8 @@ class TouchButton extends Control:
 				if _touch_index != -1 or not is_visible_in_tree():
 					return
 				var local := st.position - global_position
-				if local.distance_to(_circle_center()) <= _circle_radius() + hit_pad:
+				var inside := Rect2(Vector2.ZERO, size).grow(hit_pad).has_point(local) if pedal != null else local.distance_to(_circle_center()) <= _circle_radius() + hit_pad
+				if inside:
 					_touch_index = st.index
 					_held = true
 					if toggle_mode:
@@ -113,6 +116,14 @@ class TouchButton extends Control:
 
 	func _draw() -> void:
 		var c := _circle_center()
+		if pedal != null:
+			var ratio := size / pedal.get_size()
+			var extent := pedal.get_size() * minf(ratio.x, ratio.y) * (0.91 if _held else 1.0)
+			var rect := Rect2(c - extent * 0.5, extent)
+			if _held:
+				rect.position.y += 5.0
+			draw_texture_rect(pedal, rect, false, Color(0.78, 0.78, 0.78) if _held else Color.WHITE)
+			return
 		var r := _circle_radius() - 4.0
 		var lit := _held or (toggle_mode and is_on)
 		var fill := color.lightened(0.22) if lit else color
@@ -132,7 +143,9 @@ class TouchButton extends Control:
 		match symbol:
 			"left", "right":
 				var dirx := -1.0 if symbol == "left" else 1.0
-				var tri := [Vector2(0.4 * dirx, 0.0), Vector2(-0.3 * dirx, -0.5), Vector2(-0.3 * dirx, 0.5)]
+				var tri := [Vector2(0.82 * dirx, 0), Vector2(-0.04 * dirx, -0.78),
+					Vector2(-0.04 * dirx, -0.35), Vector2(-0.72 * dirx, -0.35), Vector2(-0.72 * dirx, 0.35),
+					Vector2(-0.04 * dirx, 0.35), Vector2(-0.04 * dirx, 0.78)]
 				var tri_o := []
 				for p in tri:
 					tri_o.append((p as Vector2) * 1.16)
@@ -259,8 +272,9 @@ func _ready() -> void:
 	prompt_label.visible = false
 	controls_root.add_child(prompt_label)
 
-	car_touch = (load("res://scripts/features/car/car_touch.gd") as GDScript).new() as Control
-	controls_root.add_child(car_touch)
+	controls_root.add_child(car_pad)
+	car_pad.setup(TouchButton)
+	controls_root.resized.connect(apply_safe_area)
 	GameState.game_event.connect(_on_game_event)
 
 	hint_label = Label.new()
@@ -305,13 +319,15 @@ func _on_game_event(ev: String, _payload: Dictionary) -> void:
 		_set_car_mode(false)
 
 
-## Arabadayken joystick (+ zıpla/koş) gizlenir, araba kontrolleri gelir; inince tersi.
+## Vehicle controls replace the walking stick until exit.
 func _set_car_mode(on: bool) -> void:
 	_release_all()
+	_in_car = on
 	joystick.visible = not on
+	car_pad.visible = on
+	apply_safe_area()
 	jump_button.visible = not on
 	run_button.visible = not on
-	car_touch.call("set_active", on)
 	hint_label.text = "W/↑: gaz • S/↓: fren-geri • A/D ←/→: direksiyon • Boşluk: korna • E: in • Sağ tık: kamera" \
 		if on else "WASD: yürü • Shift: koş • Space: zıpla • E: etkileşim • Sağ tık: kamera"
 
@@ -353,6 +369,14 @@ func apply_safe_area() -> void:
 		b.offset_right = base[1] - s.z
 		b.offset_top = base[2] - s.w
 		b.offset_bottom = base[3] - s.w
+	car_pad.layout(s, _k / BASE_SCALE)
+	if _in_car:
+		var k := minf(_k / BASE_SCALE, (controls_root.size.y - s.y - s.w) / 575.0)
+		var center := Vector2(controls_root.size.x - s.z - 118 * k, controls_root.size.y - s.w - 313 * k)
+		interact_button.size = Vector2.ONE * 102 * k
+		interact_button.position = center - interact_button.size * 0.5
+		prompt_label.size = Vector2(212 * k, 54 * k)
+		prompt_label.position = center - Vector2(106, 110) * k
 	hint_label.offset_left = 16.0 + s.x
 	hint_label.offset_bottom = -10.0 - s.w
 	hint_label.offset_top = -40.0 - s.w
@@ -431,6 +455,7 @@ func _push_event(ev: InputEventAction) -> void:
 
 ## Lets go of every finger and every action (interact, jump AND run).
 func _release_all() -> void:
+	car_pad.reset()
 	for b in [jump_button, run_button, interact_button]:
 		if b != null:
 			(b as TouchButton).reset_touch()
@@ -439,7 +464,5 @@ func _release_all() -> void:
 		run_button.queue_redraw()
 	if joystick != null:
 		joystick.cancel_touch()
-	if car_touch != null:
-		car_touch.call("release_all")
 	for a in ["interact", "jump", "run"]:
 		Input.action_release(a)

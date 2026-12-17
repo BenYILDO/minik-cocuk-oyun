@@ -1136,8 +1136,8 @@ func sparkle(at: Vector2, n: int = 8, icon_name: String = "star") -> void:
 
 # ================================================================ custom content
 ## Generic panel with a scrollable area; `content` is any Control (VBox etc.).
-func open_custom(title: String, content: Control, icon_name: String = "") -> void:
-	var body := _begin_modal(title, false, icon_name)
+func open_custom(title: String, content: Control, icon_name: String = "", show_coins: bool = false) -> void:
+	var body := _begin_modal(title, false, icon_name, show_coins)
 	_modal_kind = "custom"
 	_scroll = _make_scroll(body)
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL

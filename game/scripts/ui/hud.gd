@@ -493,7 +493,7 @@ func _on_daily_pressed() -> void:
 
 
 func _on_data_changed(key: String, _v: Variant) -> void:
-	if key == "quests" or key == "daily":
+	if key in ["quests", "daily", "requests", "requests_winter", "requests_autumn"]:
 		_refresh_tracker()
 
 
@@ -598,8 +598,9 @@ func _update_guide_ui() -> void:
 	_guide_row.visible = has
 	if has:
 		var d := float(_guide.call("get_distance"))
-		_guide_dist.text = "Buradasın!" if d < 3.0 else "%d m" % int(round(d))
-		_guide_arrow.visible = d >= 3.0
+		var near := float(_guide.call("near_distance")) if _guide.has_method("near_distance") else 3.0
+		_guide_dist.text = "Buradasın!" if d < near else "%d m" % int(round(d))
+		_guide_arrow.visible = d >= near
 
 
 func _on_guide_toggle() -> void:
@@ -610,6 +611,8 @@ func _on_guide_toggle() -> void:
 
 # ================================================================ inventory
 func _on_inventory_changed(_id: String, _n: int) -> void:
+	if _tr.get("event") == "request_target":
+		_refresh_tracker()
 	if _inv_open and UI.is_custom_open():
 		UI.update_custom(_build_inventory())
 

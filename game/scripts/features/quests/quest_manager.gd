@@ -368,6 +368,11 @@ func on_request_tracked() -> void:
 
 # ================================================================ tracker (HUD)
 func get_tracker() -> Dictionary:
+	var rm := _requests()
+	if rm != null:
+		var side: Dictionary = rm.call("get_guide_quest")
+		if not side.is_empty():
+			return side
 	var mq := QD.get_main(int(_q.get("main_index", 0)))
 	if mq.is_empty():
 		return {"title": "Tüm görevler tamam!", "desc": "", "progress": 1, "target": 1, "done": true, "icon": "trophy"}
@@ -465,18 +470,18 @@ func _current_login_day() -> int:
 	return ((int(_d["streak"]) - 1) % 7) + 1
 
 
-func _claim_daily_login() -> void:
+func _claim_daily_login(multiplier: int = 1) -> void:
 	if _daily_claimed_today():
 		return
 	var day := _current_login_day()
-	var coins: int = int(QD.LOGIN_REWARDS[day - 1])
+	var coins: int = int(QD.LOGIN_REWARDS[day - 1]) * multiplier
 	_d["claimed_date"] = _today()
 	_save()
 	GameState.add_coins(coins, "daily")
 	var msg := "+%d altın" % coins
 	if day == 7:
-		GameState.add_item(QD.LOGIN_DAY7_ITEM, 1)
-		msg += " + Oyuncak Top"
+		GameState.add_item(QD.LOGIN_DAY7_ITEM, multiplier)
+		msg += " + %d Oyuncak Top" % multiplier
 	GameState.emit_event("daily_reward", {"day": day, "coins": coins})
 	UI.toast("Günlük ödül: " + msg, Color(1.0, 0.9, 0.3))
 	if day == 7:
@@ -677,6 +682,9 @@ func _build_quests_tab() -> Control:
 			if on:
 				lit += 1
 		var route := UI.make_button("Işık Yolu   •   %d/3 fener   •   Harita ve mektuplar" % lit, UI.COL_BLUE, Vector2(0, 64), 23, "star")
+		var unread: Array = story.call("pending")
+		if not unread.is_empty():
+			route.text = "Harita ve mektuplar   •   %d yeni mektup" % unread.size()
 		route.pressed.connect(_show_route)
 		vb.add_child(route)
 		var purpose := "Ürünlerini sat, komşularına yardım et ve kayığını yap."
@@ -780,6 +788,42 @@ func _day_tile(day: int, cur: int, claimed_today: bool) -> Control:
 	return c
 
 
+const StoreData := preload("res://scripts/features/store/store_data.gd")
+const StoreArt := preload("res://scripts/features/store/store_art.gd")
+
+
+func _watch_daily(slot: String) -> void:
+	var store := get_tree().get_first_node_in_group("store_feature")
+	if store == null:
+		return
+	store.watch_ad(slot, func(_earned: bool) -> void:
+		if not UI.is_panel_open():
+			open_daily_panel()
+		else:
+			_refresh_panel())
+
+
+func _daily_gift(slot: String, title: String, color: Color) -> Control:
+	var left := StoreData.ads_left(slot)
+	var card := UI.make_card(Color(0.96, 1, 0.95) if left == 0 else Color.WHITE, color)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	card.add_child(row)
+	row.add_child(StoreArt.make("gems_2", 62) if slot == "gem_well" else UI.make_icon("coin", 62))
+	var details := VBoxContainer.new()
+	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(details)
+	details.add_child(UI.make_label(title, 28, UI.COL_INK, true))
+	var count := "Bugün kalan: %d / %d" % [left, StoreData.AD_LIMITS[slot]]
+	details.add_child(UI.make_label(count if left > 0 else "Yarın yenilenir", 22, UI.COL_MUTED))
+	var button := UI.make_button("Reklam izle" if left > 0 else "Alındı", color, Vector2(235, 74), 26)
+	button.name = slot
+	button.disabled = left == 0
+	button.pressed.connect(_watch_daily.bind(slot))
+	row.add_child(button)
+	return card
+
+
 func _build_daily_panel() -> Control:
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 14)
@@ -813,7 +857,24 @@ func _build_daily_panel() -> Control:
 		claim.pressed.connect(_claim_daily_login)
 		UI.pulse(claim, 0.04, 0.8)
 	claim.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	vb.add_child(claim)
+	var actions := HFlowContainer.new()
+	actions.alignment = FlowContainer.ALIGNMENT_CENTER
+	actions.add_theme_constant_override("h_separation", 18)
+	actions.add_theme_constant_override("v_separation", 10)
+	vb.add_child(actions)
+	actions.add_child(claim)
+	var store := get_tree().get_first_node_in_group("store_feature")
+	var show_ads := store != null and StoreData.ads_enabled() and bool(store.ad_backend.is_available())
+	if show_ads and not claimed and StoreData.ads_left("daily_x2") > 0:
+		var amount := int(QD.LOGIN_REWARDS[cur - 1]) * 2
+		var double := UI.make_button("Reklam izle • 2×  +%d" % amount, UI.COL_PURPLE, Vector2(355, 88), 27)
+		double.name = "daily_x2"
+		double.pressed.connect(_watch_daily.bind("daily_x2"))
+		actions.add_child(double)
+	if show_ads:
+		vb.add_child(_section_title("Günlük hediyeler", "gift"))
+		vb.add_child(_daily_gift("gem_well", "+%d elmas" % StoreData.AD_GEMS, UI.COL_PURPLE))
+		vb.add_child(_daily_gift("coin_pouch", "+%d altın" % StoreData.AD_COINS, UI.COL_BLUE))
 
 	# Loyalty stars
 	vb.add_child(_section_title("Yıldızlar", "star"))

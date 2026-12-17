@@ -67,6 +67,8 @@ static func _status(r: Dictionary) -> Array:
 		"done":
 			return ["Tamam", UI.COL_GREEN]
 		"active":
+			if r.get("returning", false):
+				return ["Ödül hazır", UI.COL_GREEN]
 			return ["Devam ediyor", UI.COL_BLUE]
 	return ["Yeni!", UI.COL_ORANGE]
 

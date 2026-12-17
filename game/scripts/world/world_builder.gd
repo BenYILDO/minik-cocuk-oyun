@@ -494,11 +494,23 @@ func _build_village() -> void:
 	for t in Layout.TERRACES:
 		var tc: Vector2 = t["c"]
 		keepouts.append(Vector3(tc.x, tc.y, 7.0))
-	for h in Layout.HOUSES:
+	for index in Layout.HOUSES.size():
+		var h: Array = Layout.HOUSES[index]
 		var p: Vector2 = h[0]
 		var house := Props.make_house(h[2], h[3], h[4])
 		var fence := Props.make_fence(9.0)
-		fence.position = Vector3(0, 0, -5.8)
+		if index in preload("res://scripts/features/requests/request_data.gd").MOW_HOUSES.values():
+			# Side gates beside the two gardens. Keep the full mowing area clear of props.
+			fence.position = Vector3(0, 0, -10.0)
+			for side in [-1, 1]:
+				var rail := Props.make_fence(3.7)
+				rail.rotation.y = PI * 0.5
+				rail.position = Vector3(side * 4.5, 0, -8.15)
+				house.add_child(rail)
+			var yard := p - Vector2(sin(float(h[1])), cos(float(h[1]))) * 6.9
+			keepouts.append(Vector3(yard.x, yard.y, 7.0))
+		else:
+			fence.position = Vector3(0, 0, -5.8)
 		house.add_child(fence)
 		_place(house, p.x, p.y, h[1])
 		keepouts.append(Vector3(p.x, p.y, 8.0))
@@ -560,7 +572,12 @@ func _build_square_paving() -> void:
 	var mi := MeshInstance3D.new()
 	mi.name = "SquarePaving"
 	mi.mesh = mesh
-	mi.material_override = Props.mat(Color.WHITE, "", 1.0, true)
+	if Quality.tier == Quality.Tier.LOW:
+		mi.material_override = Props.mat(Color.WHITE, "", 1.0, true)
+	else:
+		var stone := ShaderMaterial.new()
+		stone.shader = preload("res://scripts/world/square.gdshader")
+		mi.material_override = stone
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.set_meta("qvis_skip", true)      # never distance-culled: the square is the hub of the game
 	add_child(mi)

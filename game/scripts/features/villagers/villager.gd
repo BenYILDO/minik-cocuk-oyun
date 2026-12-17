@@ -268,12 +268,21 @@ func _end_do() -> void:
 
 
 # ------------------------------------------------------------------ simulation tick
+var _thanked := false
+
+
 func _physics_process(delta: float) -> void:
 	_time += delta
 	var pl: Node3D = mgr.player
 	var d2 := INF
 	if pl != null and is_instance_valid(pl):
 		d2 = Vector2(pl.global_position.x - global_position.x, pl.global_position.z - global_position.z).length_squared()
+	if not _thanked and not inside and d2 < 12.25 and has_meta("thanks_line") and _bubble_t <= 0 and not UI.is_panel_open():
+		_thanked = true
+		cheer()
+		_bubble.text = str(get_meta("thanks_line"))
+		_bubble.visible = true
+		_bubble_t = BUBBLE_TIME
 	_far = d2 > Quality.villager_far * Quality.villager_far
 	var dt := delta
 	if _far:

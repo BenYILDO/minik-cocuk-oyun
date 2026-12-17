@@ -175,7 +175,7 @@ static func make(kind: String, vname: String, rng: RandomNumberGenerator, ctx: D
 				r["coins"] = maxi(5, roundi(value * rng.randf_range(MULT_MIN, MULT_MAX)))
 		return r
 	# activities
-	r["help"] = rewarded_roll < HELP_CHANCE_ACTIVITY
+	r["help"] = kind != "mow" and rewarded_roll < HELP_CHANCE_ACTIVITY
 	if not r["help"]:
 		if rng.randf() < ITEM_CHANCE:
 			_pick_item(r, rng, ctx, "")
@@ -200,6 +200,8 @@ static func _pick_item(r: Dictionary, rng: RandomNumberGenerator, ctx: Dictionar
 
 # ---------------------------------------------------------------- texts
 static func title(r: Dictionary) -> String:
+	if r.get("returning", false):
+		return "Ödülünü al"
 	match str(r["kind"]):
 		"deliver": return "%d %s getir" % [int(r["n"]), need_name(r).to_lower()]
 		"mow": return "Çimleri biç"
@@ -219,6 +221,8 @@ static func icon(r: Dictionary) -> String:
 
 ## Short instruction shown on the request card.
 static func desc(r: Dictionary) -> String:
+	if r.get("returning", false):
+		return "Bahçe hazır! %s ile konuş." % r["villager"]
 	var n := int(r["n"])
 	match str(r["kind"]):
 		"deliver": return "%d %s ver." % [n, need_name(r).to_lower()]
@@ -273,7 +277,7 @@ static func offer_text(r: Dictionary, dog_name: String = "köpeğin") -> String:
 			else:
 				body = "Bana %d %s getirir misin?" % [n, cn]
 		"mow":
-			body = "Bahçemdeki çimler boy atmış! Çim biçme makinesini sana vereyim, biçer misin?"
+			body = "Bahçemdeki çimler boy atmış! Makine arka bahçenin girişinde. Çimleri biçip bana uğrar mısın?"
 		"dog_ball":
 			body = "%s'in top oynadığını görmek istiyorum! Topu %d kere at, getirsin." % [dog_name, n]
 		"dog_trick":

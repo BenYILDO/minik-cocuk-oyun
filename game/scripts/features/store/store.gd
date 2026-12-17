@@ -166,17 +166,27 @@ func restore_purchases() -> int:
 	return n
 
 
-# ---------------------------------------------------------------- rewarded ad (Android only, optional)
-## Watch a rewarded ad for +2 gems. Family Pack owners get it without an ad. Returns false if not allowed right now.
-## The first time (`ads_allowed` null = not asked yet) a yes/no dialog asks.
-func watch_ad(slot: String = "gem_well", done: Callable = Callable()) -> bool:
-	if not StoreData.ad_button_visible():
+# Only one video at a time. Ignore duplicate callbacks and stale completions.
+var _ad_serial := 0
+var _active_ad := 0
+
+
+func _can_watch(slot: String) -> bool:
+	if not StoreData.ad_button_visible(slot) or not ad_backend.call("is_available"):
 		return false
-	var allowed: Variant = StoreData.parent()["ads_allowed"]
-	if allowed == null:
+	if slot == "daily_x2":
+		var quests := get_tree().get_first_node_in_group("quest_manager")
+		return quests != null and quests.has_claimable_daily_login()
+	return true
+
+
+func watch_ad(slot: String = "gem_well", done: Callable = Callable()) -> bool:
+	if _active_ad != 0 or not _can_watch(slot):
+		return false
+	if StoreData.parent()["ads_allowed"] == null:
 		_ask_ad_permission(slot, done)
-		return true
-	_run_ad(slot, done)
+	else:
+		_run_ad(slot, done)
 	return true
 
 
@@ -192,15 +202,39 @@ func _ask_ad_permission(slot: String, done: Callable) -> void:
 
 
 func _run_ad(slot: String, done: Callable) -> void:
-	ad_backend.call("show_rewarded", slot, func(rewarded: bool) -> void:
-		if rewarded:
-			StoreData.record_ad(slot)
-			var p := StoreData.premium()
-			p["gems_earned_total"] = int(p["gems_earned_total"]) + StoreData.AD_GEMS
-			p["hud"] = true
-			GameState.set_data("premium", p)
-			GameState.add_gems(StoreData.AD_GEMS, "ad")
-			GameState.emit_event("store_ad", {"slot": slot})
-			_gem_toast(StoreData.AD_GEMS)
+	if _active_ad != 0 or not _can_watch(slot):
 		if done.is_valid():
-			done.call(rewarded))
+			done.call(false)
+		return
+	_ad_serial += 1
+	_active_ad = _ad_serial
+	ad_backend.call("show_rewarded", slot, _finish_ad.bind(_active_ad, GameState.today_key(), slot, done))
+
+
+func _finish_ad(completed: bool, ticket: int, day: String, slot: String, done: Callable) -> void:
+	if _active_ad != ticket:
+		return
+	_active_ad = 0
+	var earned := completed and day == GameState.today_key() and StoreData.ad_button_visible(slot)
+	if earned and slot == "daily_x2":
+		var quests := get_tree().get_first_node_in_group("quest_manager")
+		earned = quests != null and quests.has_claimable_daily_login()
+	if earned:
+		StoreData.record_ad(slot)
+		match slot:
+			"daily_x2":
+				get_tree().get_first_node_in_group("quest_manager")._claim_daily_login(2)
+			"coin_pouch":
+				GameState.add_coins(StoreData.AD_COINS, "ad")
+				UI.toast("+%d altın" % StoreData.AD_COINS, UI.COL_GOLD)
+			"gem_well":
+				var p := StoreData.premium()
+				p["gems_earned_total"] = int(p["gems_earned_total"]) + StoreData.AD_GEMS
+				p["hud"] = true
+				GameState.set_data("premium", p)
+				GameState.add_gems(StoreData.AD_GEMS, "ad")
+				_gem_toast(StoreData.AD_GEMS)
+		GameState.emit_event("store_ad", {"slot": slot})
+		GameState.save_game()
+	if done.is_valid():
+		done.call(earned)

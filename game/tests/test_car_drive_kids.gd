@@ -1,7 +1,7 @@
 extends SceneTree
 ## Klasik araba sürüşü: W ileri, S geri, A/D araç eksenine göre (kameradan bağımsız), yerinde dönüş yok,
 ## geri giderken ters direksiyon, arkada sabit kamera (+ elle çevirme ve geri dönüş), dokunmatik pedallar
-## (çoklu dokunuş), joystick gizleme, sıkışma kurtarma, güvenli iniş, Yıldız Turbo hız kademesi.
+## (çoklu dokunuş), otomatik duruş, sıkışma kurtarma, güvenli iniş, Yıldız Turbo hız kademesi.
 ## Run: Godot --headless --path game --script res://tests/test_car_drive_kids.gd -- --profile=car2
 
 const START := Vector2(-6.0, 4.0)
@@ -12,7 +12,6 @@ var car: Node
 var vehicle: CharacterBody3D
 var rig: Node3D
 var player: Node3D
-var ctouch: Control
 var tui: Node
 var t := 0.0
 var step := -1
@@ -82,7 +81,7 @@ func _touch(btn: Control, idx: int, down: bool) -> void:
 	ev.index = idx
 	ev.pressed = down
 	ev.position = btn.global_position + btn.size * 0.5
-	btn.call("_input", ev)
+	root.push_input(ev, true)
 
 
 func _process(delta: float) -> bool:
@@ -207,46 +206,47 @@ func _process(delta: float) -> bool:
 				var d4 := absf(angle_difference(rig.yaw, vehicle.rotation.y))
 				_check(d4 < 0.2, "sonra yavaşça arkaya geri geldi (%.2f)" % d4)
 				_next(8)
-		8:  # dokunmatik: joystick gizli, pedallar + direksiyon aynı anda
+		8:
 			if sub == 0:
-				_place(0.0)
-				tui = root.find_child("TouchControls", true, false).get_parent().get_parent()
-				ctouch = root.find_child("CarTouch", true, false) as Control
-				_check(ctouch != null and ctouch.visible, "arabadayken dokunmatik araba kontrolleri görünür")
-				_check(not tui.joystick.visible, "arabadayken joystick gizli")
+				# Face away from the central fountain so the full turn is clear.
+				_place(PI)
+				tui = get_first_node_in_group("touch_controls")
+				_check(not tui.joystick.visible and tui.car_pad.visible, "pedals replace stick")
+				var pad: Dictionary = tui.car_pad.buttons
+				for key in pad:
+					_check(pad[key].label_text == "" and not pad[key].get_global_rect().intersects(tui.interact_button.get_global_rect()), "icon only, clear of exit " + key)
+				_touch(pad.right, 11, true)
 				sub = 1
-			if sub == 1 and t > 0.3:
-				_touch(ctouch.btn_gas, 11, true)
-				_touch(ctouch.btn_right, 12, true)
+			if sub == 1 and t > 0.4:
+				_check(absf(angle_difference(PI, vehicle.rotation.y)) < 0.01 and absf(vehicle.speed) < 0.05, "steering alone never spins car")
+				for wheel in vehicle.model._steer_pivots:
+					_check(wheel.rotation.y < -0.32, "front wheel visibly turns")
+				_touch(tui.car_pad.buttons.gas, 12, true)
 				sub = 2
 				t = 0.0
-			if sub == 2 and t > 1.5:
-				print("  dokunmatik GAZ+SAĞ: speed=", snappedf(vehicle.speed, 0.1), " yaw=", snappedf(vehicle.rotation.y, 0.01))
-				_check(vmax > 1.5, "GAZ pedalı arabayı ilerletti")
-				_check(vehicle.rotation.y < -0.2, "aynı anda sağ direksiyon çalıştı (çoklu dokunuş)")
-				_touch(ctouch.btn_right, 12, false)
-				_touch(ctouch.btn_gas, 11, false)
-				_check(vehicle.touch_throttle == 0.0 and vehicle.touch_steer == 0.0, "parmaklar kalkınca girdi sıfırlandı")
+			if sub == 2 and t > 0.65:
+				_check(vehicle.speed > 2.0 and angle_difference(PI, vehicle.rotation.y) < -0.2 and angle_difference(PI, vehicle.rotation.y) > -1.4, "gas and right turn progressively")
+				_touch(tui.car_pad.buttons.right, 11, false)
 				sub = 3
 				t = 0.0
-			if sub == 3 and t > 2.5:
-				_touch(ctouch.btn_brake, 13, true)
+			if sub == 3 and t > 0.55:
+				_check(absf(vehicle.steer) < 0.01 and vehicle.speed > 3.0, "steering returns while gas held")
+				_check(absf(angle_difference(rig.yaw, vehicle.rotation.y)) < 0.15, "chase camera follows")
+				_touch(tui.car_pad.buttons.gas, 12, false)
+				_touch(tui.car_pad.buttons.brake, 13, true)
 				sub = 4
 				t = 0.0
-			if sub == 4 and t > 1.5:
-				_check(vehicle.speed < -0.5, "FREN/GERİ pedalı duran arabayı geri aldı (speed=%.1f)" % vehicle.speed)
-				ctouch.call("release_all")
-				_check(vehicle.touch_throttle == 0.0, "release_all pedalı bıraktırdı")
-				_touch(ctouch.btn_gas, 14, true)
-				ctouch.set_active(false)    # panel açılması / hide: parmak takibi sıfırlanır
-				_check(vehicle.touch_throttle == 0.0 and not ctouch.btn_gas.is_held(), "gizlenince parmak takibi sıfırlandı")
-				ctouch.set_active(true)
-				ctouch.call("_on_scale_changed", 1.5)
-				_check(absf(ctouch.btn_gas.size.x - 120.0) < 1.0, "button_scale 1.5 pedal boyutuna uygulandı (%.0f)" % ctouch.btn_gas.size.x)
-				ctouch.call("_on_scale_changed", 1.0)
-				var vp := root.get_visible_rect().size
-				var br: Rect2 = ctouch.btn_brake.get_global_rect()
-				_check(br.end.x < vp.x and br.end.y < vp.y, "pedallar ekran içinde")
+			if sub == 4 and t > 0.75:
+				_check(absf(vehicle.speed) < 0.5, "brake stops forward travel")
+				_touch(tui.car_pad.buttons.left, 14, true)
+				_check(tui.car_pad.axis() == Vector2(-1, -1), "left and brake together")
+				_touch(tui.car_pad.buttons.left, 14, false)
+				sub = 5
+				t = 0.0
+			if sub == 5 and t > 0.75:
+				_check(vehicle.speed < -0.2, "held brake reverses after pause")
+				tui._release_all()
+				_check(tui.car_pad.axis().is_zero_approx(), "all fingers reset")
 				_next(9)
 		9:  # sıkışma: duvara sür -> kurtarma -> tekrar sıkışırsa yola ışınla
 			if sub == 0:
@@ -276,7 +276,7 @@ func _process(delta: float) -> bool:
 				_check(car._exit_ok(ep), "iniş noktası boş alanda (çarpışma yok)")
 				car.exit_car()
 				_check(not car.driving, "araçtan inildi")
-				_check(tui.joystick.visible and not ctouch.visible, "inince joystick geri geldi, araba kontrolleri gitti")
+				_check(tui.joystick.visible and tui.jump_button.visible, "inince yürüme kontrolleri geri geldi")
 				_check((player.global_position - vehicle.global_position).dot(right) > 1.5, "oyuncu sağ tarafa indi")
 				_clear_walls()
 				_next(11)

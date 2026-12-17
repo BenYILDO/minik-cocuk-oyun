@@ -181,15 +181,41 @@ func _run() -> void:
 	gs.call("set_data", "premium", prem2)
 	gs.call("set_data", "ads", {})
 	Engine.set_meta("store_platform", "iOS")
-	_check(not StoreData.ad_button_visible(), "iOS: no ad button ever")
+	_check(StoreData.ad_button_visible(), "iOS debug: simulated rewards available")
 	Engine.set_meta("store_platform", "Android")
 	StoreData.set_parent_value("ads_allowed", true)
 	_check(StoreData.ad_button_visible(), "Android: ad button visible")
 	var g1 := int(gs.get("gems"))
 	_check(bool(store.call("watch_ad", "gem_well")), "ad 1 runs")
-	_check(bool(store.call("watch_ad", "daily_x2")), "ad 2 runs")
+	_check(bool(store.call("watch_ad", "gem_well")), "ad 2 runs")
 	_check(gs.get("gems") == g1 + 4, "2 ads = +4 gems")
 	_check(not bool(store.call("watch_ad", "gem_well")) and not StoreData.ad_button_visible(), "3rd ad refused, button gone")
+	var qm := get_first_node_in_group("quest_manager")
+	qm._d["claimed_date"] = ""
+	qm._d["streak"] = 1
+	qm._d["stars"] = 1
+	qm.open_daily_panel()
+	await _frames(2)
+	var coins := int(gs.get("coins"))
+	_check(ui.find_child("gem_well", true, false).disabled, "shop and calendar share gem limit")
+	ab.set("instant", false)
+	ui.find_child("daily_x2", true, false).pressed.emit()
+	_check(not store.watch_ad("coin_pouch"), "one video at a time")
+	ui.find_child("CancelRewardedAd", true, false).pressed.emit()
+	await _frames(2)
+	_check(qm.has_claimable_daily_login() and gs.coins == coins and StoreData.ads_left("daily_x2") == 1,
+		"cancel preserves free reward and double option")
+	ab.set("instant", true)
+	ui.find_child("daily_x2", true, false).pressed.emit()
+	_check(gs.coins == coins + 40 and gs.gems == g1 + 4, "double day one, no extra gems")
+	_check(not store.watch_ad("daily_x2"), "cannot double twice")
+	qm._claim_daily_login()
+	_check(gs.coins == coins + 40, "no normal payout after double")
+	_check(store.watch_ad("coin_pouch") and gs.coins == coins + 90, "bonus coins independent")
+	_check(not store.watch_ad("coin_pouch"), "coin pouch limited to once")
+	ui.close_panels()
+	gs.get_data("ads")["day"] = "yesterday"
+	_check(StoreData.ads_left() == 2 and StoreData.ads_left("coin_pouch") == 1, "daily reset")
 	gs.call("set_data", "ads", {})
 	StoreData.set_parent_value("ads_allowed", false)
 	_check(not StoreData.ad_button_visible(), "parent said no: no ads")
@@ -218,8 +244,21 @@ func _run() -> void:
 
 	# 8. release build: fake store disabled
 	Engine.set_meta("store_force_release", true)
+	_check(not StoreData.ads_enabled(), "no simulated ads in release")
+	var balance := int(gs.get("gems"))
+	gs.set("gems", 0)
+	store.call("open_panel", "packs")
+	await _frames(3)
+	var buttons := []
+	for button in ui.find_children("*", "Button", true, false):
+		if button.is_visible_in_tree():
+			buttons.append(button.text)
+	_check("Dostlar" in buttons and "Elmas Paketleri" not in buttons and "Elmas al" not in buttons,
+		"release opens companions without test purchase controls")
+	ui.call("close_panels")
 	_check(store.call("purchase_product", "minik.elmas_60") == "unavailable", "release build: fake store off")
 	Engine.remove_meta("store_force_release")
+	gs.set("gems", balance)
 
 	# 9. save round trip
 	gs.call("save_game")

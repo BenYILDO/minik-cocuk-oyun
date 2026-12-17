@@ -41,6 +41,7 @@ var sea_mat: StandardMaterial3D
 var snow: CPUParticles3D
 var clouds_root: Node3D
 var lighthouse_lamp: MeshInstance3D
+var _sweep: Node3D
 var _lamp_mat: StandardMaterial3D
 var _vmat: StandardMaterial3D
 var _glow: Array = []
@@ -77,6 +78,11 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	if _sweep != null:
+		var sky := get_tree().get_first_node_in_group("day_night")
+		_sweep.visible = is_lighthouse_lit() and sky != null and float(sky.get("_night_f")) > 0.3
+		if _sweep.visible:
+			_sweep.rotate_y(delta * 0.56)
 	if sea != null:
 		sea.position.y = WATER_Y + sin(_t * 0.7) * 0.04
 		sea_mat.albedo_color = SEA_A.lerp(SEA_B, 0.5 + 0.5 * sin(_t * 0.5))
@@ -741,6 +747,17 @@ func _build_cape(body: StaticBody3D) -> void:
 	lighthouse_lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	lighthouse_lamp.position = lxf.origin + Vector3(0, WM.lighthouse_lamp_y(), 0)
 	add_child(lighthouse_lamp)
+	if Quality.tier != Quality.Tier.LOW:
+		_sweep = Node3D.new()
+		_sweep.position = lighthouse_lamp.position
+		add_child(_sweep)
+		var light := Props.mat_unshaded(Color(0.25, 0.23, 0.14))
+		light.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		light.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		light.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var cone := preload("res://scripts/features/harbor/harbor_model.gd").beam()
+		var ray := Props.add_mesh(_sweep, cone, light, Vector3(0, 0, 8), Vector3(90, 0, 0))
+		ray.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	set_lighthouse_lit(GameState.get_flag("lighthouse3_lit"))
 
 

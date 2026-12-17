@@ -12,7 +12,8 @@ extends RefCounted
 ## Gems themselves live in GameState.gems (like coins).
 
 const SLOTS := ["hat", "pet", "car_paint", "car_legend", "sail"]
-const AD_DAILY_MAX := 2
+const AD_LIMITS := {"gem_well": 2, "daily_x2": 1, "coin_pouch": 1}
+const AD_COINS := 50
 const AD_GEMS := 2
 const MONTHLY_LIMITS := [0, 100, 250, 500, -1]
 const DEFAULT_LIMIT := 250
@@ -99,7 +100,7 @@ static func platform() -> String:
 	return OS.get_name()
 
 
-## The fake store only exists in debug builds and test runs; release builds say "Yakında".
+## The fake store only exists in debug builds and test runs.
 static func fake_store_enabled() -> bool:
 	if Engine.has_meta("store_force_release"):
 		return false
@@ -452,20 +453,23 @@ static func restore_purchases() -> int:
 	return n
 
 
-# ---------------------------------------------------------------- ads (Android only, optional, rewarded)
-static func ads_left() -> int:
-	return maxi(0, AD_DAILY_MAX - int(ads()["count"]))
+# Independent daily limits. The shop and daily panel share gem_well.
+static func ads_left(slot: String = "gem_well") -> int:
+	var used := int(ads()["by_slot"].get(slot, 0))
+	return maxi(0, int(AD_LIMITS.get(slot, 0)) - used)
 
 
-## Can the "watch an ad for +2 gems" button be shown? Never on iOS, never with the Family Pack, max 2 a day,
-## and never if a parent said no.
-static func ad_button_visible() -> bool:
-	if platform() != "Android" or family_pack():
-		return false
-	var a: Variant = parent()["ads_allowed"]
-	if a != null and not bool(a):
-		return false
-	return ads_left() > 0
+static func simulated_ads_available() -> bool:
+	return fake_store_enabled() or (OS.has_feature("pirpir_playtest") and not Engine.has_meta("store_force_release"))
+
+
+static func ads_enabled() -> bool:
+	var allowed: Variant = parent()["ads_allowed"]
+	return simulated_ads_available() and not family_pack() and (allowed == null or bool(allowed))
+
+
+static func ad_button_visible(slot: String = "gem_well") -> bool:
+	return ads_enabled() and ads_left(slot) > 0
 
 
 static func record_ad(slot: String) -> void:
