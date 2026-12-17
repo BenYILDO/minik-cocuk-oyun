@@ -46,7 +46,6 @@ var _guide_dist: Label
 var _guide_btn: Button
 var _guide_eye: Control
 var _call_btn: Control
-var _gem_video: Button
 var _settings_btn: Button
 var _store_dot: Control
 var _store_btn: Control
@@ -146,14 +145,6 @@ func _build_top_left() -> void:
 	h.add_child(_coin_label)
 	_store_hud = StoreHud.new()   # diamond half (hidden until the first diamond)
 	h.add_child(_store_hud)
-	_gem_video = UI.make_button("Reklam +2", UI.COL_PURPLE, Vector2(116,44),18)
-	_gem_video.name = "GemVideoHUD"
-	_gem_video.visible = false
-	_gem_video.pressed.connect(func() -> void:
-		var store := get_tree().get_first_node_in_group("store_feature")
-		if store != null:
-			store.watch_ad("gem_well"))
-	h.add_child(_gem_video)
 	_coin_pill.gui_input.connect(_on_pill_input)
 	_coin_pill.resized.connect(func() -> void: _coin_pill.pivot_offset = Vector2(30, _coin_pill.size.y * 0.5))
 	vb.add_child(_coin_pill)
@@ -606,7 +597,6 @@ func _process(delta: float) -> void:
 		call_button.icon = StoreArt.ART.cat
 	elif call_button.icon == StoreArt.ART.cat:
 		UI.set_button_icon(call_button,"dog",call_button.size.y)
-	_gem_video.visible = _store_hud.visible and StoreData.ad_button_visible("gem_well")
 	_store_btn.visible = StoreData.hud_unlocked()
 	_update_guide_ui()
 	if str(_tr.get("event", "")) == "walk" and not bool(_tr.get("done", false)):

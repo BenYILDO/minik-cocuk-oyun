@@ -61,3 +61,7 @@ Pamuk 4–6 metre çevrede gezer, yakınındaki hazır ürünleri toplamaya deva
 Boya için araba, Turbo için araba 5, yelken için kayık 2, ev süsü için ev 2 gerekli. Olta Sonbahar Adası’nda, kova ve ahır slotu ayrıca ahır kurulduğunda alınır. Mevcut satın almalar korunur. Mağaza ve oyun ekranındaki +2 elmas aynı kotayı kullanır. Alet önerileri üç kullanımdan sonra ürün başına günde bir kez, aralarında en az 5 dakika olacak şekilde gösterilir.
 
 Gemini CLI mevcut hesabın istemcisini artık desteklemiyor, tarayıcı bağlantısı kurulamadı. Altın alet simgelerinde mevcut Gemini elmas görseli ve Godot çizimleri kullanıldı. Yeni Gemini üretimi bekliyor. test_pet_shop CI kapsamına eklendi. Grafik testinde dört kamera yönü ve ortak reklam kotası doğrulandı. Windows açıldı. iPhone testi yapılmadı, MinikNotify.gdip uyarısı devam ediyor.
+
+## 18 Aralık 2026 — Oyun ekranını sadeleştirme
+
+Oyun ekranındaki Reklam +2 düğmesi kaldırıldı. Mağazanın üstünde elmasın yanında duruyor. Günlük ödüller ekranı aynı kotayı paylaşmaya devam ediyor. Grafik testinde iki kez +2 elmas alındı ve hak bitince mağaza düğmesi gizlendi. Karakter çizimleri değişmedi.
