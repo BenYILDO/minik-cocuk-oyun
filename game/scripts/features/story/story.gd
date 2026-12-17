@@ -405,6 +405,11 @@ func open_map_panel() -> void:
 # ================================================================ frame
 func _process(delta: float) -> void:
 	_t += delta
+	var mine := get_tree().get_first_node_in_group("mine")
+	if mine != null and mine.inside:
+		if not _bird.is_empty():
+			(_bird["root"] as Node3D).hide()
+		return
 	_mail_delay = maxf(0, _mail_delay - delta)
 	_speak_next()
 	_escort = maxf(0.0, _escort - delta)

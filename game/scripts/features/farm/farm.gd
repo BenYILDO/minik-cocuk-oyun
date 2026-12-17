@@ -554,10 +554,10 @@ func sell_items() -> Array:
 			var item: Array = Catalog.PRODUCE[id]
 			items.append({"id":"sell1_"+id,"crop":id,"item":id,"name":Catalog.NAMES[id],
 				"color":item[1],"price":GameState.island_earn(item[0]),"n":n,"held":0})
-	for id in Catalog.GOODS:
+	for id in Catalog.GOODS.keys()+Catalog.BARS.keys():
 		var n := GameState.get_count(id)
 		if n > 0:
-			var spec: Array = Catalog.GOODS[id]
+			var spec := Catalog.spec(id)
 			items.append({"id":"sell1_"+id,"crop":id,"item":id,"name":Catalog.NAMES[id],
 				"color":spec[4],"price":GameState.island_earn(spec[3]),"n":n,"held":0})
 	return items

@@ -154,6 +154,10 @@ func _process(delta: float) -> void:
 		_refresh_t = 1.0
 		_refresh_all()
 	if has_pet():
+		var mine := get_tree().get_first_node_in_group("mine")
+		pet.visible = mine == null or not mine.inside
+		if not pet.visible:
+			return
 		_update_cat(delta)
 		if pet_kind == "cat":
 			_collect_t += delta

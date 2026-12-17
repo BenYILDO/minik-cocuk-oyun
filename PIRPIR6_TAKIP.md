@@ -75,3 +75,11 @@ Görevler sekmesinde her 100 XP için seviye ve alınabilir 1 elmas var. Eski ka
 3. çiftçi seviyesinden itibaren 600 altınlık traktörle önce 3, sonra 6 parsel ekiliyor. Sonraki seviyelerde toplu sulama, hasat ve iki alçak tarlada otomatik hasat var. Oyuncu işi seçer, traktör çalışıp geri döner. Otomatik işlem ilk ada açıkken çalışır. Teraslar kapsam dışı. Selin ve Mehmet Amca’nın rotaları genişledi. Bahçeye kuşlar, rüzgârda sallanan çimler, köye baca dumanı, yürürken toz ve yağmur sonrası gökkuşağı eklendi. Kelebek ve ateş böcekleri mevcut sistemden geliyor.
 
 Grafik, kayıt geçişi, etkileşim ve test_homestead kontrolleri geçti. Villagers, day_night, farm, farm_expansion, water_can, quest_route, festival, pet_shop, pirpir6 testleri geçti. Godot bazı testlerin kapanışında kaynak uyarısı veriyor. İmzasız iOS paketi cihazda denenmedi, MinikNotify.gdip uyarısı sürüyor.
+
+## 18 Aralık 2026 • Kristal Madeni
+
+Kartopu Adası’nda donmuş gölün kuzeyindeki tabelalı girişten yürüyerek keşfedilen iki kollu mağaraya geçiliyor. Ana ekrana kalıcı düğme eklenmedi. İkişer demir, bakır ve altın damarı sırasıyla 2, 3 ve 5 dakikada yenileniyor. Her kazı 2 cevher ve 8 XP veriyor. Üç türü keşfettikten sonra en derindeki sandıktan günde bir kez 2 elmas alınabiliyor.
+
+Ortak çantadaki 2 cevher Sonbahar Adası Metal Atölyesi’nde bir külçeye dönüşüyor. Temel süreler 60, 90 ve 150 saniye. Nal ve külçeler aynı tezgâhı ve seviye bonusunu kullanıyor. Üretim ikinci adada başlar, teslim her adadan yapılabilir. Külçeler pazarda satılır.
+
+Mine testi grafik modunda ve başsız çalıştı. Festival, homestead, island3_world, north, quest_route, travel, companions ve pet_shop kontrolleri geçti. Windows paketi ayrı kayıtla açıldı. Bazı testlerde kapanışta Godot kaynak uyarısı var. İmzasız iOS paketi cihazda denenmedi, MinikNotify.gdip uyarısı devam ediyor.

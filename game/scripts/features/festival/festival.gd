@@ -31,6 +31,8 @@ func build() -> void:
 	add_child(village)
 	village.setup(self)
 	homestead.build()
+	if island == "winter":
+		add_child(preload("res://scripts/features/festival/mine.gd").new())
 	if island != "winter" and DisplayServer.get_name() != "headless":
 		country = preload("res://scripts/features/festival/countryside.gd").new()
 		add_child(country)
@@ -144,11 +146,21 @@ func deliver(i: int, date: String, quote: Array) -> bool:
 	UI.toast("Teslim edildi  +%d altın" % quote[2],UI.COL_GOLD)
 	return true
 
+func workshop(id: String) -> String:
+	return "nal" if C.BARS.has(id) else id
+
+func busy(id: String) -> bool:
+	for job in state.jobs:
+		if workshop(job)==workshop(id):
+			return true
+	return false
+
 func level(id: String) -> int:
-	return int(state.levels.get(id,1))
+	return int(state.levels.get(workshop(id),1))
 
 func upgrade(id: String, expected: int) -> bool:
-	if island != "autumn" or expected != level(id) or expected >= 3 or state.jobs.has(id):
+	id = workshop(id)
+	if island != "autumn" or not C.GOODS.has(id) or expected != level(id) or expected >= 3 or busy(id):
 		return false
 	if not GameState.spend_coins(expected * 250,"workshop"):
 		return false
@@ -158,12 +170,12 @@ func upgrade(id: String, expected: int) -> bool:
 	return true
 
 func duration(id: String) -> int:
-	return ceili(float(C.GOODS[id][2]) * (1.0 - (level(id)-1)*0.2))
+	return ceili(float(C.spec(id)[2]) * (1.0 - (level(id)-1)*0.2))
 
 func start(id: String) -> bool:
-	if island != "autumn" or state.jobs.has(id):
+	if island != "autumn" or not C.GOODS.has(workshop(id)) or busy(id):
 		return false
-	var spec: Array = C.GOODS[id]
+	var spec := C.spec(id)
 	for key in spec[1]:
 		if stock(key) < spec[1][key]:
 			return false
@@ -355,15 +367,31 @@ func take_badge(key: String) -> void:
 	claim_badge(key)
 	open_badges()
 
+func job_buttons(r: Node, id: String) -> void:
+	var deadline: float = state.jobs[id]
+	var b := button(r,"Teslim al",UI.COL_GREEN,work.bind(id,true))
+	var fast: Button
+	if available("speed"):
+		fast = button(r,"Hemen bitir"+suffix(),UI.COL_PURPLE,bonus.bind("speed",speed.bind(id,deadline)))
+	var timer := Timer.new()
+	b.add_child(timer)
+	timer.timeout.connect(countdown.bind(b,fast,deadline))
+	countdown(b,fast,deadline)
+	timer.autostart = true
+
 func open_workshops(first := "") -> void:
 	var v := box()
 	label(v,"Sonbahar Adası  •  Tarlanın kuzeydoğusu")
 	label(v,"Sonbahar’da üret, her adadan teslim al. Her seviye süreyi %20 kısaltır.",UI.COL_MUTED)
 	var ids := C.GOODS.keys()
-	if first in ids:
-		ids.erase(first)
-		ids.push_front(first)
+	var focus := workshop(first)
+	if focus in ids:
+		ids.erase(focus)
+		ids.push_front(focus)
 	for id in ids:
+		if id == "nal":
+			metal_card(v)
+			continue
 		var spec: Array = C.GOODS[id]
 		var card := UI.make_card(Color.WHITE,spec[4])
 		v.add_child(card)
@@ -375,22 +403,11 @@ func open_workshops(first := "") -> void:
 		for key in spec[1]:
 			parts.append("%s %d/%d" % [Q.item_name(key),stock(key),spec[1][key]])
 			enough = enough and stock(key) >= spec[1][key]
-		if spec[5]:
-			parts.append("Demir ve kömür  •  55 altın")
 		if not state.jobs.has(id):
 			label(body,"   +   ".join(parts),UI.COL_MUTED)
 		var r := row(body)
 		if state.jobs.has(id):
-			var deadline: float = state.jobs[id]
-			var b := button(r,"Teslim al",UI.COL_GREEN,work.bind(id,true))
-			var fast: Button
-			if available("speed"):
-				fast = button(r,"Hemen bitir"+suffix(),UI.COL_PURPLE,bonus.bind("speed",speed.bind(id,deadline)))
-			var timer := Timer.new()
-			b.add_child(timer)
-			timer.timeout.connect(countdown.bind(b,fast,deadline))
-			countdown(b,fast,deadline)
-			timer.autostart = true
+			job_buttons(r,id)
 		elif island == "autumn":
 			button(r,"Üret  •  %d sn" % duration(id),spec[4],work.bind(id,false)).disabled = not enough
 			var lv := level(id)
@@ -398,6 +415,36 @@ func open_workshops(first := "") -> void:
 				button(r,UI.upgrade_label("Yükselt %d" % (lv*250)),UI.COL_ORANGE,UI.request_upgrade.bind(lv*250,improve.bind(id,lv))).disabled = not GameState.can_afford(lv*250)
 	back(v)
 	UI.open_custom("Üretim Atölyeleri",v,"hammer",true)
+
+func metal_card(v: Node) -> void:
+	var card := UI.make_card(Color.WHITE,Color("695995"))
+	v.add_child(card)
+	var body := box()
+	card.add_child(body)
+	var lv := level("nal")
+	label(body,"Metal Atölyesi   •   Sv. %d" % lv)
+	label(body,"Cevherler Kartopu Adası’nda, donmuş gölün kuzeyindeki madende.",UI.COL_MUTED)
+	for id in ["nal"]+C.BARS.keys():
+		var spec := C.spec(id)
+		if busy("nal") and not state.jobs.has(id):
+			continue
+		var r := row(body)
+		var need := "%d altın" % spec[5]
+		var enough := GameState.can_afford(spec[5])
+		if C.BARS.has(id):
+			var key: String = spec[1].keys()[0]
+			need = "%s %d/%d" % [C.NAMES[key],stock(key),spec[1][key]]
+			enough = stock(key)>=spec[1][key]
+		var desc := label(r,"%s  •  %d altın" % [C.NAMES[id],GameState.island_earn(spec[3])])
+		desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if state.jobs.has(id):
+			job_buttons(r,id)
+		elif island == "autumn":
+			button(r,"%s   •   Üret %d sn" % [need,duration(id)],spec[4],work.bind(id,false)).disabled = not enough
+		else:
+			label(r,need,UI.COL_MUTED)
+	if lv<3 and island=="autumn" and not busy("nal"):
+		button(body,UI.upgrade_label("Atölyeyi yükselt • %d altın" % (lv*250)),UI.COL_ORANGE,UI.request_upgrade.bind(lv*250,improve.bind("nal",lv))).disabled = not GameState.can_afford(lv*250)
 
 func countdown(b: Button, fast: Button, deadline: float) -> void:
 	var left := ceili(deadline - GameState.now())

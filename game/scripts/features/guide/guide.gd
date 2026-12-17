@@ -441,7 +441,8 @@ func _process(delta: float) -> void:
 
 func _tick() -> void:
 	var o := _origin_node()
-	if o == null:
+	var mine := get_tree().get_first_node_in_group("mine")
+	if o == null or (mine != null and mine.inside):
 		_has_target = false
 		_apply_visibility()
 		return

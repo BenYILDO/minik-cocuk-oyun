@@ -64,6 +64,7 @@ func _ready() -> void:
 	keepouts.append(Vector3(WL.SNOWMAN_GARDEN.x, WL.SNOWMAN_GARDEN.y, 9.5))
 	keepouts.append(Vector3(WL.LAKE.x, WL.LAKE.y, WL.LAKE_R + 3.0))
 	keepouts.append(Vector3(WL.PENGUIN_COVE.x, WL.PENGUIN_COVE.y, 5.0))
+	keepouts.append(Vector3(WL.MINE.x,WL.MINE.y,8.0))
 	keepouts.append(Vector3(WL.CABIN.x, WL.CABIN.y, 5.5))
 	keepouts.append(Vector3(WL.CAPE.x, WL.CAPE.y, WL.CAPE_R + 2.0))
 	keepouts.append(Vector3(WL.TERRACE.x, WL.TERRACE.y, WL.TERRACE_R + 2.0))
@@ -104,6 +105,8 @@ func get_water_level_at(_x: float, _z: float) -> float:
 
 
 func get_height_at(x: float, z: float) -> float:
+	if absf(x-WL.CAVERN.x)<25 and absf(z)<25:
+		return WL.CAVERN.y
 	if heights.is_empty():
 		return BANK_H
 	var fx := clampf((x - ORIGIN) / CELL, 0.0, N - 0.001)
@@ -155,6 +158,7 @@ func _compute_height(x: float, z: float) -> float:
 	h = _flat(h, pos, WL.PENGUIN_COVE, 3.0, 7.0)
 	h = _flat(h, pos, WL.CABIN, 5.0, 9.0)
 	h += _hill(x, z)
+	h = _flat(h,pos,WL.MINE,5.5,8.0)
 	var t := smoothstep(0.0, 1.0, clampf((1.0 - r) / 0.2, 0.0, 1.0))
 	var out := lerpf(-2.0, h, t)
 	# raised rocky plateaus (after the shore falloff so they stand out as little cliffs)

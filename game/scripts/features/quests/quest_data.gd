@@ -313,6 +313,10 @@ static func item_name(id: String) -> String:
 
 static func item_color(id: String) -> Color:
 	const Catalog := preload("res://scripts/features/festival/catalog.gd")
+	if Catalog.ORES.has(id):
+		return Catalog.ORES[id]
+	if Catalog.BARS.has(id):
+		return Catalog.BARS[id][4]
 	if Catalog.PRODUCE.has(id):
 		return Catalog.PRODUCE[id][1]
 	if id.begins_with("fish_") and HarborData.FISH.has(id.substr(5)):

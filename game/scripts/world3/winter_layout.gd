@@ -76,9 +76,12 @@ const CAPE_R := 8.0
 # ---- north-east viewing terrace (northern lights spot)
 const TERRACE := Vector2(34, -36)
 const TERRACE_R := 6.0
+const MINE := Vector2(18,-29)
+const CAVERN := Vector3(240,1,0)
 
 ## Road ring (polyline segments, 3 m wide packed snow).
 const PATHS: Array = [
+	[Vector2(21,-19),MINE],
 	[Vector2(0, 44), Vector2(0, 30)],
 	[Vector2(0, 30), Vector2(0, 4)],
 	[Vector2(-6, 22), Vector2(-20, 22)],
