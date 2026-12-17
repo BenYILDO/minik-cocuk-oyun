@@ -225,7 +225,7 @@ func cat_collect() -> int:
 	for g in ["farm_plot", "farm_plot2"]:
 		for p in get_tree().get_nodes_in_group(g):
 			if n >= CAT_COLLECT_MAX:
-				return n
+				break
 			var pn := p as Node3D
 			if pn != null and pn.global_position.distance_to(cp) <= CAT_COLLECT_RADIUS and str(pn.call("get_state")) == "ripe":
 				if int(pn.call("harvest")) > 0:

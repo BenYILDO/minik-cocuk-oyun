@@ -27,3 +27,11 @@ Başlangıç sürümü `44e7c98`. Dal `codex/pirpir-isik-yolu`. Yerel deneme pak
 
 ## Mağaza onayı düzeltmesi
 Onay işlemi artık kapanan panel yerine mağaza yöneticisine bağlı. 14 ürünün Al ve Evet akışı, iptal, elmas düşümü, kalıcı sahiplik, dostlar ve renkli yelken test_store_catalog.gd ile kontrol ediliyor. Yerel paket yenilendi.
+
+## 14 ürünün oyun içi etkileri ve tek satır bildirimler
+
+18 Aralık. Ayrı profillerde mağaza, katalog, dostlar, aletler, sürüş, sulama, kayık, dokunma ve bildirim testleri geçti. Pamuk zamanlayıcıyla havucu çantaya ekledi. İki parselde de toplama olayı gönderiliyor. Fıstık yakındaki ekine 10 saniyede 1 saniye ek büyüme sağladı. Bulut ile yürüyüş 3,5 m/sn hızdan 4,025 m/sn hıza çıktı.
+
+Altın sulama kabı 12 su taşıdı, köşede dört parseli tek hakla suladı. Altın olta ile aynı 3000 denemede 495 yerine 689 nadir balık çıktı. Altın kova üç yumurtayı birlikte topladı. Ekstra parsel 6 açık yeri 8 yaptı. İki yer kalmamışsa satın alma engelleniyor. Ekstra ahır tavuk kapasitesini 3'ten 4'e, inek kapasitesini 1'den 2'ye çıkardı.
+
+Kaptan şapkası ve taç karakterde değişti. Gökkuşağı boya artık Yıldız Turbo ile birlikte görünür. Turbo 5. seviyede 14,4 m/sn hıza ulaştı. Yelken takılıp çıkarıldığında 2. seviye kayığın modeli değişti. Ev süsünde çeşme ve çiçek kemeri oluştu. Kısa bildirimler tek satır, uzunları yatay kayıyor. Windows paketi açıldı, IPA cihazda denenmedi.

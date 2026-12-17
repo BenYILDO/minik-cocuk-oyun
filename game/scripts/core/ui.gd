@@ -471,14 +471,26 @@ func toast_icon(icon_name: String, text: String, color: Color = Color.WHITE) -> 
 	pill.add_child(h)
 	if icon_name != "":
 		h.add_child(make_icon(icon_name, 46))
-	var l := make_label(text, 26, color)
+	var l := make_label(text.replace("\n", " ").replace("\r", "").strip_edges(), 26, color)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var max_w := maxf(toast_strip().size.x - (92.0 if icon_name != "" else 40.0), 180.0)
-	l.custom_minimum_size.x = minf(float(text.length()) * 14.0, max_w)
+	var max_w := maxf(toast_strip().size.x - (100.0 if icon_name != "" else 44.0), 100.0)
+	var font := l.get_theme_font("font")
+	var font_size := 26
+	while font_size > 21 and font.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x + 8 > max_w:
+		font_size -= 1
+	l.add_theme_font_size_override("font_size", font_size)
+	var text_width := ceilf(font.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x) + 8
+	var window := Control.new()
+	window.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	window.clip_contents = true
+	window.custom_minimum_size = Vector2(minf(text_width, max_w), 44)
+	h.add_child(window)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.size = Vector2(text_width, 44)
+	l.position.x = 4
 	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
 	l.add_theme_constant_override("outline_size", 4)
-	h.add_child(l)
+	window.add_child(l)
 	pill.modulate.a = 0.0
 	pill.scale = Vector2(0.7, 0.7)
 	pill.set_meta("key", key)
@@ -492,6 +504,10 @@ func toast_icon(icon_name: String, text: String, color: Color = Color.WHITE) -> 
 		_kill_toast(_toasts.get_child(0) as Control)
 	pill.resized.connect(func() -> void: pill.pivot_offset = pill.size * 0.5)
 	var hold := clampf(TOAST_MIN_SEC + maxf(0.0, text.length() - 24.0) * 0.04, TOAST_MIN_SEC, TOAST_MAX_SEC)
+	if text_width > max_w:
+		var duration := clampf((text_width - max_w) / 145.0, 1.0, TOAST_MAX_SEC - 1.8)
+		hold = maxf(hold, duration + 1.8)
+		l.create_tween().tween_property(l, "position:x", 4.0 + max_w - text_width, duration).set_delay(1.1)
 	pill.set_meta("hold", hold)
 	var tw := pill.create_tween()
 	tw.set_parallel(true)

@@ -104,6 +104,8 @@ func confirm_item(choice: String, id: String, tab: String) -> void:
 		var result := buy_item(id)
 		if result == "no_gems":
 			UI.toast("Yeterli elmasın yok.", Color(1.0, 0.8, 0.6))
+		elif result == "no_space":
+			UI.toast("İki parsel için yer kalmadı.")
 		elif result == "locked":
 			UI.toast("Önce arabanı geliştir.")
 	open_panel(tab)

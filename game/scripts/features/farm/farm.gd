@@ -14,7 +14,7 @@ const StoreData := preload("res://scripts/features/store/store_data.gd")
 const WaterCan := preload("res://scripts/features/farm/water_can.gd")
 
 const SPACING := 2.6
-const START_UNLOCKED := 6
+const START_UNLOCKED := CropData.START_UNLOCKED
 
 var autumn: bool = false
 var save_key: String = "farm"
@@ -28,7 +28,7 @@ var _f2_fence: Node3D = null
 var _f2_ia: Interactable = null
 var can_full: bool = false
 var _tick: float = 0.0
-var _plot_count: int = 12
+var _plot_count: int = START_UNLOCKED + CropData.PLOT_PRICES.size()
 var _cols: int = Layout.FARM_COLS
 var _center := Vector3(Layout.FARM_CENTER.x, 0, Layout.FARM_CENTER.y)
 var _shop_pos := Vector3(Layout.SEED_SHOP.x, 0, Layout.SEED_SHOP.y)

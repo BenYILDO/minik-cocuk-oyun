@@ -51,9 +51,11 @@ func _run() -> void:
 	_check(cfg.get_value("feedback", "vibrate", false) == true, "setting persisted on")
 
 	# ---- toasts
-	ui.toast("Kısa", Color.WHITE)
+	ui.toast("+3 Havuç", Color.WHITE)
 	await _frames(2)
 	var pill: Control = ui._toasts.get_child(0)
+	var message := pill.find_children("*", "Label", true, false).back() as Label
+	_check(message.get_line_count() == 1 and message.size.x <= message.get_parent().size.x, "single line: +3 Havuç fits without scrolling")
 	var short_hold: float = pill.get_meta("hold")
 	_check(short_hold >= 3.5 and short_hold <= 4.0, "short toast lasts ~3.5 s (%.2f)" % short_hold)
 	ui.toast("Bu çok uzun bir mesaj, küçük çocukların rahatça okuyabilmesi için daha uzun kalmalı ve ekranda bekler", Color.WHITE)

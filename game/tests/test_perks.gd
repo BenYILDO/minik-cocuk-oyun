@@ -42,15 +42,21 @@ func _run() -> void:
 	gs.call("set_flag", "tutorial_done", true)
 
 	# ---- fishing: golden rod (pure session, no scene)
+	var rod = FishingSession.new()
 	var rare_plain := 0
 	var rare_gold := 0
+	var plain_luck: float = rod._golden_luck()
+	StoreData.grant("golden_rod")
+	var gold_luck: float = rod._golden_luck()
+	StoreData.refund_item("golden_rod")
+	_check(plain_luck == 1.0 and gold_luck == 1.5, "session uses owned rod for rare weight")
 	for i in 3000:
 		var r := RandomNumberGenerator.new()
 		r.seed = i
 		if HarborData.rarity(HarborData.roll("rock", 1, r)) >= 3:
 			rare_plain += 1
 		r.seed = i
-		if HarborData.rarity(HarborData.roll("rock", 1, r, 0, false, "worm", 1.5)) >= 3:
+		if HarborData.rarity(HarborData.roll("rock", 1, r, 0, false, "worm", gold_luck)) >= 3:
 			rare_gold += 1
 	_check(rare_gold > rare_plain * 1.25, "luck x1.5 gives clearly more rare fish (%d -> %d)" % [rare_plain, rare_gold])
 	var sess = FishingSession.new()
@@ -95,6 +101,12 @@ func _run() -> void:
 	_check(prog_n >= 4.9, "neighbour plot also got the head start (%.1f)" % prog_n)
 
 	gs.call("add_gems", 500, "test")
+	var farm_save: Dictionary = gs.get_data("farm", {}).duplicate(true)
+	var gems_before: int = gs.gems
+	for count in [11, 12]:
+		gs.set_data("farm", {"unlocked":count})
+		_check(StoreData.buy_with_gems("plots_plus2") == "no_space" and gs.gems == gems_before, "insufficient land: keep gems at %d" % count)
+	gs.set_data("farm", farm_save)
 	_check(StoreData.buy_with_gems("plots_plus2") == "ok", "buy extra plots")
 	await _frames(2)
 	_check(int(farm.get("unlocked")) == 8, "extra plots: 6 -> 8 unlocked (%d)" % int(farm.get("unlocked")))

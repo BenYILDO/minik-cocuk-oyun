@@ -97,9 +97,10 @@ static func apply_hat(player: Node) -> void:
 static func apply_car_skin(model: Node3D, skin: String) -> void:
 	if model == null or not is_instance_valid(model):
 		return
+	var painted := skin == "rainbow" or (skin == "legend" and StoreData.equipped("car_paint") == "car_paint_rainbow")
 	var old := model.get_node_or_null(SKIN_NODE)
 	if old != null and not old.is_queued_for_deletion():
-		if str(old.get_meta("skin", "")) == skin:
+		if str(old.get_meta("skin", "")) == skin and old.get_meta("painted", false) == painted:
 			return
 		model.remove_child(old)
 		old.queue_free()
@@ -112,18 +113,20 @@ static func apply_car_skin(model: Node3D, skin: String) -> void:
 	var root := Node3D.new()
 	root.name = SKIN_NODE
 	root.set_meta("skin", skin)
-	if skin == "rainbow":
+	root.set_meta("painted", painted)
+	if painted:
 		for i in 6:
 			var m := Props.mat(RAINBOW[i], "", 0.5)
 			var y := by - 0.22 + float(i) * 0.088
 			for sx in [-1.0, 1.0]:
 				Props.add_box(root, Vector3(0.03, 0.09, 3.2), m, Vector3(0.905 * sx, y, 0.0))
 			Props.add_box(root, Vector3(0.265, 0.025, 1.0), m, Vector3(-0.66 + float(i) * 0.264, top_y + 0.075, -1.1))
-	else:
+	if skin == "legend":
 		var gold := Props.mat_emissive(GOLD, 0.6)
 		var star := Props.mat_emissive(Color(1.0, 0.92, 0.45), 1.2)
 		for sx in [-1.0, 1.0]:
-			Props.add_box(root, Vector3(0.03, 0.08, 3.25), gold, Vector3(0.905 * sx, by - 0.02, 0.0))
+			if not painted:
+				Props.add_box(root, Vector3(0.03, 0.08, 3.25), gold, Vector3(0.905 * sx, by - 0.02, 0.0))
 			for zi in [-0.9, 0.2, 1.1]:
 				_star(root, Vector3(0.92 * sx, by + 0.13, zi), 0.2, star)
 		_star(root, Vector3(0, top_y + 0.09, -1.1), 0.5, star, true)

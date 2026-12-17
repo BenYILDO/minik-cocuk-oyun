@@ -58,6 +58,12 @@ func _run() -> void:
 	var torso: Node3D = player.get("_torso")
 	_check(torso != null and torso.get_node_or_null("StoreHat") != null, "hat on the player's head")
 	_check(str(torso.get_node("StoreHat").get_meta("hat_id")) == "hat_crown", "crown is worn")
+	StoreData.grant("hat_captain")
+	StoreData.equip("hat_captain")
+	await _frames(3)
+	var captain := torso.get_node("StoreHat")
+	_check(captain.get_meta("hat_id") == "hat_captain" and captain.get_child_count() >= 4, "captain cap replaces crown on head")
+	StoreData.equip("hat_crown")
 	# car skin
 	var cf: Node = get_first_node_in_group("car_feature")
 	var model: Node3D = (cf.get("vehicle") as Node).get("model")
@@ -67,6 +73,12 @@ func _run() -> void:
 	comp.call("_refresh_all")
 	skin = model.get_node_or_null("StoreSkin")
 	_check(skin != null and str(skin.get_meta("skin")) == "legend", "Yıldız Turbo skin on a level 5 car")
+	var both := skin.get_child_count()
+	StoreData.unequip("car_paint")
+	comp._refresh_all()
+	var plain := model.get_node("StoreSkin").get_child_count()
+	_check(both > plain and plain > 0, "rainbow bands visible with turbo stars and wing")
+	StoreData.equip("car_paint_rainbow")
 	gs.call("set_level", "car_level", 3)
 	comp.call("_refresh_all")
 	skin = model.get_node_or_null("StoreSkin")
@@ -115,7 +127,13 @@ func _run() -> void:
 		pl.call("refresh")
 	_check(str(p0.call("get_state")) == "ripe", "test crop is ripe")
 	comp.get("pet").global_position = p0.global_position + Vector3(1, 0, 0)
+	var picked := []
+	gs.game_event.connect(func(ev: String, detail: Dictionary) -> void:
+		if ev == "pet_collect":
+			picked.append(detail.count))
+	var carrots: int = gs.get_count("crop_carrot")
 	var got := int(comp.call("cat_collect"))
+	_check(picked == [2] and gs.get_count("crop_carrot") >= carrots + 4, "cat reports two harvests and delivers crops to bag")
 	_check(got == 2 and str(p0.call("get_state")) == "empty", "cat harvested 2 ripe plots (%d)" % got)
 	var far_plot: Node3D = plots[5]
 	far_plot.set("data", {"crop": "carrot", "w": 3, "t": gs.call("now") - 100000.0})
@@ -146,6 +164,8 @@ func _run() -> void:
 	StoreData.grant("decor_home")
 	comp.call("_refresh_all")
 	_check(comp.get_node_or_null("HomeDecor") != null, "home decor pack appears")
+	var decor := comp.get_node("HomeDecor")
+	_check(decor.get_child_count() == 2 and decor.get_child(1).get_child_count() > 0, "fountain and flower arch")
 	main.queue_free()
 	await _frames(4)
 

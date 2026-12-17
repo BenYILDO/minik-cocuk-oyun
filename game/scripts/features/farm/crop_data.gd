@@ -20,6 +20,7 @@ const CROPS := {
 const MAP_ONLY := {"watermelon": "autumn", "cocoa": "winter"}
 
 ## Prices of extra plots 7..12.
+const START_UNLOCKED := 6
 const PLOT_PRICES: Array = [60, 100, 150, 250, 350, 500]
 ## First expansion: the second field behind the start field (6 plots in one purchase).
 const FIELD2_PRICE := 800

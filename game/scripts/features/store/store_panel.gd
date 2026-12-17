@@ -213,6 +213,9 @@ func _item_card(id: String) -> Control:
 		if need > 0 and not StoreData.usable(id):
 			v.add_child(_note("Araba %d. seviye olunca görünür" % need))
 		return card
+	if id == "plots_plus2" and not StoreData.can_expand_plots():
+		v.add_child(_note("Ada 1’de açılacak iki parsel kalmadı."))
+		return card
 	v.add_child(_price_row(price))
 	var need_lvl := int(it.get("req_car_level", 0))
 	if need_lvl > 0 and GameState.get_level("car_level") < need_lvl:

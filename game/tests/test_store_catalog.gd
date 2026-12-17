@@ -33,6 +33,15 @@ func _run() -> void:
 	var store := get_first_node_in_group("store_feature")
 	var companions := get_first_node_in_group("companions")
 	var normal: ArrayMesh = model.boat(2, Color.WHITE)
+	var player := gs.get_player() as CharacterBody3D
+	var field: Array = get_first_node_in_group("farm").all_plots()
+	var plot: Node3D = field[0]
+	var plain_speed := await _walk(player, gs)
+	ui.toast("+3 Havuç", Color.GOLD)
+	await _frames(28)
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("res://../build/toast-carrot.png")
 	for id in data.ITEM_ORDER:
 		var it: Dictionary = data.item(id)
 		store.open_panel(it.tab)
@@ -56,6 +65,23 @@ func _run() -> void:
 		if it.slot == "pet":
 			_check(companions.pet_kind == id.trim_prefix("pet_"), "spawn " + id)
 		ui.close_panels()
+		if id == "pet_cat":
+			player.teleport(plot.global_position + Vector3.UP * 0.2)
+			plot.data = {"crop":"carrot", "w":1, "t":gs.now() - 90, "starter":true}
+			plot.refresh()
+			var carrots: int = gs.get_count("crop_carrot")
+			companions._collect_t = 9.8
+			await _frames(30)
+			_check(gs.get_count("crop_carrot") == carrots + 3 and plot.get_state() == "empty", "auto harvest into bag after timer")
+		elif id == "pet_rabbit":
+			var start: float = gs.now()
+			plot.data = {"crop":"carrot", "w":1, "t":start}
+			plot.refresh()
+			await _frames(70)
+			_check(float(plot.data.t) < start - 0.09, "rabbit speeds actual nearby plot on timer")
+		elif id == "pet_pony":
+			var speed := await _walk(player, gs)
+			_check(plain_speed > 0 and absf(speed - 1.15 * plain_speed) < 0.02, "walk speed %.3f -> %.3f" % [plain_speed, speed])
 	var rainbow: ArrayMesh = model.boat(2, Color.WHITE)
 	_check(rainbow != normal and rainbow.surface_get_array_len(0) > normal.surface_get_array_len(0), "rainbow sail geometry")
 	gs.load_game()
@@ -64,3 +90,13 @@ func _run() -> void:
 	_check(model.boat(2, Color.WHITE) == normal, "restore original sail")
 	print("RESULT failures=", failures)
 	quit(1 if failures else 0)
+
+
+func _walk(player: CharacterBody3D, gs: Node) -> float:
+	player.teleport(Vector3(-4, gs.ground_y(-4, 6) + 0.15, 6))
+	await _frames(12)
+	Input.action_press("move_right")
+	for i in 25:
+		await physics_frame
+	Input.action_release("move_right")
+	return Vector2(player.velocity.x, player.velocity.z).length()

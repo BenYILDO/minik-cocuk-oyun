@@ -25,13 +25,13 @@ const FAMILY_BONUS_GEMS := 60
 ## tab: "dost" (companions), "alet" (golden tools + early unlocks), "sus" (decor). Basic progress never needs gems.
 const ITEMS := {
 	"pet_cat": {"name": "Kedi Pamuk", "slot": "pet", "price": 120, "art": "cat", "tab": "dost",
-		"desc": "Ürünleri senin için toplar!", "col": Color(0.98, 0.6, 0.3)},
+		"desc": "Her 10 saniyede yakınındaki en fazla 2 hazır ürünü toplar.", "col": Color(0.98, 0.6, 0.3)},
 	"pet_rabbit": {"name": "Tavşan Fıstık", "slot": "pet", "price": 150, "art": "rabbit", "tab": "dost",
-		"desc": "Tarlanı daha hızlı büyütür!", "col": Color(0.75, 0.6, 0.45)},
+		"desc": "Yakınındaki ekinler %10 daha hızlı büyür.", "col": Color(0.75, 0.6, 0.45)},
 	"pet_pony": {"name": "Midilli Bulut", "slot": "pet", "price": 250, "art": "pony", "tab": "dost",
-		"desc": "Yanında daha hızlı yürürsün!", "col": Color(0.85, 0.65, 0.95)},
+		"desc": "Yanında %15 daha hızlı yürürsün.", "col": Color(0.85, 0.65, 0.95)},
 	"golden_can": {"name": "Altın Sulama Kabı", "slot": "", "price": 90, "art": "golden_can", "tab": "alet", "perk": true,
-		"desc": "Bir kerede 9 parseli sular!", "col": Color(1.0, 0.8, 0.2)},
+		"desc": "Bir defada en fazla 9 komşu parseli sular.", "col": Color(1.0, 0.8, 0.2)},
 	"golden_rod": {"name": "Altın Olta", "slot": "", "price": 90, "art": "golden_rod", "tab": "alet", "perk": true,
 		"desc": "Nadir balık bulmak kolaylaşır!", "col": Color(1.0, 0.8, 0.2)},
 	"golden_bucket": {"name": "Altın Kova", "slot": "", "price": 70, "art": "golden_bucket", "tab": "alet", "perk": true,
@@ -266,6 +266,13 @@ static func _refresh_car_skin(c: Dictionary) -> void:
 		c["car_skin"] = ""
 
 
+static func can_expand_plots() -> bool:
+	const Crops := preload("res://scripts/features/farm/crop_data.gd")
+	var farm: Dictionary = GameState.get_data("farm", {})
+	var unlocked := int(farm.get("unlocked", Crops.START_UNLOCKED))
+	return Crops.START_UNLOCKED + Crops.PLOT_PRICES.size() - unlocked >= 2
+
+
 ## Spend gems on an item. Returns "ok", "owned", "unknown", "locked" (needs a better car) or "no_gems".
 static func buy_with_gems(id: String) -> String:
 	var it := item(id)
@@ -275,6 +282,8 @@ static func buy_with_gems(id: String) -> String:
 		return "owned"
 	if GameState.get_level("car_level") < int(it.get("req_car_level", 0)):
 		return "locked"
+	if id == "plots_plus2" and not can_expand_plots():
+		return "no_space"
 	if not GameState.spend_gems(int(it["price"]), id):
 		return "no_gems"
 	var p := premium()
