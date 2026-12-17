@@ -25,7 +25,7 @@ const FAMILY_BONUS_GEMS := 60
 ## tab: "dost" (companions), "alet" (golden tools + early unlocks), "sus" (decor). Basic progress never needs gems.
 const ITEMS := {
 	"pet_cat": {"name": "Kedi Pamuk", "slot": "pet", "price": 120, "art": "cat", "tab": "dost",
-		"desc": "Her 10 saniyede yakınındaki en fazla 2 hazır ürünü toplar.", "col": Color(0.98, 0.6, 0.3)},
+		"desc": "Serbest gezer. Çağırınca gelir. 10 sn’de en fazla 2 hazır ürün toplar.", "col": Color(0.98, 0.6, 0.3)},
 	"pet_rabbit": {"name": "Tavşan Fıstık", "slot": "pet", "price": 150, "art": "rabbit", "tab": "dost",
 		"desc": "Yakınındaki ekinler %10 daha hızlı büyür.", "col": Color(0.75, 0.6, 0.45)},
 	"pet_pony": {"name": "Midilli Bulut", "slot": "pet", "price": 250, "art": "pony", "tab": "dost",
@@ -230,6 +230,38 @@ static func is_equipped(id: String) -> bool:
 	return not it.is_empty() and equipped(str(it["slot"])) == id
 
 
+# Only new purchases are gated. Previously owned items and restores are retained.
+static func lock_reason(id: String) -> String:
+	var car := GameState.get_level("car_level")
+	var barn := GameState.get_level("barn_level")
+	match id:
+		"car_paint_rainbow":
+			if car < 1:
+				return "Önce bir araba al."
+		"car_legend":
+			if car < int(ITEMS[id].req_car_level):
+				return "Arabanı 5. seviyeye yükselt."
+		"sail_rainbow":
+			if int(GameState.get_data("boat",{}).get("level",0)) < 2:
+				return "Kayığını 2. seviyeye yükselt."
+		"decor_home":
+			if GameState.get_level("house_level") < 2:
+				return "Evini 2. seviyeye yükselt."
+		"golden_rod", "golden_bucket", "barn_slot":
+			if GameState.get_data("current_map","island") != "autumn":
+				return "Sonbahar Adası’nda alabilirsin."
+			if id != "golden_rod" and barn < 1:
+				return "Önce ahırını kur."
+	return ""
+
+
+static func pack_lock(sku: String) -> String:
+	for id in PRODUCTS.get(sku,{}).get("grants",[]):
+		if not owned(id) and lock_reason(id) != "":
+			return lock_reason(id)
+	return ""
+
+
 ## Can the item be worn right now? (Yıldız Turbo needs a level 5 car.)
 static func usable(id: String) -> bool:
 	var it := item(id)
@@ -280,7 +312,7 @@ static func buy_with_gems(id: String) -> String:
 		return "unknown"
 	if owned(id):
 		return "owned"
-	if GameState.get_level("car_level") < int(it.get("req_car_level", 0)):
+	if lock_reason(id) != "":
 		return "locked"
 	if id == "plots_plus2" and not can_expand_plots():
 		return "no_space"

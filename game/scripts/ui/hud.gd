@@ -46,6 +46,7 @@ var _guide_dist: Label
 var _guide_btn: Button
 var _guide_eye: Control
 var _call_btn: Control
+var _gem_video: Button
 var _settings_btn: Button
 var _store_dot: Control
 var _store_btn: Control
@@ -145,6 +146,14 @@ func _build_top_left() -> void:
 	h.add_child(_coin_label)
 	_store_hud = StoreHud.new()   # diamond half (hidden until the first diamond)
 	h.add_child(_store_hud)
+	_gem_video = UI.make_button("Reklam +2", UI.COL_PURPLE, Vector2(116,44),18)
+	_gem_video.name = "GemVideoHUD"
+	_gem_video.visible = false
+	_gem_video.pressed.connect(func() -> void:
+		var store := get_tree().get_first_node_in_group("store_feature")
+		if store != null:
+			store.watch_ad("gem_well"))
+	h.add_child(_gem_video)
 	_coin_pill.gui_input.connect(_on_pill_input)
 	_coin_pill.resized.connect(func() -> void: _coin_pill.pivot_offset = Vector2(30, _coin_pill.size.y * 0.5))
 	vb.add_child(_coin_pill)
@@ -471,8 +480,23 @@ func _dog_owned() -> bool:
 	return f != null and bool(f.call("owned")) and f.get("dog") != null
 
 
+func _cat_active() -> bool:
+	var pets := get_tree().get_first_node_in_group("companions")
+	return pets != null and pets.has_cat()
+
+
 func _on_call_dog() -> void:
-	if _dog_owned():
+	if _dog_owned() and _cat_active():
+		UI.open_dialog("Dostlar", "Kimi çağırmak istersin?",
+			[{"id":"cat","text":"Pamuk"},{"id":"dog","text":"Köpeğim","icon":"dog"}],_call_pet)
+	else:
+		_call_pet("cat" if _cat_active() else "dog")
+
+
+func _call_pet(id: String) -> void:
+	if id == "cat" and _cat_active():
+		get_tree().get_first_node_in_group("companions").call_cat()
+	elif id == "dog" and _dog_owned():
 		_dog_feature().call("call_dog")
 
 
@@ -574,7 +598,15 @@ func _process(delta: float) -> void:
 		return
 	_tick_acc = 0.0
 	_publish_rects()
-	_call_btn.visible = _dog_owned()
+	var dog := _dog_owned()
+	var cat := _cat_active()
+	_call_btn.visible = dog or cat
+	var call_button: Button = _call_btn.get_meta("button")
+	if cat and not dog:
+		call_button.icon = StoreArt.ART.cat
+	elif call_button.icon == StoreArt.ART.cat:
+		UI.set_button_icon(call_button,"dog",call_button.size.y)
+	_gem_video.visible = _store_hud.visible and StoreData.ad_button_visible("gem_well")
 	_store_btn.visible = StoreData.hud_unlocked()
 	_update_guide_ui()
 	if str(_tr.get("event", "")) == "walk" and not bool(_tr.get("done", false)):
@@ -613,7 +645,10 @@ func _update_guide_ui() -> void:
 func _on_guide_toggle() -> void:
 	if _guide != null and is_instance_valid(_guide):
 		_guide.call("toggle")
-		UI.toast("Sarı yol açık" if _guide.call("is_on") else "Sarı yol kapalı")
+		var bird := get_tree().get_first_node_in_group("story")
+		if bird != null:
+			bird.request_flight(_guide.is_on())
+		UI.toast("Pırpır • " + str(_tr.get("title","Sarı yol")) if _guide.is_on() else "Sarı yol kapalı")
 		_update_guide_ui()
 
 

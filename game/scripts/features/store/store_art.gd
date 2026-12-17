@@ -56,6 +56,13 @@ func _draw() -> void:
 		draw_texture_rect(ART[kind], Rect2(o, Vector2.ONE * s), false)
 		return
 	var f := func(x: float, y: float) -> Vector2: return o + Vector2(x, y) * s
+	if kind.begins_with("golden_"):
+		_circle(f,0.5,0.51,0.49,Color("e9a135"),s)
+		_circle(f,0.5,0.5,0.48,Color("fff6c8"),s)
+		_circle(f,0.5,0.5,0.44,Color("305071"),s)
+		_circle(f,0.5,0.47,0.40,Color("426d8a"),s)
+		for p in [Vector2(0.2,0.67),Vector2(0.83,0.29),Vector2(0.7,0.77)]:
+			_poly(f,_star_pts(f,p.x,p.y,0.05),Color.WHITE,s,false)
 	match kind:
 		"gems_1":
 			_gem(f, 0.5, 0.52, 0.95)
@@ -117,7 +124,7 @@ func _poly(f: Callable, arr: Array, col: Color, s: float, outline: bool = true) 
 
 func _circle(f: Callable, x: float, y: float, r: float, col: Color, s: float, outline: bool = false) -> void:
 	var c: Vector2 = f.call(x, y)
-	draw_circle(c, r * s, col)
+	draw_circle(c, r * s, col, true, -1.0, true)
 	if outline:
 		draw_arc(c, r * s, 0.0, TAU, 24, OUT, maxf(2.0, s * 0.025), true)
 
@@ -251,6 +258,8 @@ const GOLD_D := Color(0.85, 0.6, 0.08)
 
 
 func _golden_can(f: Callable, s: float) -> void:
+	draw_arc(f.call(0.5,0.4),0.16*s,PI,TAU,20,OUT,s*0.085,true)
+	draw_arc(f.call(0.5,0.4),0.16*s,PI,TAU,20,GOLD,s*0.044,true)
 	# spout + body + handle + sparkles
 	_poly(f, [[0.2, 0.34], [0.34, 0.5], [0.3, 0.56], [0.14, 0.38]], GOLD_D, s)
 	_poly(f, [[0.1, 0.2], [0.24, 0.3], [0.2, 0.36], [0.06, 0.26]], GOLD, s)
@@ -258,6 +267,8 @@ func _golden_can(f: Callable, s: float) -> void:
 	_poly(f, [[0.3, 0.4], [0.4, 0.4], [0.38, 0.86], [0.26, 0.86]], Color(1.0, 0.92, 0.5), s, false)
 	draw_arc(f.call(0.78, 0.52), 0.14 * s, -PI * 0.5, PI * 0.5, 14, OUT, maxf(3.0, s * 0.05), true)
 	draw_arc(f.call(0.78, 0.52), 0.14 * s, -PI * 0.5, PI * 0.5, 14, GOLD_D, maxf(2.0, s * 0.03), true)
+	_poly(f,[[0.29,0.74],[0.78,0.74],[0.8,0.84],[0.28,0.84]],GOLD_D,s,false)
+	draw_texture_rect(ART.gem,Rect2(f.call(0.41,0.48),Vector2.ONE*s*0.24),false)
 	for dx in [0.0, 0.07, 0.14]:
 		_circle(f, 0.08 + dx, 0.34 + dx * 0.9, 0.02, Color(0.4, 0.75, 1.0), s)
 	_poly(f, _star_pts(f, 0.62, 0.2, 0.1), Color(1.0, 0.95, 0.5), s)
@@ -269,6 +280,10 @@ func _golden_rod(f: Callable, s: float) -> void:
 	draw_line(f.call(0.18, 0.88), f.call(0.78, 0.14), GOLD, lw, true)
 	draw_line(f.call(0.78, 0.14), f.call(0.88, 0.4), Color(0.9, 0.9, 1.0), maxf(2.0, s * 0.02), true)
 	_circle(f, 0.28, 0.76, 0.07, GOLD_D, s, true)
+	_circle(f,0.28,0.76,0.045,Color("fff1a4"),s)
+	draw_line(f.call(0.88,0.39),f.call(0.86,0.51),Color.WHITE,s*0.017,true)
+	_circle(f,0.88,0.4,0.05,Color("f46345"),s,true)
+	draw_line(f.call(0.84,0.4),f.call(0.92,0.4),Color.WHITE,s*0.023,true)
 	# fish on the hook
 	_poly(f, [[0.78, 0.5], [0.9, 0.44], [0.98, 0.56], [0.9, 0.68], [0.78, 0.62]], Color(1.0, 0.55, 0.25), s)
 	_poly(f, [[0.98, 0.56], [1.0, 0.46], [1.0, 0.66]], Color(1.0, 0.55, 0.25), s, false)
@@ -281,6 +296,7 @@ func _golden_bucket(f: Callable, s: float) -> void:
 	_poly(f, [[0.2, 0.36], [0.8, 0.36], [0.7, 0.9], [0.3, 0.9]], GOLD, s)
 	_poly(f, [[0.2, 0.36], [0.8, 0.36], [0.79, 0.44], [0.21, 0.44]], GOLD_D, s)
 	_poly(f, [[0.26, 0.46], [0.36, 0.46], [0.4, 0.88], [0.33, 0.88]], Color(1.0, 0.92, 0.5), s, false)
+	draw_texture_rect(ART.gem,Rect2(f.call(0.39,0.55),Vector2.ONE*s*0.24),false)
 	# milk + egg inside
 	_circle(f, 0.4, 0.34, 0.07, Color(1.0, 0.95, 0.85), s, true)
 	_circle(f, 0.58, 0.33, 0.07, Color(0.95, 0.95, 1.0), s, true)

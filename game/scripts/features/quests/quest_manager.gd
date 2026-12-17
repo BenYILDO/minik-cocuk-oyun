@@ -664,7 +664,10 @@ func _guide_pin(q: Dictionary) -> Control:
 		set_guide_quest(qid)
 		var g := get_tree().get_first_node_in_group("guide")
 		if g != null and g.has_method("set_on") and not bool(g.call("is_on")):
-			g.call("set_on", true))
+			g.call("set_on", true)
+		var bird := get_tree().get_first_node_in_group("story")
+		if bird != null:
+			bird.request_flight(true))
 	return b
 
 

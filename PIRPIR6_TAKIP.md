@@ -53,3 +53,11 @@ Sonbahar tarlasının kuzeydoğusunda değirmen, fırın, mandıra, metal atöly
 Günlük ek çark 1, üretim hızlandırma 3, hasat katlama 2 hak. Aile Paketi video yerine aynı hakları ücretsiz kullanır. Ayarlar içindeki geliştirici panelinde yalnız bu oturum için Premium denemesi var. Reklam ve satın alma test altyapısı kullanılıyor. Canlı reklam, StoreKit, hesap bazlı geri yükleme ve gerçek fiyat henüz yok.
 
 test_festival.gd grafik ve headless testleri, quest_route, store, store_catalog, farm, dog, water_can, island2_world ve pirpir6 kontrolleri geçti. Windows paketi yeni profilde açıldı. İmzasız IPA cihazda denenmedi. MinikNotify.gdip uyarısı sürüyor. Toplu ekim ve hasat öneri aşamasında.
+
+## 18 Aralık 2026 — Pamuk, Pırpır ve mağaza koşulları
+
+Pamuk 4–6 metre çevrede gezer, yakınındaki hazır ürünleri toplamaya devam eder. Çağır düğmesi veya C ile 18 saniyeliğine yanına gelir. Köpek de varsa seçim açılır. Pırpır beklerken otomatik ipucu vermez. Sarı yolu açınca veya görevden yol isteyince hedefe kadar uçar. Mektup teslimatı uçuşu bölmez.
+
+Boya için araba, Turbo için araba 5, yelken için kayık 2, ev süsü için ev 2 gerekli. Olta Sonbahar Adası’nda, kova ve ahır slotu ayrıca ahır kurulduğunda alınır. Mevcut satın almalar korunur. Mağaza ve oyun ekranındaki +2 elmas aynı kotayı kullanır. Alet önerileri üç kullanımdan sonra ürün başına günde bir kez, aralarında en az 5 dakika olacak şekilde gösterilir.
+
+Gemini CLI mevcut hesabın istemcisini artık desteklemiyor, tarayıcı bağlantısı kurulamadı. Altın alet simgelerinde mevcut Gemini elmas görseli ve Godot çizimleri kullanıldı. Yeni Gemini üretimi bekliyor. test_pet_shop CI kapsamına eklendi. Grafik testinde dört kamera yönü ve ortak reklam kotası doğrulandı. Windows açıldı. iPhone testi yapılmadı, MinikNotify.gdip uyarısı devam ediyor.

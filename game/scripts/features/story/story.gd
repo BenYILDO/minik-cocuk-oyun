@@ -28,12 +28,8 @@ var _board: Node3D = null
 var _voice := AudioStreamPlayer.new()
 var _pending_clip := ""
 var _last_clip := ""
-var _stationary := 0.0
-var _hint_given := false
-var _perched := false
+var _leading := false
 var _mail_delay := 0.0
-var _last_pos := Vector3.INF
-var _hint_cooldown := 0.0
 var _escort := 0.0
 var _ready_to_speak := false
 
@@ -214,7 +210,6 @@ func _say(clip: String) -> void:
 	if clip in ["win", "ripe", "water", "grow", "north", "friend"] and not _last_clip.begins_with("letter"):
 		_voice.stop()
 	_pending_clip = clip
-	_stationary = 0.0
 
 
 func _speak_next() -> void:
@@ -283,12 +278,12 @@ func _busy() -> bool:
 
 
 func _can_deliver() -> bool:
-	if _busy() or _mail_delay > 0.0:
+	if _leading or _busy() or _mail_delay > 0.0:
 		return false
 	if UI.is_panel_open() or _phase != "" or _voice.playing or _pending_clip != "" or not _ready_to_speak:
 		return false
 	# headless test runs: letters only when a test asks (Engine meta "story_auto"), so they never pop over other tests
-	if DisplayServer.get_name() == "headless" and not Engine.has_meta("story_auto"):
+	if not bool(Engine.get_meta("story_auto",DisplayServer.get_name() != "headless")):
 		return false
 	var tut := get_tree().get_first_node_in_group("tutorial")
 	if tut == null or not get_parent().loaded:
@@ -413,7 +408,6 @@ func _process(delta: float) -> void:
 	_mail_delay = maxf(0, _mail_delay - delta)
 	_speak_next()
 	_escort = maxf(0.0, _escort - delta)
-	_hint_cooldown = maxf(0.0, _hint_cooldown - delta)
 	if not (_bird.is_empty()):
 		_tick_bird(delta)
 	_poll += delta
@@ -506,7 +500,22 @@ func _check_places() -> void:
 			GameState.emit_event("reach", {"place": str(id)})
 		_inside[id] = inside
 
-# A companion stays beside the child, then scouts a few steps ahead when they pause.
+# Only an explicit route request calls the bird. The voice timer is independent.
+func request_flight(on: bool) -> void:
+	_leading = on
+	if not on:
+		_end_flight()
+
+
+func _end_flight() -> void:
+	_leading = false
+	if _pending_clip == "hint":
+		_pending_clip = ""
+	if _last_clip == "hint":
+		_voice.stop()
+		_escort = 0.0
+
+
 func _guide_flight(r: Node3D, delta: float) -> void:
 	var pl := GameState.get_player()
 	if pl == null or not _ready_to_speak:
@@ -515,63 +524,33 @@ func _guide_flight(r: Node3D, delta: float) -> void:
 	var tut := get_tree().get_first_node_in_group("tutorial")
 	var teaching: bool = tut != null and tut.call("is_active")
 	var g := get_tree().get_first_node_in_group("guide")
-	var guiding: bool = g != null and g.call("is_on") and g.call("has_target")
+	var guiding: bool = g != null and g.is_on() and g.has_target()
 	var pos := pl.global_position
-	if pos.distance_to(_last_pos) > 0.6:
-		_hint_given = false
-	if UI.is_panel_open() or not guiding or pos.distance_to(_last_pos) > 0.6:
-		_stationary = 0.0
-		_last_pos = pos
-	else:
-		_stationary += delta
-	var aim: Vector3 = g.call("get_target_pos") - pos if guiding else Vector3.ZERO
+	var aim: Vector3 = g.get_target_pos() - pos if guiding else Vector3.ZERO
 	aim.y = 0.0
-	if _stationary > 22.0 and not _hint_given and not _busy() and _pending_clip == "" and _hint_cooldown <= 0 and not _voice.playing and aim.length() > 5.0:
-		_hint_given = true
-		_hint_cooldown = 120.0
-		_escort = 5.0
-		_last_clip = "hint"
-		_say("hint")
+	if _leading and not UI.is_panel_open() and (not guiding or aim.length() < 2.2):
+		_end_flight()
 	if teaching and _last_clip == "hello" and not _voice.playing and _pending_clip == "" and tut.call("current_step_id") == "walk":
 		_say("walk")
-	_perched = not teaching and _stationary > 5.0 and _stationary < 17.0 and _escort <= 0.0 and not UI.is_panel_open() and not _busy()
-	if _perched:
-		var rest := pos + Vector3(1.15, 0, -0.5)
-		rest.y = GameState.ground_y(rest.x, rest.z) + 0.36
-		r.global_position = rest
-		r.show()
-		_face(r, pos - rest)
-		r.rotation.y += sin(_t * 2.0) * 0.28
-		Pirpir.flap(_bird, _t, 0.09)
-		return
-	if not teaching and _escort <= 0.0:
+	if not teaching and not _leading and _escort <= 0.0:
 		r.hide()
 		return
-	var offset := Vector3(1.3, 1.9, 0.2)
-	if guiding and aim.length() > 3.0 and (teaching or _last_clip == "hint"):
-		offset = aim.normalized() * minf(3.4, aim.length() * 0.55) + Vector3.UP * 1.65
-	var target := pos + offset + Vector3.UP * (sin(_t * 3.4) * 0.18)
-	if not r.visible or r.global_position.distance_to(target) > 14:
-		r.global_position = target + Vector3(2, 2, 0)
-	r.show()
-	_face(r, target - r.global_position)
-	r.global_position = r.global_position.lerp(target, 1.0 - exp(-5.0 * delta))
-	Pirpir.flap(_bird, _t, 0.8)
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if not _perched or _phase != "" or UI.is_panel_open():
-		return
-	if not ((event is InputEventScreenTouch and event.pressed) or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT)):
-		return
+	var offset := Vector3(1.3,1.9,0.2)
+	if guiding and (teaching or _leading):
+		offset = aim.normalized() * minf(3.0,aim.length()*0.6) + Vector3.UP*1.65
+	var target := pos + offset + Vector3.UP * (sin(_t*3.4)*0.18)
 	var cam := get_viewport().get_camera_3d()
-	var bird: Node3D = _bird["root"]
-	if cam == null or cam.is_position_behind(bird.global_position) or cam.unproject_position(bird.global_position).distance_to(event.position) > 60:
-		return
-	var quests := get_tree().get_first_node_in_group("quest_manager")
-	if quests != null:
-		var task: Dictionary = quests.call("get_tracker")
-		UI.toast_icon("star", str(task.get("desc", "")) if not task.get("done", false) else "Adaları birlikte keşfedelim!", Color.WHITE)
-		_hint_given = true
-		_say("hint")
-		get_viewport().set_input_as_handled()
+	if cam != null and _leading:
+		# Keep the scout inside the view during fast camera turns and close zoom.
+		var safe := get_viewport().get_visible_rect()
+		safe = safe.grow_individual(-safe.size.x*0.12,-safe.size.y*0.2,-safe.size.x*0.12,-safe.size.y*0.2)
+		for i in 5:
+			if not cam.is_position_behind(target) and safe.has_point(cam.unproject_position(target)):
+				break
+			target = target.lerp(pos + Vector3.UP*1.25,0.4)
+	if not r.visible or r.global_position.distance_to(target) > 14:
+		r.global_position = pos + Vector3.UP*1.45
+	r.show()
+	_face(r,aim if _leading else target-r.global_position)
+	r.global_position = r.global_position.lerp(target,1.0-exp(-6.0*delta))
+	Pirpir.flap(_bird,_t,0.8)

@@ -36,6 +36,10 @@ var cat: Node3D:   # the active companion when it is the cat (kept for older tes
 		return pet if pet_kind == "cat" and has_pet() else null
 var cat_model: Node3D = null
 var cat_state: String = "idle"
+var _roam_goal := Vector3.ZERO
+var _roam_left := 0.0
+var _called := 0.0
+var _blocked := 0.0
 var _collect_t: float = 0.0
 var _rabbit_t: float = 0.0
 var _save_t: float = 0.0
@@ -117,6 +121,9 @@ func _spawn_cat(kind: String = "cat") -> void:
 	cat_model.call("build")
 	_interact = Interactable.new()
 	_interact.radius = 1.7 if kind != "pony" else 2.2
+	_called = 0.0
+	_roam_left = 0.0
+	_blocked = 0.0
 	_interact.prompt = "%s'ı sev" % str(PET_NAMES.get(kind, "Pamuk"))
 	_interact.interact_priority = -50
 	_interact.interacted.connect(_on_stroke)
@@ -160,6 +167,32 @@ func _process(delta: float) -> void:
 				_rabbit_t = 0.0
 
 
+func call_cat() -> void:
+	if not has_cat():
+		return
+	_called = 18.0
+	_roam_left = 0.0
+	_blocked = 0.0
+	_idle_t = 0.0
+	Sfx.play("pop")
+	UI.toast("Pamuk geliyor!",UI.COL_PURPLE)
+
+
+func _wander(center: Vector3, delta: float) -> Vector3:
+	_roam_left -= delta
+	if _roam_left <= 0.0 or _roam_goal.distance_to(center) > 12.0:
+		_roam_left = randf_range(6.0,12.0)
+		_roam_goal = pet.global_position
+		for i in 10:
+			var angle := randf() * TAU
+			var candidate := center + Vector3(cos(angle),0,sin(angle)) * randf_range(4.0,6.0)
+			candidate.y = GameState.ground_y(candidate.x,candidate.z)
+			if candidate.y > -0.25 and absf(candidate.y-center.y) < 1.6:
+				_roam_goal = candidate
+				break
+	return _roam_goal
+
+
 func _update_cat(delta: float) -> void:
 	var pl := _get_player()
 	if pl == null:
@@ -168,9 +201,22 @@ func _update_cat(delta: float) -> void:
 	var pp := pl.global_position
 	var flat := Vector3(pp.x - p.x, 0.0, pp.z - p.z)
 	var dist := flat.length()
-	# the player moved far (boat trip, teleport, car): arrive next to them
-	if dist > TELEPORT_DIST:
+	_called = maxf(0.0,_called-delta)
+	var roaming := pet_kind == "cat" and _called <= 0
+	# Stay within the local area, without occupying the interaction spot.
+	if roaming:
+		var goal := _wander(pp,delta)
+		if dist > TELEPORT_DIST:
+			pet.global_position = goal
+			return
+		flat = goal - p
+		flat.y = 0
+		dist = flat.length()
+	if not roaming and (dist > TELEPORT_DIST or _blocked > 1.5):
+		_blocked = 0.0
 		var np := pp + Vector3(1.5, 0.0, 1.5)
+		if GameState.ground_y(np.x,np.z) < -0.25:
+			np = pp
 		pet.global_position = Vector3(np.x, GameState.ground_y(np.x, np.z), np.z)
 		cat_state = "idle"
 		return
@@ -179,17 +225,24 @@ func _update_cat(delta: float) -> void:
 	_last_player_pos = pp
 	var target_speed := 0.0
 	var go := dist > (FOLLOW_NEAR if cat_state == "walk" or cat_state == "run" else FOLLOW_FAR)
+	if pet_kind == "cat":
+		go = dist > (0.25 if roaming else 1.25)
 	if go:
-		target_speed = RUN_SPEED if dist > 9.0 else WALK_SPEED
+		target_speed = RUN_SPEED if dist > 9.0 or _called > 0.0 else WALK_SPEED
 		var dir := flat / maxf(dist, 0.001)
 		var step := dir * target_speed * delta
 		var np := p + step
 		var gy := GameState.ground_y(np.x, np.z)
-		if gy > -0.25:   # never walks into the water
+		if gy > -0.25:
+			_blocked = 0.0   # never walks into the water
 			pet.global_position = Vector3(np.x, lerpf(p.y, gy, minf(1.0, delta * 14.0)), np.z)
 			var yaw := atan2(dir.x, dir.z)
 			pet.rotation.y = lerp_angle(pet.rotation.y, yaw, minf(1.0, delta * 10.0))
 		else:
+			if roaming:
+				_roam_left = 0.0
+			elif _called > 0.0:
+				_blocked += delta
 			target_speed = 0.0
 		_idle_t = 0.0
 	else:
@@ -212,7 +265,7 @@ func _update_cat(delta: float) -> void:
 		cat_state = "idle"
 	cat_model.set("anim", cat_state)
 	cat_model.set("speed", target_speed)
-	_interact.enabled = true
+	_interact.enabled = not roaming or pet.global_position.distance_to(pp) < 1.1
 
 
 # ---------------------------------------------------------------- companion perks

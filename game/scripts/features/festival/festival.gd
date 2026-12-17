@@ -64,7 +64,7 @@ func _process(delta: float) -> void:
 func water_fields() -> void:
 	for group in ["farm_plot","farm_plot2"]:
 		for plot in get_tree().get_nodes_in_group(group):
-			plot._water_one(false)
+			plot._water_one(false,true)
 
 func event(kind: String, p: Dictionary) -> void:
 	if kind == "quest_complete":

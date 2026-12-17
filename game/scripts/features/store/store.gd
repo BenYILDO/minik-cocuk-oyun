@@ -28,7 +28,32 @@ func _ready() -> void:
 
 
 # ---------------------------------------------------------------- gem sources
+var _uses := {}
+
+func _suggest_tool(ev: String) -> void:
+	var id: String = {"water":"golden_can","fish_catch":"golden_rod","animal_collect":"golden_bucket"}.get(ev,"")
+	if id == "" or StoreData.owned(id) or StoreData.lock_reason(id) != "" or not GameState.get_flag("tutorial_done"):
+		return
+	var tips: Dictionary = GameState.get_data("tool_tips",{})
+	if tips.get(id) == GameState.today_key() or GameState.now() - float(tips.get("last",0)) < 300:
+		return
+	_uses[id] = int(_uses.get(id,0)) + 1
+	if _uses[id] < 3:
+		return
+	tips[id] = GameState.today_key()
+	tips.last = GameState.now()
+	GameState.set_data("tool_tips",tips)
+	var text: String = {
+		"golden_can":"Altın Sulama Kabı ile tek seferde 9 parsele kadar sula!",
+		"golden_rod":"Altın Olta nadir balık şansını artırır.",
+		"golden_bucket":"Altın Kova hazır hayvan ürünlerini birlikte toplar."
+	}[id]
+	UI.toast_icon("shop","Mağaza • " + text,UI.COL_GOLD)
+
+
 func _on_event(ev: String, p: Dictionary) -> void:
+	if not p.get("rain",false):
+		_suggest_tool(ev)
 	match ev:
 		"tutorial_done":
 			_give_milestone("tutorial")
@@ -170,6 +195,8 @@ func _precheck(sku: String) -> String:
 		return "unknown"
 	if not bool(purchase_backend.call("is_available")):
 		return "unavailable"
+	if StoreData.pack_lock(sku) != "":
+		return "locked"
 	return StoreData.can_spend_tl(float(pr["tl"]))
 
 

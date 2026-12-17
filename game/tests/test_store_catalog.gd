@@ -26,6 +26,9 @@ func _run() -> void:
 	gs.reset_game()
 	gs.set_flag("tutorial_done", true)
 	gs.set_level("car_level", 5)
+	gs.set_level("house_level", 2)
+	gs.set_level("barn_level",1)
+	gs.set_data("boat",{"level":2,"built":true,"launched":true})
 	gs.add_gems(3000, "test")
 	root.add_child(load("res://scenes/main.tscn").instantiate())
 	await _frames(200)
@@ -43,6 +46,7 @@ func _run() -> void:
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("res://../build/toast-carrot.png")
 	for id in data.ITEM_ORDER:
+		gs.set_data("current_map","autumn" if id in ["golden_rod","golden_bucket","barn_slot"] else "island")
 		var it: Dictionary = data.item(id)
 		store.open_panel(it.tab)
 		await _frames(3)

@@ -77,10 +77,10 @@ func _build_tabs() -> void:
 	var defs := [["dost", "Dostlar", "cat", UI.COL_ORANGE], ["alet", "Altın Aletler", "golden_can", Color(0.85, 0.62, 0.1)],
 		["sus", "Süsler", "hat_crown", UI.COL_BLUE]]
 	if StoreData.fake_store_enabled():
-		defs.append(["packs", "Elmas Paketleri", "gems_2", UI.COL_PURPLE])
+		defs.append(["packs", "Paketler", "gems_2", UI.COL_PURPLE])
 	for d in defs:
 		var id: String = d[0]
-		var b := UI.make_button(str(d[1]), d[3], Vector2(0, 76), 22)
+		var b := UI.make_button(str(d[1]), d[3], Vector2(0, 76), 20)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var art := StoreArt.make(str(d[2]), 40)
 		art.position = Vector2(6, 18)
@@ -91,6 +91,11 @@ func _build_tabs() -> void:
 		b.pressed.connect(func() -> void: open(store, id))
 		row.add_child(b)
 	row.add_child(_gem_chip())
+	if StoreData.ad_button_visible():
+		var ad := UI.make_button("Reklam\n+2 elmas",UI.COL_NIGHT,Vector2(134,76),19)
+		ad.name = "GemVideo"
+		ad.pressed.connect(store.watch_ad.bind("gem_well"))
+		row.add_child(ad)
 
 
 func _gem_chip() -> Control:
@@ -163,20 +168,6 @@ func _build_items(tab_id: String) -> void:
 	add_child(grid)
 	for id in StoreData.items_in_tab(tab_id):
 		grid.add_child(_item_card(id))
-	if StoreData.ad_button_visible():
-		var ad := UI.make_button("+%d elmas" % StoreData.AD_GEMS, UI.COL_NIGHT, Vector2(380, 84), 30)
-		var film := StoreArt.make("film", 56)
-		film.position = Vector2(12, 14)
-		ad.add_child(film)
-		ad.alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		var cap := UI.make_label("Reklam", 20, UI.COL_GOLD, true)
-		cap.position = Vector2(76, 4)
-		cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		ad.add_child(cap)
-		ad.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		ad.pressed.connect(func() -> void:
-			store.call("watch_ad", "gem_well", func(_ok: bool) -> void: _refresh()))
-		add_child(ad)
 
 
 func _item_card(id: String) -> Control:
@@ -217,9 +208,9 @@ func _item_card(id: String) -> Control:
 		v.add_child(_note("Ada 1’de açılacak iki parsel kalmadı."))
 		return card
 	v.add_child(_price_row(price))
-	var need_lvl := int(it.get("req_car_level", 0))
-	if need_lvl > 0 and GameState.get_level("car_level") < need_lvl:
-		v.add_child(_note("Önce araban %d. seviye olmalı" % need_lvl, true))
+	var reason := StoreData.lock_reason(id)
+	if reason != "":
+		v.add_child(_note(reason, true))
 		return card
 	if GameState.can_afford_gems(price):
 		var buy := UI.make_button("Al", UI.COL_GREEN, Vector2(200, 72), 32, "check")
@@ -356,6 +347,10 @@ func _product_card(sku: String) -> Control:
 	var dis := false
 	if _have_product(sku):
 		label = "Sende var"
+		dis = true
+	elif StoreData.pack_lock(sku) != "":
+		label = "Kilitli"
+		v.add_child(_note(StoreData.pack_lock(sku), true))
 		dis = true
 	elif check == "disabled":
 		label = "Kapalı"

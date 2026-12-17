@@ -293,7 +293,7 @@ func water() -> bool:
 
 ## Waters this plot once (no can bookkeeping). Golden can: the phase also runs 20 % faster
 ## (t is set back by phase - phase / 1.2, i.e. about a 16.7 % head start; balance unchanged).
-func _water_one(feedback: bool) -> bool:
+func _water_one(feedback: bool, rain := false) -> bool:
 	var st0 := get_state()
 	if st0 != "dry" and st0 != "needs_water":
 		return false
@@ -308,7 +308,7 @@ func _water_one(feedback: bool) -> bool:
 		GameState.set_flag("quick_carrot", true)
 		data["t"] = GameState.now() - maxf(0.0, float(CropData.CROPS["carrot"]["grow"]) - 12.0)
 		data["starter"] = true
-	GameState.emit_event("water", {"count": 1})
+	GameState.emit_event("water", {"count": 1, "rain": rain})
 	_play_water_anim()
 	if feedback:
 		Haptics.play("light")
