@@ -9,7 +9,9 @@ extends RefCounted
 
 
 const TIPS: Array = [
-	"Domatesler 50 saniyede büyür!",
+	"Domatesler 55 saniyede büyür!",
+	"Tarlanın batısında meyve ağaçları var!",
+	"İkinci çiftçi seviyesinde kovan kurabilirsin!",
 	"Pazarda ürünlerini satabilirsin.",
 	"Kayığını yapınca yeni adaya yelken açarsın!",
 	"Havuç çabuk büyür, sadece 30 saniye!",
@@ -54,7 +56,8 @@ static func villagers() -> Array:
 				"pants": Color(0.25, 0.4, 0.7), "hat": "straw", "hat_col": Color(0.96, 0.85, 0.5)},
 			"tool": "can", "personal": ["Fidanlara her sabah su veririm.", "Büyüyünce ben de çiftçi olacağım... aa, zaten çiftçiyim!"],
 			"steps": [
-				{"t": "do", "n": "FA", "s": Vector2(51.4, 35.4), "yaw": 0.0, "a": "water", "d": 50.0},
+				{"t": "do", "n": "FA", "s": Vector2(51.4, 35.4), "yaw": 0.0, "a": "water", "d": 38.0},
+				{"t": "do", "n": "orchard", "s": Vector2(25.2,39), "yaw": -PI*0.5, "a": "water", "d": 12.0},
 				{"t": "basket", "on": true},
 				{"t": "do", "n": "mkF", "s": Vector2(14.3, -9.8), "yaw": PI * 0.5, "a": "sell", "d": 16.0},
 				{"t": "do", "n": "bench1", "a": "sit", "d": 20.0},
@@ -65,7 +68,8 @@ static func villagers() -> Array:
 				"pants": Color(0.45, 0.35, 0.25), "hat": "straw", "hat_col": Color(0.92, 0.78, 0.38), "mustache": true, "bw": 1.15},
 			"tool": "hoe", "personal": ["Bu toprak altın değerinde!", "Havuç ektim, tavşanlardan korkuyorum."],
 			"steps": [
-				{"t": "do", "n": "FB", "s": Vector2(30.0, 52.2), "yaw": 0.0, "a": "farm", "d": 60.0},
+				{"t": "do", "n": "FB", "s": Vector2(30.0, 52.2), "yaw": 0.0, "a": "farm", "d": 50.0},
+				{"t": "do", "n": "beehive", "s": Vector2(25.2,49), "yaw": -PI*0.5, "a": "stand", "d": 10.0},
 				{"t": "basket", "on": true},
 				{"t": "do", "n": "mkF", "s": Vector2(14.3, -8.2), "yaw": PI * 0.5, "a": "sell", "d": 18.0},
 				{"t": "go", "n": "sqS"},

@@ -65,3 +65,13 @@ Gemini CLI mevcut hesabın istemcisini artık desteklemiyor, tarayıcı bağlant
 ## 18 Aralık 2026 — Oyun ekranını sadeleştirme
 
 Oyun ekranındaki Reklam +2 düğmesi kaldırıldı. Mağazanın üstünde elmasın yanında duruyor. Günlük ödüller ekranı aynı kotayı paylaşmaya devam ediyor. Grafik testinde iki kez +2 elmas alındı ve hak bitince mağaza düğmesi gizlendi. Karakter çizimleri değişmedi.
+
+## 18 Aralık 2026 — Çiftçi seviyesi, meyve bahçesi, kovan ve traktör
+
+Görevler sekmesinde her 100 XP için seviye ve alınabilir 1 elmas var. Eski kayıttaki tamamlanmış ana görevler, kayıtlı hasat miktarı, balık ve siparişlerden bir kez başlangıç XP’si hesaplanıyor. Ana ekrana düğme eklenmedi.
+
+İlk tarlanın batısındaki elma, portakal ve limon ağaçları 2, 3 ve 4 dakikada yeniden ürün veriyor. 5. çiftçi seviyesinde ağaç başına üç meyve var. 2. seviyede 180 altına kurulan kovan 5 dakikada bir bal veriyor. Kovan tezgâhında ballı elma ve portakallı limonata yapılabiliyor. Çanta ortak ve ürünler iki pazarda satılabiliyor.
+
+3. çiftçi seviyesinden itibaren 600 altınlık traktörle önce 3, sonra 6 parsel ekiliyor. Sonraki seviyelerde toplu sulama, hasat ve iki alçak tarlada otomatik hasat var. Oyuncu işi seçer, traktör çalışıp geri döner. Otomatik işlem ilk ada açıkken çalışır. Teraslar kapsam dışı. Selin ve Mehmet Amca’nın rotaları genişledi. Bahçeye kuşlar, rüzgârda sallanan çimler, köye baca dumanı, yürürken toz ve yağmur sonrası gökkuşağı eklendi. Kelebek ve ateş böcekleri mevcut sistemden geliyor.
+
+Grafik, kayıt geçişi, etkileşim ve test_homestead kontrolleri geçti. Villagers, day_night, farm, farm_expansion, water_can, quest_route, festival, pet_shop, pirpir6 testleri geçti. Godot bazı testlerin kapanışında kaynak uyarısı veriyor. İmzasız iOS paketi cihazda denenmedi, MinikNotify.gdip uyarısı sürüyor.

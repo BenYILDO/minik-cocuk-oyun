@@ -479,6 +479,7 @@ func _build_village() -> void:
 	_build_parking_pad()
 	# Keepouts: scatter (trees, bushes, rocks) stays out of every gameplay zone (see layout.gd).
 	var ko: Array[Vector3] = [
+		Vector3(23,37,7), Vector3(23,47,6), Vector3(28,35,4),
 		Vector3(0, 0, 24), Vector3(-21, 6, 12), Vector3(-6, -18, 6),
 		Vector3(Layout.PLAYGROUND.x, Layout.PLAYGROUND.y, 12), Vector3(Layout.PLAYER_LOT.x, Layout.PLAYER_LOT.y, 10),
 		Vector3(Layout.KENNEL.x, Layout.KENNEL.y + 1.5, 6), Vector3(Layout.FARM_CENTER.x, Layout.FARM_CENTER.y, 11),
@@ -513,6 +514,7 @@ func _build_village() -> void:
 			fence.position = Vector3(0, 0, -5.8)
 		house.add_child(fence)
 		_place(house, p.x, p.y, h[1])
+		house.add_to_group("village_chimney")
 		keepouts.append(Vector3(p.x, p.y, 8.0))
 	# benches + lamps around the square
 	for b in Layout.BENCHES:

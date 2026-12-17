@@ -252,15 +252,16 @@ func fast_forward(sec: float) -> void:
 
 
 # ---------------------------------------------------------------- actions
-func plant(crop: String) -> bool:
+func plant(crop: String, feedback := true) -> bool:
 	if get_state() != "empty" or not CropData.CROPS.has(crop):
 		return false
 	if not GameState.remove_item("seed_" + crop, 1):
 		return false
 	data = {"crop": crop, "w": 0, "t": GameState.now()}
 	GameState.emit_event("plant", {"crop": crop})
-	Haptics.play("light")
-	UI.toast("%s ekildi! Şimdi sula." % CropData.crop_name(crop), Color(0.6, 1.0, 0.6))
+	if feedback:
+		Haptics.play("light")
+		UI.toast("%s ekildi! Şimdi sula." % CropData.crop_name(crop), Color(0.6, 1.0, 0.6))
 	_changed()
 	return true
 
@@ -317,15 +318,16 @@ func _water_one(feedback: bool, rain := false) -> bool:
 	return true
 
 
-func harvest() -> int:
+func harvest(feedback := true) -> int:
 	if get_state() != "ripe":
 		return 0
 	var c := get_crop()
 	var n := 3 if data.get("starter", false) else 2 + (1 if randf() < 0.3 else 0)
 	GameState.add_item("crop_" + c, n)
 	GameState.emit_event("harvest", {"crop": c, "count": n})
-	Haptics.play("medium")
-	UI.toast("+%d %s" % [n, CropData.crop_name(c)], Color(1.0, 0.9, 0.4))
+	if feedback:
+		Haptics.play("medium")
+		UI.toast("+%d %s" % [n, CropData.crop_name(c)], Color(1.0, 0.9, 0.4))
 	data = {}
 	_changed()
 	return n

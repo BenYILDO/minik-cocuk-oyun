@@ -548,6 +548,12 @@ func sell_items() -> Array:
 		items.append({"id": "sell1_" + str(id), "crop": id, "item": key, "name": info["name"],
 			"color": info["color"], "price": price, "n": stock - reserved, "held": reserved})
 	const Catalog := preload("res://scripts/features/festival/catalog.gd")
+	for id in Catalog.PRODUCE:
+		var n := GameState.get_count(id)
+		if n > 0:
+			var item: Array = Catalog.PRODUCE[id]
+			items.append({"id":"sell1_"+id,"crop":id,"item":id,"name":Catalog.NAMES[id],
+				"color":item[1],"price":GameState.island_earn(item[0]),"n":n,"held":0})
 	for id in Catalog.GOODS:
 		var n := GameState.get_count(id)
 		if n > 0:

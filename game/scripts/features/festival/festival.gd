@@ -8,8 +8,10 @@ const Village := preload("res://scripts/features/festival/village.gd")
 var state: Dictionary
 var island: String
 var village: Node3D
+var homestead := preload("res://scripts/features/festival/homestead.gd").new()
 var elapsed := 0.0
 var raining := false
+var country: Node3D
 var weather_time := 0.0
 
 func _ready() -> void:
@@ -20,6 +22,7 @@ func _ready() -> void:
 	state.merge({"jobs":{}, "stats":{}, "claimed":[], "levels":{}})
 	day()
 	save()
+	add_child(homestead)
 	GameState.game_event.connect(event)
 	call_deferred("build")
 
@@ -27,6 +30,10 @@ func build() -> void:
 	village = Village.new()
 	add_child(village)
 	village.setup(self)
+	homestead.build()
+	if island != "winter" and DisplayServer.get_name() != "headless":
+		country = preload("res://scripts/features/festival/countryside.gd").new()
+		add_child(country)
 
 func save() -> void:
 	GameState.set_data("festival",state)
@@ -56,6 +63,8 @@ func _process(delta: float) -> void:
 	if rain != raining:
 		raining = rain
 		village.rain.emitting = rain
+		if not rain and country != null:
+			country.after_rain()
 		if rain:
 			UI.toast("Yağmur başladı • Tarlalar sulanıyor",UI.COL_BLUE)
 	if rain:
@@ -131,6 +140,7 @@ func deliver(i: int, date: String, quote: Array) -> bool:
 	GameState.remove_item(quote[0],quote[1])
 	GameState.add_coins(quote[2],"order")
 	bump("orders")
+	homestead.earn(20)
 	UI.toast("Teslim edildi  +%d altın" % quote[2],UI.COL_GOLD)
 	return true
 
@@ -171,6 +181,7 @@ func collect(id: String) -> bool:
 	state.jobs.erase(id)
 	GameState.add_item(id)
 	bump("craft")
+	homestead.earn(10)
 	UI.toast("+1 " + C.NAMES[id],UI.COL_GOLD)
 	return true
 

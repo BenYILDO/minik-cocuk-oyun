@@ -722,6 +722,7 @@ func _show_route() -> void:
 
 func _build_quests_tab() -> Control:
 	var vb := VBoxContainer.new()
+	festival.homestead.progress_card(vb)
 	vb.add_theme_constant_override("separation", 12)
 	var story := get_tree().get_first_node_in_group("story")
 	if story != null:
@@ -729,10 +730,11 @@ func _build_quests_tab() -> Control:
 		for on in story.call("lights").values():
 			if on:
 				lit += 1
-		var route := UI.make_button("Işık Yolu   •   %d/3 fener   •   Harita ve mektuplar" % lit, UI.COL_BLUE, Vector2(0, 64), 23, "star")
 		var unread: Array = story.call("pending")
+		var title := "Işık Yolu   •   %d/3 fener   •   Harita ve mektuplar" % lit
 		if not unread.is_empty():
-			route.text = "Harita ve mektuplar   •   %d yeni mektup" % unread.size()
+			title = "Harita ve mektuplar   •   %d yeni mektup" % unread.size()
+		var route := UI.make_button(title, UI.COL_BLUE, Vector2(0, 64), 23, "star")
 		route.pressed.connect(_show_route)
 		vb.add_child(route)
 		var purpose := "Ürünlerini sat, komşularına yardım et ve kayığını yap."
