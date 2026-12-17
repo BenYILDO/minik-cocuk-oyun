@@ -977,7 +977,7 @@ func _update_marker(delta: float) -> void:
 	var mt: Node3D = _target
 	if mt == null and _carry_target != null and is_instance_valid(_carry_target):
 		mt = _carry_target
-	if mt == null or not is_instance_valid(mt):
+	if mt == null or not is_instance_valid(mt) or not mt.is_inside_tree():
 		_marker.visible = false
 		return
 	_marker.visible = true

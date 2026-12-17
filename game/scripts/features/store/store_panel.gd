@@ -220,6 +220,7 @@ func _item_card(id: String) -> Control:
 		return card
 	if GameState.can_afford_gems(price):
 		var buy := UI.make_button("Al", UI.COL_GREEN, Vector2(200, 72), 32, "check")
+		buy.name = "Buy_" + id
 		buy.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		buy.pressed.connect(func() -> void: _confirm_buy(id))
 		v.add_child(buy)
@@ -263,12 +264,7 @@ func _confirm_buy(id: String) -> void:
 	var ask := str(it["name"]) if StoreData.refundable(id) else "%s\nBir kere alınır, geri alınmaz." % str(it["name"])
 	UI.open_dialog("Alalım mı?", ask,
 		[{"id": "yes", "text": "Evet", "icon": "check"}, {"id": "no", "text": "Hayır", "color": UI.COL_RED}],
-		func(choice: String) -> void:
-			if choice == "yes":
-				var r := str(store.call("buy_item", id))
-				if r == "no_gems":
-					UI.toast("Yeterli elmasın yok.", Color(1.0, 0.8, 0.6))
-			open(store, tab),
+		Callable(store, "confirm_item").bind(id, tab),
 		box, "gift")
 
 

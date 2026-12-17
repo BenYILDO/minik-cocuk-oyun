@@ -78,6 +78,10 @@ jobs:
             --script res://tests/test_pirpir6.gd -- --profile=ci_pirpir6 2>&1 | tee "$RUNNER_TEMP/pirpir6.log"
           grep -F "RESULT failures=0" "$RUNNER_TEMP/pirpir6.log"
           ! grep -E 'SCRIPT ERROR|^FAIL ' "$RUNNER_TEMP/pirpir6.log"
+          ~/bin/godot --headless --fixed-fps 60 --quit-after 3000 --path game \
+            --script res://tests/test_store_catalog.gd -- --profile=ci_catalog 2>&1 | tee "$RUNNER_TEMP/catalog.log"
+          grep -F "RESULT failures=0" "$RUNNER_TEMP/catalog.log"
+          ! grep -E 'SCRIPT ERROR|^FAIL ' "$RUNNER_TEMP/catalog.log"
 
       - name: Windows desktop playtest
         if: github.ref_name == 'codex/pirpir-isik-yolu'

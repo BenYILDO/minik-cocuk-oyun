@@ -99,6 +99,16 @@ func open_panel(tab: String = "dost") -> void:
 
 # ---------------------------------------------------------------- diamond items (child-facing, no parent gate)
 ## Spends gems. Returns StoreData.buy_with_gems result. On success a 5 s undo window starts (not for "no_undo" perks).
+func confirm_item(choice: String, id: String, tab: String) -> void:
+	if choice == "yes":
+		var result := buy_item(id)
+		if result == "no_gems":
+			UI.toast("Yeterli elmasın yok.", Color(1.0, 0.8, 0.6))
+		elif result == "locked":
+			UI.toast("Önce arabanı geliştir.")
+	open_panel(tab)
+
+
 func buy_item(id: String) -> String:
 	var r := StoreData.buy_with_gems(id)
 	if r == "ok":
@@ -107,6 +117,7 @@ func buy_item(id: String) -> String:
 			_undo_until = Time.get_ticks_msec() / 1000.0 + StoreData.UNDO_SEC
 		else:
 			_undo_id = ""   # one-shot perks (extra plots / barn slot) cannot be undone
+		GameState.save_game()
 		var nm := str(StoreData.item(id).get("name", ""))
 		UI.celebrate(nm, "Seninle geliyor!" if str(StoreData.item(id).get("slot", "")) == "pet" else "Hemen kullanabilirsin!", "gift")
 	return r
@@ -122,7 +133,10 @@ func undo_last() -> bool:
 		return false
 	var id := _undo_id
 	_undo_id = ""
-	return StoreData.refund_item(id)
+	var refunded := StoreData.refund_item(id)
+	if refunded:
+		GameState.save_game()
+	return refunded
 
 
 # ---------------------------------------------------------------- real-money products (fake)

@@ -4,6 +4,7 @@ extends RefCounted
 ## Boats: bow +Z, waterline y = 0. Boathouse: origin = floor centre, door at local +Z.
 ## const BoatModel := preload("res://scripts/features/boat/boat_model.gd")
 
+const Cosmetics := preload("res://scripts/features/store/cosmetics.gd")
 const AnimalModel := preload("res://scripts/features/animals/animal_model.gd")
 
 const WOOD := Color(0.78, 0.55, 0.32)
@@ -132,12 +133,15 @@ static func _eyes(b: Builder, w: float, h: float, z: float) -> void:
 ## Right-triangle sail in the YZ plane: luff at z = z0 from y0 to y0 + hgt, foot length `foot` toward -Z.
 ## Optional stripes alternate c1 / c2 in `n` horizontal bands.
 static func _sail(b: Builder, z0: float, y0: float, hgt: float, foot: float, c1: Color, c2: Color, n: int, x: float = 0.0) -> void:
+	var rainbow := Cosmetics.sail_is_rainbow()
+	if rainbow:
+		n = Cosmetics.RAINBOW.size()
 	for i in n:
 		var ya := y0 + hgt * float(i) / n
 		var yb := y0 + hgt * float(i + 1) / n
 		var la := foot * (1.0 - float(i) / n)
 		var lb := foot * (1.0 - float(i + 1) / n)
-		var col := c1 if i % 2 == 0 else c2
+		var col := Cosmetics.RAINBOW[i] if rainbow else (c1 if i % 2 == 0 else c2)
 		if lb <= 0.001:
 			b.tri(Vector3(x, ya, z0), Vector3(x, ya, z0 - la), Vector3(x, yb, z0), col)
 		else:
@@ -156,6 +160,8 @@ static func _flag(b: Builder, top: Vector3, col: Color) -> void:
 ## level 1 sandal, 2 sailboat, 3 cabin sailboat. `paint` = chosen paint colour (rim / band).
 static func boat(level: int, paint: Color) -> ArrayMesh:
 	var key := "boat_%d_%s" % [level, paint.to_html(false)]
+	if level >= 2 and Cosmetics.sail_is_rainbow():
+		key += "_rainbow"
 	if _cache.has(key):
 		return _cache[key]
 	var b := Builder.new()

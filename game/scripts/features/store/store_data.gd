@@ -47,7 +47,7 @@ const ITEMS := {
 	"car_paint_rainbow": {"name": "Gökkuşağı Boya", "slot": "car_paint", "price": 60, "art": "car_rainbow", "tab": "sus",
 		"desc": "Arabana renkler!", "col": Color(0.95, 0.4, 0.6)},
 	"sail_rainbow": {"name": "Gökkuşağı Yelken", "slot": "sail", "price": 60, "art": "sail_rainbow", "tab": "sus",
-		"desc": "Kayığına renkli yelken!", "col": Color(0.3, 0.7, 0.95)},
+		"desc": "2. seviyeden itibaren kayığına renkli yelken!", "col": Color(0.3, 0.7, 0.95)},
 	"car_legend": {"name": "Yıldız Turbo", "slot": "car_legend", "price": 180, "art": "car_legend", "tab": "sus",
 		"desc": "En hızlı araba seviyesi", "col": Color(0.55, 0.35, 0.95), "req_car_level": 5},
 	"decor_home": {"name": "Ev Süsü Paketi", "slot": "", "price": 80, "art": "fountain", "tab": "sus", "decor": true,

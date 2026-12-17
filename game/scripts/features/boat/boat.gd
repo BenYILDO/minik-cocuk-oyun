@@ -1208,6 +1208,8 @@ func _on_game_event(ev: String, payload: Dictionary) -> void:
 
 
 func _on_data_changed(key: String, v: Variant) -> void:
+	if key == "cosmetics" and is_instance_valid(_moored) and level() >= 2:
+		(_moored.get_child(0) as MeshInstance3D).mesh = BoatModel.boat(level(), BoatData.paint_color(st))
 	# someone else (a dealer fallback, an old save loader) wrote data "boat": never let our in-memory state lose it
 	if key == BoatData.SAVE_KEY and typeof(v) == TYPE_DICTIONARY and not is_same(v, st):
 		_sync_trailer_from_data()

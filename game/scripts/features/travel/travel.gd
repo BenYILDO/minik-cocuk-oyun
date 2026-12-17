@@ -55,6 +55,9 @@ func _ready() -> void:
 		_add_berth(sp[0], sp[1])
 	_refresh_boats()
 	_refresh_boats.call_deferred()   # boat.gd may be added after this feature
+	GameState.data_changed.connect(func(key: String, _value: Variant) -> void:
+		if key == "cosmetics":
+			_refresh_boats())
 	if not GameState.game_event.is_connected(_on_game_event):
 		GameState.game_event.connect(_on_game_event)
 	# the arrival iris is opened by main.gd (loading screen) once the new map is loading
@@ -159,6 +162,8 @@ func _refresh_boats() -> void:
 	var show := has_boat_here()
 	var ext := _external_boat_mask()
 	var shown_key := lvl * 10 + (1 if show else 0) + ext * 100
+	if lvl >= 2 and preload("res://scripts/features/store/cosmetics.gd").sail_is_rainbow():
+		shown_key += 2
 	if shown_key == _shown_level:
 		return
 	_shown_level = shown_key

@@ -266,5 +266,18 @@ func _run() -> void:
 	gs.call("load_game")
 	_check(gs.get("gems") == g_saved, "gems survive save/load")
 
+	# The confirmation replaces and frees the original panel before the player replies.
+	gs.add_gems(200, "test")
+	var before: int = gs.gems
+	store.open_panel("sus")
+	await _frames(3)
+	ui.find_child("Buy_hat_captain", true, false).pressed.emit()
+	await _frames(4)
+	ui._on_dialog_pressed("yes")
+	await _frames(4)
+	_check(StoreData.owned("hat_captain") and StoreData.is_equipped("hat_captain") and gs.gems == before - 30,
+		"confirmed shop button charges once and equips the captain hat")
+	_check(ui.is_custom_open(), "shop reopens after confirmation")
+
 	print("RESULT: ", "FAILED" if failed else "ALL PASS")
 	quit(1 if failed else 0)

@@ -24,3 +24,6 @@ Başlangıç sürümü `44e7c98`. Dal `codex/pirpir-isik-yolu`. Yerel deneme pak
 - Yerelde test_pirpir6, store, tutorial, farm, villager_requests, guide, economy, water_can ve notifier geçti. Bazı testlerin kapanışında kaynak uyarıları var. Yeni test GitHub Actions derleme akışına eklendi. Uzak sonuç ayrıca kontrol edilmeli.
 - Windows EXE ayrı profille açıldı. IPA imzasız ve eski iOS motorunu kullanıyor. Windows paketleyicisinde MinikNotify.gdip uyarısı var. iPhone üzerinde bildirimleri ve dokunmatik yerleşimi doğrula.
 - Öneri olarak yeni görevler için tamamlanma koşulunu ve eksik miktarı görev kartında açıkça göster. Gerçek reklama geçmeden önce çocuk kategorisi ve ebeveyn izni akışını değerlendir.
+
+## Mağaza onayı düzeltmesi
+Onay işlemi artık kapanan panel yerine mağaza yöneticisine bağlı. 14 ürünün Al ve Evet akışı, iptal, elmas düşümü, kalıcı sahiplik, dostlar ve renkli yelken test_store_catalog.gd ile kontrol ediliyor. Yerel paket yenilendi.
