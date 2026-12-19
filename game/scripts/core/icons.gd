@@ -6,6 +6,7 @@ extends RefCounted
 ##   Icons.badge_for("seed_carrot") -> "seed_bag" (small overlay icon, "" if none)
 ## NOTE: the function is called `tex` (not `get`) because `get` would clash with Object.get().
 
+const Products := preload("res://scripts/core/product_icons.gd")
 const DIR := "res://assets/icons/"
 const CROPS: Array = ["carrot", "tomato", "corn", "strawberry", "pumpkin", "watermelon"]
 const NAMES: Array = ["carrot", "tomato", "corn", "strawberry", "pumpkin", "watermelon", "seed_bag",
@@ -37,12 +38,14 @@ static func tex(icon_name: String) -> Texture2D:
 		t = BoatIcons.texture(icon_name.substr(3))
 	elif ResourceLoader.exists(path):
 		t = load(path) as Texture2D
+	if t == null and Products.COLORS.has(icon_name):
+		t = Products.texture(icon_name)
 	_cache[icon_name] = t
 	return t
 
 
 static func has(icon_name: String) -> bool:
-	return NAMES.has(icon_name) or icon_name.begins_with("fish_") or icon_name.begins_with("fishsil_") or icon_name.begins_with("bp_")
+	return Products.COLORS.has(icon_name) or NAMES.has(icon_name) or icon_name.begins_with("fish_") or icon_name.begins_with("fishsil_") or icon_name.begins_with("bp_")
 
 
 static func _crop_in(s: String) -> String:
@@ -76,6 +79,12 @@ static func resolve(id: String, context: String = "") -> String:
 	if s.begins_with("fish_") or s.begins_with("fishsil_"):
 		return s
 	if s.begins_with("bp_"):
+		return s
+	if s in ["feed1","feed5","feed_all"]:
+		return "animal_feed"
+	if s in ["buy_chicken","buy_sheep","buy_cow"]:
+		return s.trim_prefix("buy_")
+	if Products.COLORS.has(s):
 		return s
 	if BOAT_ITEMS.has(s):
 		return str(BOAT_ITEMS[s])

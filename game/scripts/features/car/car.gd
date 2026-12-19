@@ -195,6 +195,7 @@ func _shop_items() -> Array:
 	if lvl < 1:
 		items.append({"id": "buy", "name": "Araba al", "desc": "Kendi küçük arabanı al!", "price": BUY_PRICE,
 				"color": Color(0.9, 0.2, 0.2), "button": "Al"})
+		_add_tractor(items)
 		items.append(_trailer_item())
 		return items
 	for n in [2, 3, 4, 5]:
@@ -212,10 +213,17 @@ func _shop_items() -> Array:
 			it["button"] = "Yükselt"
 			it["upgrade"] = true
 		items.append(it)
+	_add_tractor(items)
 	items.append(_trailer_item())
 	items.append({"id": "bring", "name": "Arabamı buraya getir", "desc": "Araban park yerine gelsin.", "price": 0,
 			"color": Color(0.3, 0.75, 0.4), "button": "Getir"})
 	return items
+
+
+func _add_tractor(items: Array) -> void:
+	var garden := get_tree().get_first_node_in_group("homestead")
+	if garden != null and is_instance_valid(garden.tractor):
+		items.insert(1,garden.dealer_item())
 
 
 func trailer_owned() -> bool:
@@ -227,7 +235,7 @@ func trailer_owned() -> bool:
 
 func _trailer_item() -> Dictionary:
 	var it := {"id": "trailer", "name": "Römork", "desc": "Kayığı arabana takıp taşırsın!", "price": TRAILER_PRICE,
-			"color": Color(0.55, 0.6, 0.7), "icon": "boat", "button": "Al"}
+			"color": Color(0.55, 0.6, 0.7), "icon": "trailer", "button": "Al"}
 	if trailer_owned():
 		it["disabled"] = true
 		it["badge"] = "Sahipsin"
@@ -247,6 +255,11 @@ func _on_dealer_interacted(_p: Node) -> void:
 
 ## Shop callback; also used by tests. ids: buy, up2..up5, bring.
 func on_shop_select(id: String) -> void:
+	if id == "tractor":
+		var garden := get_tree().get_first_node_in_group("homestead")
+		if garden != null:
+			garden.buy_tractor()
+		return
 	var lvl := GameState.get_level("car_level")
 	if id == "buy":
 		if lvl >= 1:

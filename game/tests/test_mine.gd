@@ -104,5 +104,47 @@ func run() -> void:
 		h.state.jobs[id]=gs.now()-1
 		check(h.collect(id) and not h.collect(id) and gs.get_count(id)==1,"collect "+metal)
 		check(get_first_node_in_group("farm").sell_crop(id)>0,"sell "+metal)
+	check(not h.forge("pick") and not h.forge("bad_id"),"reject insufficient or unknown recipes")
+	for metal in ["iron","copper","gold"]:
+		gs.add_item(metal+"_bar",6)
+	check(not h.forge("motor") and not h.forge("extractor"),"gear requires owned equipment")
+	h.homestead.data.tractor=1
+	h.homestead.data.apiary=true
+	h.homestead.save()
+	check(h.start("nal") and not h.forge("pick"),"shared bench prevents overlapping forge")
+	h.state.jobs.nal=gs.now()-1
+	h.collect("nal")
+	h.open_gear()
+	await shot("equipment")
+	ui.close_panels()
+	for id in h.GEAR:
+		check(h.forge(id) and not h.forge(id),"fit once "+id)
+	check(gs.get_count("iron_bar")==2 and gs.get_count("copper_bar")==1 and gs.get_count("gold_bar")==3,"exact bar cost")
+	gs.load_game()
+	await load_map("winter")
+	mine=get_first_node_in_group("mine")
+	mine.enter()
+	mine.state.ready["0"]=gs.now()-1
+	gs.get_player().teleport(mine.veins[0].global_position+Vector3(0,0.15,1.85))
+	var prev: int = gs.get_count("iron_ore")
+	check(await mine.strike(0) and gs.get_count("iron_ore")==prev+3,"pick survives reload")
+	mine.leave()
+	await load_map("island")
+	check(not h.forge("pick") and h.homestead.drive_speed()==7.5,"motor fitted")
+	var orchard := 3 if h.homestead.level()>=5 else 2
+	check(h.homestead.gather("apple") and gs.get_count("apple")==orchard+1,"gloves add fruit")
+	check(h.homestead.gather("honey") and gs.get_count("honey")==2,"extractor doubles honey")
+	const Icons := preload("res://scripts/core/icons.gd")
+	for id in Icons.Products.COLORS:
+		check(Icons.tex(Icons.resolve(id))!=null,"icon "+id)
+	ui.open_shop("Test",[{"id":"build","name":"Ev","price":50,"button":"Yap","upgrade":true},{"id":"buy","name":"Araba","price":50,"button":"Al","upgrade":true}],func(_id): pass)
+	await frames(12)
+	await shot("captions")
+	var count := 0
+	for b in root.find_children("*","Button",true,false):
+		if b.has_meta("upgrade_cost") and b.is_visible_in_tree():
+			count+=1
+			check(b.text=="Altın + Reklam" and b.tooltip_text=="" and b.find_children("*","Label",true,false).is_empty(),"single upgrade caption")
+	check(count==2,"both video buttons tested")
 	print("RESULT: ALL PASS" if not failures else "RESULT failures=%d" % failures)
 	quit(1 if failures else 0)

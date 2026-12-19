@@ -49,7 +49,7 @@ func earn(n: int) -> void:
 	data.xp = int(data.xp)+n
 	save()
 	if level() > old:
-		var info: String = {2:"Arıcılık açıldı",3:"Traktör açıldı",5:"Ağaç başına +1 meyve"}.get(level(),"Görevler’de ödülün var")
+		var info: String = {2:"Arıcılık açıldı",3:"Oto Galeri’de traktör açıldı",5:"Ağaç başına +1 meyve"}.get(level(),"Görevler’de ödülün var")
 		UI.toast_icon("star","Seviye %d • %s" % [level(),info],UI.COL_GOLD)
 
 func claim() -> void:
@@ -135,7 +135,7 @@ func refresh() -> void:
 	hive.get_node("Box").visible = data.apiary
 	hive.get_node("Honey").visible = data.apiary and remaining("honey")==0
 	hive.get_node("Use").set_prompt(("Bal al" if remaining("honey")==0 else "Kovan • %d sn" % remaining("honey")) if data.apiary else "Kovan kur")
-	tractor.get_node("Use").set_prompt("Traktör • Sv. %d" % data.tractor if data.tractor else "Traktör al")
+	tractor.get_node("Use").set_prompt("Traktör • Sv. %d" % data.tractor if data.tractor else "Traktör parkı")
 	tractor.get_node("Use").enabled = not working
 	machine.visible = data.tractor>0
 	machine.get_node("Trailer").visible = data.tractor>=5
@@ -160,12 +160,14 @@ func gather(id: String) -> bool:
 		UI.toast("%s • %d sn kaldı" % [C.NAMES[id],remaining(id)])
 		return false
 	var qty := 1 if id=="honey" else (3 if level()>=5 else 2)
+	if hub.equipped("extractor" if id=="honey" else "gloves"):
+		qty += 1
 	data.ready[id] = GameState.now()+int(TIMES[id])
 	GameState.add_item(id,qty)
 	earn(10 if id=="honey" else 5)
 	refresh()
 	Sfx.play("harvest")
-	UI.toast("+%d %s" % [qty,C.NAMES[id]],UI.COL_GREEN)
+	UI.toast_icon(id,"+%d %s" % [qty,C.NAMES[id]],UI.COL_GREEN)
 	return true
 
 const RECIPES := {"honey_apple":["apple","honey"],"lemonade":["orange","lemon"]}
@@ -189,7 +191,7 @@ func mix(id: String) -> void:
 		GameState.remove_item(key,1)
 	GameState.add_item(id)
 	earn(5)
-	UI.toast("+1 "+C.NAMES[id])
+	UI.toast_icon(id,"+1 "+C.NAMES[id])
 	open_hive()
 
 func buy_hive() -> bool:
@@ -206,11 +208,11 @@ func buy_hive() -> bool:
 func open_hive() -> void:
 	if data.apiary:
 		var body: VBoxContainer = hub.box()
-		hub.button(body,"Bal al" if remaining("honey")==0 else "Bal • %d sn kaldı" % remaining("honey"),UI.COL_ORANGE,take_honey).disabled = remaining("honey")>0
+		hub.button(body,"Bal al" if remaining("honey")==0 else "Bal • %d sn kaldı" % remaining("honey"),UI.COL_ORANGE,take_honey,"honey").disabled = remaining("honey")>0
 		for key in RECIPES:
 			var recipe: Array = RECIPES[key]
 			var caption := "%s   •   %s + %s" % [C.NAMES[key],C.NAMES[recipe[0]],C.NAMES[recipe[1]]]
-			hub.button(body,caption,UI.COL_GREEN,mix.bind(key)).disabled = not can_mix(key)
+			hub.button(body,caption,UI.COL_GREEN,mix.bind(key),key).disabled = not can_mix(key)
 		UI.open_custom("Kovan ve bahçe tezgâhı",body,"basket")
 		return
 	var v: VBoxContainer = hub.box()
@@ -219,7 +221,33 @@ func open_hive() -> void:
 	hub.button(v,"Kovan kur • 180 altın" if level()>=2 else "Çiftçi seviyesi 2 gerekli",UI.COL_GREEN,buy_hive).disabled = level()<2 or not GameState.can_afford(180)
 	UI.open_custom("Arıcılık",v,"star",true)
 
+func dealer_item() -> Dictionary:
+	var owned := int(data.tractor)>0
+	var ready := level()>=3
+	return {"id":"tractor","name":"Traktör","icon":"tractor","color":Color("79bf53"),
+		"price":0 if owned else PRICES[0],"button":"Sahipsin" if owned else "Al",
+		"desc":"Tarlanın yanındaki parkta." if owned else "3 parsel eker. Tarlaya teslim edilir.",
+		"badge":"Sv. %d" % data.tractor if owned else ("Yeni" if ready else "Çiftçi Sv. 3"),
+		"disabled":owned or not ready or not GameState.can_afford(PRICES[0])}
+
+func buy_tractor() -> bool:
+	if not is_instance_valid(tractor) or data.tractor!=0 or level()<3:
+		return false
+	if not GameState.spend_coins(PRICES[0],"tractor"):
+		return false
+	data.tractor = 1
+	machine.position = home
+	save()
+	refresh()
+	GameState.emit_event("buy",{"item":"tractor","price":PRICES[0]})
+	GameState.save_game()
+	UI.close_panels()
+	UI.celebrate("Traktörün hazır!","Tarlanın yanındaki parkta","tractor")
+	return true
+
 func upgrade(old: int) -> bool:
+	if old<1:
+		return false
 	if not is_instance_valid(tractor) or working or old != data.tractor or old >= 5 or level()<3:
 		return false
 	if not GameState.spend_coins(PRICES[old],"tractor"):
@@ -237,10 +265,12 @@ func open_tractor(second := false) -> void:
 	var v: VBoxContainer = hub.box()
 	var lv := int(data.tractor)
 	if lv==0:
-		hub.label(v,"Traktör işi bitirince park yerine döner.")
+		hub.label(v,"Traktörü Oto Galeri’den al. Buraya teslim edilir.")
+		hub.label(v,"Çiftçi seviyesi 3   •   %d altın" % PRICES[0],UI.COL_MUTED)
 		for i in SKILLS.size():
 			hub.label(v,"Sv. %d   •   %s" % [i+1,SKILLS[i]],UI.COL_MUTED)
 	if lv>0:
+		hub.label(v,"Güçlü motor takılı • %50 daha hızlı" if hub.equipped("motor") else "Motoru Sonbahar’daki Metal Atölyesi’nde güçlendir.",UI.COL_MUTED)
 		if farm.field2_owned:
 			var r: HBoxContainer = hub.row(v)
 			hub.button(r,"İlk tarla",UI.COL_BLUE,open_tractor.bind(false)).disabled = not second
@@ -260,18 +290,12 @@ func open_tractor(second := false) -> void:
 		if lv==5:
 			var status := "Açık" if data.get("auto",false) else "Kapalı"
 			hub.button(v,"Tüm tarlalarda otomatik hasat • "+status,UI.COL_BLUE,toggle_auto)
-	if lv<5:
+	if lv>0 and lv<5:
 		var price: int = PRICES[lv]
-		var action := "Satın al" if lv==0 else "Yükselt"
-		var caption := "%s • %d altın" % [action,price]
-		if lv>0:
-			hub.label(v,"Sv. %d   •   %s" % [lv+1,SKILLS[lv]])
-		var cb := upgrade.bind(lv)
-		if lv>0:
-			caption = UI.upgrade_label(caption)
-			cb = UI.request_upgrade.bind(price,cb)
-		hub.button(v,caption if level()>=3 else "Çiftçi seviyesi 3 gerekli",UI.COL_ORANGE,cb).disabled = level()<3 or not GameState.can_afford(price)
-	UI.open_custom("Traktör",v,"sprout",true)
+		var caption := UI.upgrade_label("Yükselt • %d altın" % price)
+		hub.label(v,"Sv. %d   •   %s" % [lv+1,SKILLS[lv]])
+		hub.button(v,caption,UI.COL_ORANGE,UI.request_upgrade.bind(price,upgrade.bind(lv))).disabled = not GameState.can_afford(price)
+	UI.open_custom("Traktör" if lv else "Traktör parkı",v,"tractor",true)
 
 func toggle_auto() -> void:
 	if data.tractor != 5:
@@ -352,10 +376,13 @@ func run(second: bool, action: String, crop: String) -> bool:
 	UI.toast({"plant":"%d parsel ekildi","water":"%d parsel sulandı"}.get(action,"%d ürün çantaya yüklendi") % count,UI.COL_GREEN)
 	return true
 
+func drive_speed() -> float:
+	return 7.5 if hub.equipped("motor") else 5.0
+
 func drive(to: Vector3) -> void:
 	var target := Vector3(to.x,GameState.ground_y(to.x,to.z),to.z)
 	var d := target-machine.global_position
 	machine.rotation.y = atan2(d.x,d.z)
 	var tween := create_tween()
-	tween.tween_property(machine,"global_position",target,maxf(0.25,d.length()/5.0))
+	tween.tween_property(machine,"global_position",target,maxf(0.25,d.length()/drive_speed()))
 	await tween.finished

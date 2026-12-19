@@ -614,14 +614,14 @@ func barn_items() -> Array:
 	var lv := barn_level()
 	if lv < AnimalData.max_level():
 		var up := int(AnimalData.level_info(lv + 1)["price"])
-		items.append({"id": "upgrade", "name": "Ahırı büyüt (Seviye %d)" % (lv + 1),
+		items.append({"id": "upgrade", "icon": "upgrade", "name": "Ahırı büyüt (Seviye %d)" % (lv + 1),
 			"desc": "Daha çok hayvan, daha hızlı ürün", "price": up, "color": Color(0.95, 0.55, 0.2),
 			"button": "Büyüt", "upgrade": true, "badge": "Sv %d" % lv, "disabled": not GameState.can_afford(up)})
 	else:
 		items.append({"id": "none", "name": "Ahır en büyük seviyede", "desc": "Harikasın!", "price": 0,
 			"color": Color(0.7, 0.7, 0.7), "disabled": true, "button": "Büyüt", "badge": "Sv %d" % lv})
 	var ready := animal_nodes_by_state("ready").size()
-	items.append({"id": "collect_all", "name": "Ürünleri topla", "desc": "%d ürün hazır" % ready, "price": 0,
+	items.append({"id": "collect_all", "icon": "basket", "name": "Ürünleri topla", "desc": "%d ürün hazır" % ready, "price": 0,
 		"color": Color(1.0, 0.9, 0.6), "button": "Topla", "badge": str(ready), "disabled": ready == 0})
 	return items
 

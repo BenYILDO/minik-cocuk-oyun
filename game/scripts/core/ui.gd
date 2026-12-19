@@ -981,11 +981,12 @@ func _make_item_card(it: Dictionary) -> Control:
 		bcol = Color(0.72, 0.7, 0.76)
 	if disabled and not it.has("button") and not locked and not done:
 		return card   # pure info card (no action)
-	var btn := make_button(str(look[1]), bcol, Vector2(120, 72), 28, str(look[0]))
-	if it.get("upgrade", false) and not locked and upgrade_video():
-		btn.icon = null
-		btn.text = "Altın + Reklam"
-		btn.add_theme_font_size_override("font_size", 21)
+	# An icon caption is a child label. Choose the final caption before building it.
+	var video := bool(it.get("upgrade", false)) and not locked and not done and upgrade_video()
+	if video:
+		look = ["", "Altın + Reklam"]
+	var btn := make_button(str(look[1]), bcol, Vector2(120, 72), 21 if video else 28, str(look[0]))
+	if video:
 		btn.set_meta("upgrade_cost", price)
 	btn.disabled = disabled
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL

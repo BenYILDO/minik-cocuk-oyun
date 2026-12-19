@@ -580,7 +580,7 @@ func _market_view() -> Control:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 14)
 		card.add_child(row)
-		var icon := "basket" if not CropData.CROPS.has(it.crop) else str(it.crop)
+		var icon := preload("res://scripts/core/icons.gd").resolve(it.item)
 		row.add_child(UI.make_tile(icon, 80, it.color))
 		var label := VBoxContainer.new()
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL

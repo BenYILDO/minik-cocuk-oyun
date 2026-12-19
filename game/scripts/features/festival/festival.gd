@@ -336,7 +336,7 @@ func open_orders() -> void:
 		var delivered: bool = day().orders.has(i)
 		var qty := stock(item[0])
 		var text := "%s  %d/%d     •     %d altın" % [Q.item_name(item[0]),mini(item[1],qty),item[1],item[2]]
-		var b := button(v,("Teslim edildi  •  " + Q.item_name(item[0])) if delivered else "Teslim et   "+text,UI.COL_GREEN,submit.bind(i,day().key,item),"check" if delivered else "basket")
+		var b := button(v,("Teslim edildi  •  " + Q.item_name(item[0])) if delivered else "Teslim et   "+text,UI.COL_GREEN,submit.bind(i,day().key,item),"check" if delivered else preload("res://scripts/core/icons.gd").resolve(item[0]))
 		b.disabled = delivered or qty < item[1]
 	label(v,"Her adada bir gizli sandık  •  Bugün %d/3" % day().chests.size())
 	back(v)
@@ -397,7 +397,9 @@ func open_workshops(first := "") -> void:
 		v.add_child(card)
 		var body := box()
 		card.add_child(body)
-		label(body,"%s   •   Sv. %d     /     %s   •   %d altın" % [spec[0],level(id),C.NAMES[id],GameState.island_earn(spec[3])])
+		var heading := row(body)
+		heading.add_child(UI.make_icon(id,40))
+		label(heading,"%s   •   Sv. %d     /     %s   •   %d altın" % [spec[0],level(id),C.NAMES[id],GameState.island_earn(spec[3])])
 		var parts := PackedStringArray()
 		var enough := GameState.can_afford(spec[5])
 		for key in spec[1]:
@@ -422,7 +424,10 @@ func metal_card(v: Node) -> void:
 	var body := box()
 	card.add_child(body)
 	var lv := level("nal")
-	label(body,"Metal Atölyesi   •   Sv. %d" % lv)
+	var header := row(body)
+	var title := label(header,"Metal Atölyesi   •   Sv. %d" % lv)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button(header,"Ekipman üret",UI.COL_BLUE,open_gear,"hammer")
 	label(body,"Cevherler Kartopu Adası’nda, donmuş gölün kuzeyindeki madende.",UI.COL_MUTED)
 	for id in ["nal"]+C.BARS.keys():
 		var spec := C.spec(id)
@@ -435,6 +440,7 @@ func metal_card(v: Node) -> void:
 			var key: String = spec[1].keys()[0]
 			need = "%s %d/%d" % [C.NAMES[key],stock(key),spec[1][key]]
 			enough = stock(key)>=spec[1][key]
+		r.add_child(UI.make_icon(id,44))
 		var desc := label(r,"%s  •  %d altın" % [C.NAMES[id],GameState.island_earn(spec[3])])
 		desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if state.jobs.has(id):
@@ -463,3 +469,77 @@ func work(id: String, take: bool) -> void:
 func improve(id: String, lv: int) -> void:
 	upgrade(id,lv)
 	open_workshops(id)
+
+# Permanent gear shares the metal bench. A fitted part never enters sellable inventory.
+const GEAR := {
+	"motor":["Traktör motoru","Traktör %50 daha hızlı gider.",{"iron_bar":2,"copper_bar":1}],
+	"pick":["Güçlü kazma","Her damardan 3 cevher çıkar.",{"iron_bar":1,"gold_bar":1}],
+	"gloves":["Bahçıvan eldiveni","Her ağaçtan 1 fazla meyve toplarsın.",{"copper_bar":2,"gold_bar":1}],
+	"extractor":["Bal süzme makinesi","Kovandan 2 kavanoz bal alırsın.",{"iron_bar":1,"copper_bar":2,"gold_bar":1}]
+}
+
+func equipped(id: String) -> bool:
+	return state.get("gear",{}).get(id,false)
+
+func gear_lock(id: String) -> String:
+	if not GEAR.has(id):
+		return "Geçersiz tarif"
+	if equipped(id):
+		return "Takılı"
+	if island != "autumn":
+		return "Sonbahar Adası’na git"
+	if busy("nal"):
+		return "Metal tezgâhı dolu"
+	if id=="motor" and not homestead.data.tractor:
+		return "Önce traktör al"
+	if id=="extractor" and not homestead.data.apiary:
+		return "Önce kovan kur"
+	for key in GEAR[id][2]:
+		if stock(key)<GEAR[id][2][key]:
+			return "Külçe eksik"
+	return ""
+
+func forge(id: String) -> bool:
+	if gear_lock(id)!="":
+		return false
+	var recipe: Dictionary = GEAR[id][2]
+	for key in recipe:
+		GameState.remove_item(key,recipe[key])
+	if not state.has("gear"):
+		state.gear = {}
+	state.gear[id] = true
+	save()
+	GameState.save_game()
+	return true
+
+func fit(id: String) -> void:
+	if forge(id):
+		UI.toast_icon("check",GEAR[id][0]+" takıldı",UI.COL_GREEN)
+	open_gear()
+
+func open_gear() -> void:
+	var v := box()
+	button(v,"Metal Atölyesi’ne dön",UI.COL_BLUE,open_workshops.bind("nal"),"hammer")
+	label(v,"Ürettiğin ekipman kalıcıdır ve kendiliğinden takılır.",UI.COL_MUTED)
+	for id in GEAR:
+		var spec: Array = GEAR[id]
+		var card := UI.make_card(Color.WHITE,Color("8c79be"))
+		v.add_child(card)
+		var r := row(card)
+		r.add_child(UI.make_icon(id,60))
+		var body := box()
+		body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		r.add_child(body)
+		label(body,spec[0])
+		label(body,spec[1],UI.COL_MUTED)
+		if not equipped(id):
+			var parts := PackedStringArray()
+			for key in spec[2]:
+				parts.append("%s %d/%d" % [C.NAMES[key].get_slice(" ",0),stock(key),spec[2][key]])
+			label(body,"    •    ".join(parts))
+		var lock := gear_lock(id)
+		var b := button(r,lock if lock!="" else "Üret ve tak",UI.COL_GREEN,fit.bind(id))
+		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		b.custom_minimum_size.x = 240
+		b.disabled = lock!=""
+	UI.open_custom("Külçeden ekipman",v,"hammer")

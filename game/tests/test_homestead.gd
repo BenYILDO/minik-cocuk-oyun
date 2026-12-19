@@ -54,7 +54,7 @@ func run() -> void:
 		await frames(12)
 		check(pl.get("_target")==poi.get_node("Use"),"interaction "+poi.name)
 	pl.teleport(Vector3(28,gs.ground_y(28,39)+0.2,39))
-	check(h.level()==1 and not h.buy_hive() and not h.upgrade(0),"level locks")
+	check(h.level()==1 and not h.buy_hive() and not h.buy_tractor() and h.dealer_item().disabled,"level locks")
 	for key in ["apple","orange","lemon"]:
 		check(h.gather(key) and not h.gather(key) and gs.get_count(key)==2,key+" and cooldown")
 		h.data.ready[key] = 0
@@ -76,7 +76,17 @@ func run() -> void:
 	check(gs.get_count("honey_apple")==1 and gs.get_count("lemonade")==1,"garden recipes")
 	check(farm.sell_crop("honey_apple")>0 and farm.sell_crop("lemonade")>0,"sell processed products")
 	h.earn(100)
-	check(h.upgrade(0) and not h.upgrade(0),"tractor purchased once")
+	var dealer := get_first_node_in_group("car_feature")
+	check(not h.upgrade(0) and not h.machine.visible,"no purchase at parking spot")
+	var before: int = gs.coins
+	check(dealer._shop_items()[1].id=="tractor" and not h.dealer_item().disabled,"tractor listed without car")
+	dealer.on_shop_select("tractor")
+	dealer.on_shop_select("tractor")
+	check(h.data.tractor==1 and gs.coins==before-600 and h.dealer_item().disabled,"tractor purchased once")
+	check(h.machine.visible and h.machine.position==h.home,"delivered at field")
+	gs.set_level("car_level",1)
+	check(dealer._shop_items()[1].id=="tractor" and dealer._shop_items()[1].disabled,"owned with car")
+	gs.set_level("car_level",0)
 	var gems: int = gs.gems
 	h.claim()
 	h.claim()

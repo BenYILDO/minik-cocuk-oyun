@@ -83,3 +83,11 @@ Kartopu Adası’nda donmuş gölün kuzeyindeki tabelalı girişten yürüyerek
 Ortak çantadaki 2 cevher Sonbahar Adası Metal Atölyesi’nde bir külçeye dönüşüyor. Temel süreler 60, 90 ve 150 saniye. Nal ve külçeler aynı tezgâhı ve seviye bonusunu kullanıyor. Üretim ikinci adada başlar, teslim her adadan yapılabilir. Külçeler pazarda satılır.
 
 Mine testi grafik modunda ve başsız çalıştı. Festival, homestead, island3_world, north, quest_route, travel, companions ve pet_shop kontrolleri geçti. Windows paketi ayrı kayıtla açıldı. Bazı testlerde kapanışta Godot kaynak uyarısı var. İmzasız iOS paketi cihazda denenmedi, MinikNotify.gdip uyarısı devam ediyor.
+
+## Külçeden ekipman, Oto Galeri ve küçük simgeler
+
+Traktör artık yalnızca Oto Galeri’de 3. çiftçi seviyesinde 600 altına satılıyor. Araba gerekmiyor. Mevcut traktörler korunur. Satın alınınca tarladaki eski park yerine teslim edilir. Seviye 2–5 yükseltmeleri yine parkta.
+
+Sonbahar Metal Atölyesi’ndeki Ekipman üret düğmesinden kalıcı motor (%50 hız), güçlü kazma (+1 cevher), bahçıvan eldiveni (+1 meyve) ve bal süzme makinesi (+1 bal) yapılır. Tezgâh boş olmalı. Ekipman otomatik takılır. Ana ekrana düğme eklenmedi.
+
+31 vektör simgesi ve GEMINI_SIMGE_PROMPTLARI.md eklendi. Çanta, pazar, ahır ve atölyelerdeki eksikler giderildi. Al/Yap yazılarının reklam metniyle çakışması ortak kart kodunda düzeltildi. test_icon_audit ile 54 görüntü alındı. Mine, homestead, animals, ui_quests, festival, pet_shop, farm, quest_route ve travel çalıştırıldı. Windows paketinin açılışı kontrol edildi. Godot kapanış kaynak uyarıları ve MinikNotify.gdip uyarısı sürüyor. İmzasız iOS paketi cihazda denenmedi.

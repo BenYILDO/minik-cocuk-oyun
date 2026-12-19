@@ -295,12 +295,13 @@ func strike(i: int) -> bool:
 	if not state.found.has(id):
 		state.found.append(id)
 	GameState.set_data("mine",state)
-	GameState.add_item(id,2)
+	var amount := 3 if hub.equipped("pick") else 2
+	GameState.add_item(id,amount)
 	hub.homestead.earn(8)
 	refresh()
 	Sfx.play("coin")
 	Haptics.play("medium")
-	UI.toast_icon("hammer","+2 %s   •   %d/3 keşif" % [C.NAMES[id],state.found.size()],C.ORES[id])
+	UI.toast_icon(id,"+%d %s   •   %d/3 keşif" % [amount,C.NAMES[id],state.found.size()],C.ORES[id])
 	return true
 
 func treasure() -> bool:
