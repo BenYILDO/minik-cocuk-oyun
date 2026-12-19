@@ -135,8 +135,15 @@ func run() -> void:
 	check(h.homestead.gather("apple") and gs.get_count("apple")==orchard+1,"gloves add fruit")
 	check(h.homestead.gather("honey") and gs.get_count("honey")==2,"extractor doubles honey")
 	const Icons := preload("res://scripts/core/icons.gd")
-	for id in Icons.Products.COLORS:
-		check(Icons.tex(Icons.resolve(id))!=null,"icon "+id)
+	var store_art := load("res://scripts/features/store/store_art.gd")
+	var store_ids := ["golden_can","golden_rod","golden_bucket","sail_rainbow","car_legend"]
+	for id in Icons.Products.COLORS.keys()+store_ids:
+		var tex: Texture2D = store_art.ART.get(id) if id in store_ids else Icons.tex(Icons.resolve(id))
+		check(tex!=null and tex.resource_path==Icons.DIR+id+".png" and tex.get_size()==Vector2(256,256),"PNG icon "+id)
+		if tex!=null:
+			var img := tex.get_image()
+			var rect := img.get_used_rect()
+			check(img.has_mipmaps() and rect.has_area() and rect.position.x>0 and rect.position.y>0 and rect.end.x<256 and rect.end.y<256,"transparent border and mipmaps "+id)
 	ui.open_shop("Test",[{"id":"build","name":"Ev","price":50,"button":"Yap","upgrade":true},{"id":"buy","name":"Araba","price":50,"button":"Al","upgrade":true}],func(_id): pass)
 	await frames(12)
 	await shot("captions")

@@ -1,6 +1,11 @@
 extends Control
-## Gemini artwork for the featured companions and currency. Other pictures are drawn below.
+## Shared store textures for companions, currency, tools and vehicle cosmetics.
 const ART := {
+	"golden_can": preload("res://assets/icons/golden_can.png"),
+	"golden_rod": preload("res://assets/icons/golden_rod.png"),
+	"golden_bucket": preload("res://assets/icons/golden_bucket.png"),
+	"sail_rainbow": preload("res://assets/icons/sail_rainbow.png"),
+	"car_legend": preload("res://assets/icons/car_legend.png"),
 	"cat": preload("res://assets/icons/store_cat.png"),
 	"rabbit": preload("res://assets/icons/store_rabbit.png"),
 	"pony": preload("res://assets/icons/store_pony.png"),

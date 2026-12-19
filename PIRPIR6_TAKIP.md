@@ -91,3 +91,9 @@ Traktör artık yalnızca Oto Galeri’de 3. çiftçi seviyesinde 600 altına sa
 Sonbahar Metal Atölyesi’ndeki Ekipman üret düğmesinden kalıcı motor (%50 hız), güçlü kazma (+1 cevher), bahçıvan eldiveni (+1 meyve) ve bal süzme makinesi (+1 bal) yapılır. Tezgâh boş olmalı. Ekipman otomatik takılır. Ana ekrana düğme eklenmedi.
 
 31 vektör simgesi ve GEMINI_SIMGE_PROMPTLARI.md eklendi. Çanta, pazar, ahır ve atölyelerdeki eksikler giderildi. Al/Yap yazılarının reklam metniyle çakışması ortak kart kodunda düzeltildi. test_icon_audit ile 54 görüntü alındı. Mine, homestead, animals, ui_quests, festival, pet_shop, farm, quest_route ve travel çalıştırıldı. Windows paketinin açılışı kontrol edildi. Godot kapanış kaynak uyarıları ve MinikNotify.gdip uyarısı sürüyor. İmzasız iOS paketi cihazda denenmedi.
+
+## Gemini simgeleri
+
+Oyuncunun dört şeffaf PNG sayfasından 36 simge ayrıldı. Bahçe sayfasındaki düşük opaklıklı pikseller temizlendi. Simgeler 256 × 256 PNG olarak ortalandı. Küçük boyutlar için mipmap açık. 31 ürün ve ekipman simgesine ek olarak mağazadaki üç altın alet, gökkuşağı yelken ve yıldız turbo aynı çizim setini kullanıyor.
+
+test_mine tüm simgelerin dosya yolunu, boyutunu, şeffaf kenarlarını ve mipmap yüklemesini kontrol ediyor. Mine, pet_shop, homestead, animals ve festival geçti. test_icon_audit ile oyun ekranları kontrol edildi. Windows paketi ayrı kayıtla açıldı. Bazı Godot testlerinin kapanışında kaynak uyarısı ve iOS paketlemesinde MinikNotify.gdip uyarısı sürüyor. İmzasız iOS paketi cihazda denenmedi.
