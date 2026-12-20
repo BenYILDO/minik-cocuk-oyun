@@ -504,9 +504,16 @@ static func simulated_ads_available() -> bool:
 	return fake_store_enabled() or (OS.has_feature("pirpir_playtest") and not Engine.has_meta("store_force_release"))
 
 
+static func ios_demo_ads() -> bool:
+	if not OS.has_feature("ios") or not Engine.has_singleton("MinikNotify"):
+		return false
+	var bridge := Engine.get_singleton("MinikNotify")
+	return bridge.has_method("hasDemoAds") and bridge.call("hasDemoAds")
+
+
 static func ads_enabled() -> bool:
 	var allowed: Variant = parent()["ads_allowed"]
-	return simulated_ads_available() and not family_pack() and (allowed == null or bool(allowed))
+	return (simulated_ads_available() or ios_demo_ads()) and not family_pack() and (allowed == null or bool(allowed))
 
 
 static func ad_button_visible(slot: String = "gem_well") -> bool:

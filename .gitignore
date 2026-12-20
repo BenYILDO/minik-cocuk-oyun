@@ -14,6 +14,11 @@ desktop.ini
 *.apk
 *.aab
 *.ipa
+*.p8
+*.p12
+*.mobileprovision
+*.cer
+*.keychain-db
 build/
 
 # Android build template (installed from export templates, 200+ MB) and plugin build output

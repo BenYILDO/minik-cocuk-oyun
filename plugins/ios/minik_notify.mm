@@ -12,6 +12,17 @@
 #include "core/object/object.h"
 #include "core/string/ustring.h"
 
+// The optional class is compiled by Xcode, outside the Godot static library.
+@protocol MinikAdsBridge
++ (BOOL)available;
++ (BOOL)beginReward;
++ (int)takeResult;
+@end
+
+static Class<MinikAdsBridge> ads_bridge() {
+	return (Class<MinikAdsBridge>)NSClassFromString(@"MinikRewarded");
+}
+
 static bool g_notify_granted = false;
 
 static NSString *to_ns(const String &s) {
@@ -31,6 +42,9 @@ class MinikNotify : public Object {
 
 protected:
 	static void _bind_methods() {
+		ClassDB::bind_method(D_METHOD("hasDemoAds"), &MinikNotify::has_demo_ads);
+		ClassDB::bind_method(D_METHOD("beginReward"), &MinikNotify::begin_reward);
+		ClassDB::bind_method(D_METHOD("takeResult"), &MinikNotify::take_result);
 		ClassDB::bind_method(D_METHOD("schedule", "id", "title", "body", "delay_seconds"), &MinikNotify::schedule);
 		ClassDB::bind_method(D_METHOD("cancel", "id"), &MinikNotify::cancel);
 		ClassDB::bind_method(D_METHOD("cancelAll"), &MinikNotify::cancel_all);
@@ -39,6 +53,10 @@ protected:
 	}
 
 public:
+	bool has_demo_ads() { return [ads_bridge() available]; }
+	bool begin_reward() { return [ads_bridge() beginReward]; }
+	int take_result() { return [ads_bridge() takeResult]; }
+
 	void schedule(int p_id, const String &p_title, const String &p_body, int p_delay) {
 		UNMutableNotificationContent *content = [[UNMutableNotificationContent alloc] init];
 		content.title = to_ns(p_title);

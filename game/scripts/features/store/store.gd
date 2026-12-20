@@ -21,7 +21,10 @@ var _undo_until: float = 0.0
 func _ready() -> void:
 	add_to_group("store_feature")
 	purchase_backend = FakePurchase.new()
-	ad_backend = FakeAd.new()
+	if StoreData.ios_demo_ads():
+		ad_backend = preload("res://scripts/features/store/ios_ad_backend.gd").new(Engine.get_singleton("MinikNotify"),get_tree())
+	else:
+		ad_backend = FakeAd.new()
 	GameState.game_event.connect(_on_event)
 	# a player who already finished the guide gets the daily diamond on arrival
 	get_tree().create_timer(2.5).timeout.connect(_claim_daily)
@@ -216,7 +219,7 @@ var _active_ad := 0
 
 func _can_watch(slot: String) -> bool:
 	if slot == "upgrade":
-		return StoreData.ads_enabled() and bool(ad_backend.call("is_available"))
+		return StoreData.simulated_ads_available() and not StoreData.ios_demo_ads() and StoreData.ads_enabled() and bool(ad_backend.call("is_available"))
 	if not StoreData.ad_button_visible(slot) or not ad_backend.call("is_available"):
 		return false
 	if slot == "daily_x2":

@@ -154,9 +154,10 @@ func _run() -> void:
 	var prog1 := float(pg.call("get_progress"))
 	_check(helped >= 1 and prog1 - prog0 >= 0.9, "rabbit boosts the growth clock by 10%% of 10 s (+%.2f s)" % (prog1 - prog0))
 	comp.get("pet").global_position = pg.global_position + Vector3(40, 0, 0)
-	var prog2 := float(pg.call("get_progress"))
+	# get_progress() includes wall time. Only fast_forward changes the stored phase start.
+	var start_before: float = pg.get("data")["t"]
 	comp.call("rabbit_boost", 10.0)
-	_check(is_equal_approx(float(pg.call("get_progress")), prog2), "no boost when the rabbit is far")
+	_check(float(pg.get("data")["t"]) == start_before, "no boost when the rabbit is far")
 	StoreData.equip("pet_cat")
 	comp.call("_refresh_all")
 

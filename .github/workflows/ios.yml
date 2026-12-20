@@ -1,4 +1,4 @@
-name: iOS unsigned IPA
+name: iOS beta build
 
 on:
   push:
@@ -109,6 +109,15 @@ jobs:
           ls -la build/ios
           grep -c "MinikNotify" build/ios/MinikDunya.xcodeproj/project.pbxproj || true
 
+      - name: Configure TestFlight candidate with Google demo ads
+        working-directory: build/ios
+        run: |
+          xcodebuild -version
+          test "$(xcrun --sdk iphoneos --show-sdk-version | cut -d. -f1)" -ge 26
+          gem install --user-install --no-document xcodeproj -v 1.27.0
+          export BETA_BUILD="$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))"
+          ruby ../../plugins/ios/configure_beta.rb
+
       - name: Build unsigned app
         run: |
           cd build/ios
@@ -123,6 +132,8 @@ jobs:
           app=dd/Build/Products/Release-iphoneos/MinikDunya.app
           test -f "$app/Info.plist"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" = "com.benyildo.minikdunya"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :GADApplicationIdentifier' "$app/Info.plist")" = "ca-app-pub-3940256099942544~1458002511"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$app/Info.plist")" = "Minik Dünya"
           echo "app: $app"
           mkdir -p Payload
           exe=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$app/Info.plist")
@@ -131,8 +142,6 @@ jobs:
           strings "$app/$exe" | grep "MinikNotify: plugin init" || { echo "::error::MinikNotify plugin NOT linked into the app"; exit 1; }
           echo "MinikNotify plugin is linked into $exe"
           cp -R "$app" Payload/
-          # Godot writes the ASCII project name; set the home-screen name with the Turkish "ü".
-          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Minik Dünya" Payload/*.app/Info.plist
           /usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" Payload/*.app/Info.plist
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" Payload/*.app/Info.plist
           zip -qry MinikDunya-unsigned.ipa Payload
