@@ -26,6 +26,13 @@ end
 project.save
 info = Dir.glob('MinikDunya/*Info.plist').first
 abort 'Missing Info.plist' unless info
+# Godot exports blank usage descriptions for permissions this game does not use.
+plist = Xcodeproj::Plist.read_from_path(info)
+%w[NSCameraUsageDescription NSMicrophoneUsageDescription NSPhotoLibraryUsageDescription].each do |key|
+  if plist[key] == ''
+    system('plutil', '-remove', key, info, exception: true)
+  end
+end
 def set_value(info, key, value)
   system('plutil', '-replace', key, '-string', value, info, exception: true)
 end

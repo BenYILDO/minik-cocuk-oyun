@@ -97,3 +97,9 @@ Sonbahar Metal Atölyesi’ndeki Ekipman üret düğmesinden kalıcı motor (%50
 Oyuncunun dört şeffaf PNG sayfasından 36 simge ayrıldı. Bahçe sayfasındaki düşük opaklıklı pikseller temizlendi. Simgeler 256 × 256 PNG olarak ortalandı. Küçük boyutlar için mipmap açık. 31 ürün ve ekipman simgesine ek olarak mağazadaki üç altın alet, gökkuşağı yelken ve yıldız turbo aynı çizim setini kullanıyor.
 
 test_mine tüm simgelerin dosya yolunu, boyutunu, şeffaf kenarlarını ve mipmap yüklemesini kontrol ediyor. Mine, pet_shop, homestead, animals ve festival geçti. test_icon_audit ile oyun ekranları kontrol edildi. Windows paketi ayrı kayıtla açıldı. Bazı Godot testlerinin kapanışında kaynak uyarısı ve iOS paketlemesinde MinikNotify.gdip uyarısı sürüyor. İmzasız iOS paketi cihazda denenmedi.
+
+## İlk iOS dahili beta
+
+Minik Dünya 0.1.0 için GitHub Actions macOS derlemesi Google’ın örnek reklam kimliklerini kullanıyor. İsteğe bağlı reklamlar yalnızca tamamlandığında ödül veriyor. iOS yükseltmeleri normal altın fiyatıyla devam ediyor. Yerel Pırpır 6 denemesi sahte reklamlarını koruyor. iOS beta için Xcode arşiv kontrolü ve ayrı TestFlight etiketi eklendi. Dala yapılan güncellemeler Apple’a otomatik gitmiyor. Hazırlıklar ve imzalama gereksinimleri APP_STORE.md içinde.
+
+Tavşan testinin gerçek saatle değişen büyüme ilerlemesi yerine tarlaya yazılan büyüme başlangıcını karşılaştırması sağlandı. İmzalama, App Store Connect uygulama kaydı ve cihaz testi henüz doğrulanmadı. Gerçek reklam hesabı ve yayın birimleri eklenmedi.
