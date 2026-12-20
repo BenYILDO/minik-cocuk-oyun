@@ -2,6 +2,18 @@ extends SceneTree
 
 var failures := 0
 
+class DemoBridge:
+	extends RefCounted
+	var status := 0
+	func hasDemoAds() -> bool:
+		return true
+	func beginReward() -> bool:
+		return true
+	func takeResult() -> int:
+		var value := status
+		status = 0
+		return value
+
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -61,6 +73,18 @@ func _run() -> void:
 	store.ad_backend.instant = true
 	ui.request_upgrade(10, apply)
 	_check(gs.coins == start - 10, "video plus coins")
+	var fake: RefCounted = store.ad_backend
+	var bridge := DemoBridge.new()
+	var backend: GDScript = load("res://scripts/features/store/ios_ad_backend.gd")
+	store.ad_backend = backend.new(bridge,self)
+	var original_gems: int = gs.gems
+	for result in [-1,-2,1]:
+		bridge.status = result
+		_check(store.watch_ad("gem_well") and not store.watch_ad("gem_well"), "one demo request at a time")
+		await _frames(25)
+		var granted := 1 if result == 1 else 0
+		_check(gs.gems == original_gems+granted*2 and data.ads_left("gem_well")==2-granted, "demo result %d only pays after reward" % result)
+	store.ad_backend = fake
 	var settings: GDScript = load("res://scripts/ui/settings_panel.gd")
 	await _frames(300)
 	var requests := get_first_node_in_group("request_manager")

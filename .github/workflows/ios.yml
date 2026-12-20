@@ -2,6 +2,7 @@ name: iOS beta build
 
 on:
   push:
+    tags: ["minik-testflight-*"]
     branches: [codex/pirpir-isik-yolu, gelistirme-10-aralik, worktree-agent-a1d4bb03fe47a4d2c]
     paths:
       - 'game/**'
@@ -126,6 +127,21 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             DEVELOPMENT_TEAM="" build
 
+      - name: Verify internal archive
+        working-directory: build/ios
+        run: |
+          bash -n ../../plugins/ios/testflight.sh
+          xcodebuild -project MinikDunya.xcodeproj -scheme MinikDunya -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath dd \
+            -archivePath "$RUNNER_TEMP/MinikDunya.xcarchive" CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM="" archive
+          app="$RUNNER_TEMP/MinikDunya.xcarchive/Products/Applications/MinikDunya.app"
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = com.benyildo.minikdunya
+          test -f "$app/Frameworks/GoogleMobileAds.framework/PrivacyInfo.xcprivacy"
+          test -f "$app/Frameworks/UserMessagingPlatform.framework/PrivacyInfo.xcprivacy"
+          exe=$(plutil -extract CFBundleExecutable raw "$app/Info.plist")
+          strings "$app/$exe" | grep -F 'ca-app-pub-3940256099942544/1712485313'
+
       - name: Package IPA
         run: |
           cd build/ios
@@ -152,3 +168,15 @@ jobs:
           name: MinikDunya-unsigned-ipa
           path: build/ios/MinikDunya-unsigned.ipa
           retention-days: 14
+
+      - name: Sign and upload internal TestFlight build
+        if: startsWith(github.ref, 'refs/tags/minik-testflight-')
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          IOS_DIST_P12: ${{ secrets.IOS_DIST_P12 }}
+          IOS_DIST_PASSWORD: ${{ secrets.IOS_DIST_PASSWORD }}
+          IOS_DIST_PROFILE: ${{ secrets.IOS_DIST_PROFILE }}
+        run: bash plugins/ios/testflight.sh
