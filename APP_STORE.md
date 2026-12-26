@@ -13,7 +13,7 @@ Dahili beta **0.1.0** · Paket kimliği **com.benyildo.minikdunya** · iPhone ve
 - GitHub Actions, iOS ve Windows denemelerini üretir. iOS’ta önce Godot ve MinikNotify, sonra Xcode ve Google Mobile Ads SDK derlenir. Uygulamanın adı ve derleme numarası imzadan önce ayarlanır. Numaralandırma GitHub çalışma numarasının 100 katı artı deneme sayısıdır.
 - Dala gönderim, imzasız IPA üretir. Apple’a yükleme başlatmaz. İmzalama için ayrı bir [uygulama kaydı](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-a-new-app/) gerekir. Aynı Apple geliştirici takımında bu oyuna özgü kimlik ve App Store dağıtım profili kullanılmalıdır.
 - İmzalı yükleme için çalışma akışında yalnızca **minik-testflight-** ile başlayan Git etiketleri kullanılır. Yalnızca incelenmiş bir commit’i etiketleyin. İmzalama sırrı olan depo ve etiketleri yetkisiz değişikliklere karşı koruyun. Uygulamanın kendi dağıtım profilini doğrulayan betik yalnızca dahili test için yükleme yapar.
-- GitHub Actions gizli değerleri APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY (PEM metni), IOS_DIST_P12 (Base64), IOS_DIST_PASSWORD ve IOS_DIST_PROFILE (Base64). Sertifika dağıtım profiliyle eşleşmeli. Anahtarları, şifreleri ve profilleri repoya, günlüklere veya sohbete koymayın.
+- GitHub Actions içinde yalnızca minik-testflight ortamının gizli değerleri APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY (PEM metni), IOS_DIST_P12 (Base64), IOS_DIST_PASSWORD ve IOS_DIST_PROFILE (Base64). Sertifika dağıtım profiliyle eşleşmeli. Anahtarları, şifreleri ve profilleri repoya, günlüklere veya sohbete koymayın.
 - Yüklemeden sonra App Store Connect’te işleme durumunu, ihracat beyanını ve [dahili grubun erişimini](https://developer.apple.com/help/app-store-connect/test-a-beta-version/testflight-overview/) denetleyin. GitHub derlemesinin başarılı olması Apple’ın paketi kabul ettiği anlamına gelmez.
 
 ## Test reklamları ve yayın ayrımı
@@ -26,9 +26,9 @@ Yayın paketinde demo yapılandırmasını kaldırın. Reklamsız çıkış içi
 
 ## Türkçe mağaza metni taslağı
 
-**Minik Dünya**
+**Minik Dünya: Pırpır Adası**
 
-Pırpır ile ada macerası
+Çiftlik ve keşif macerası
 
 İlk tohumunu ek, sula ve filizlerin büyümesini izle. Pırpır’ın sesli ipuçlarıyla ilk hasadını topla ve ürünlerini pazara götür.
 
